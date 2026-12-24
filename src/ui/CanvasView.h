@@ -20,6 +20,10 @@ namespace loom::ui {
 /// repeat boundaries.
 class CanvasOverlay;
 
+/// Drag and drop of library motifs; the data is the motif's id. Nothing outside
+/// the program understands it.
+inline constexpr char kMotifMimeType[] = "application/x-loompixel-motif";
+
 /// The area that shows the design and receives pointer input.
 class CanvasViewport final : public QWidget {
     Q_OBJECT
@@ -54,8 +58,12 @@ Q_SIGNALS:
     void backendChanged();
     /// The canvas ignored input because an operation is running.
     void busyRefused();
+    /// A library motif was dropped at a position in design coordinates.
+    void motifDropped(const QString& motifId, loom::PointF position);
 
 protected:
+    void dragEnterEvent(QDragEnterEvent* event) override;
+    void dropEvent(QDropEvent* event) override;
     bool event(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;

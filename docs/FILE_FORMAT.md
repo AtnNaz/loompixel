@@ -84,3 +84,48 @@ the canvas have no meaning and must be ignored.
   LoomPixel must keep reading the previous ones.
 - `tests/data/format-1.0.loompixel` and `format-1.1.loompixel` are reference files
   that every future version has to open. Never regenerate them. Add another file when the format changes.
+
+# The .loommotif package format, version 1.0
+
+Passes on motifs of the library together with their details. Reader and writer:
+`src/motifs/MotifPackage.cpp`. The file has the same structure as a project: a header
+of 16 bytes and chunks with a checksum each, all integers little-endian.
+
+The header differs in its signature, `89 4C 4D 54 0D 0A 1A 0A` (`\x89LMT\r\n\x1a\n`),
+and in the version, 1.0.
+
+Any number of `MOTF` chunks, one per motif, are followed by the empty chunk `DONE`.
+Both are critical. A file without `DONE` is truncated and must be rejected. No chunk is
+longer than 512 MB.
+
+### MOTF
+
+| Size | Content |
+|---|---|
+| 4 | Length of the details in bytes, at most 1 MB |
+| n | Details, UTF-8 JSON |
+| rest | The pixels, a PNG file with straight alpha and at most 8192 × 8192 pixels |
+
+| Key | Content |
+|---|---|
+| `id` | UUID in lower case without braces, unique in the file |
+| `name` | At most 200 characters |
+| `category` | At most 100 characters, may be empty |
+| `tags` | List of texts, at most 64 with 60 characters each |
+| `collections` | Names of the collections the motif belongs to |
+| `notes` | At most 10000 characters |
+| `createdUtc` | ISO 8601 |
+
+Only `id` is required. A reader shortens texts that are too long. On import a motif keeps
+its id. If the library has a motif with the same id and the same pixels, it is skipped; if
+the pixels differ, the imported motif gets a new id. Missing collections are created.
+
+The compatibility rules of projects apply here, too.
+
+## The library itself
+
+`library/motifs` in the application's data folder holds `motifs.db`, an SQLite index
+(schema: `src/motifs/MotifLibrary.cpp`), and `<id>.png` for the pixels of each motif.
+`<id>.deleted` is a file whose deletion had not finished when the program ended. Opening
+the library adds PNG files without an entry again, rereads files that were changed, and
+hides entries whose file is missing until it is back.
