@@ -51,8 +51,8 @@ menus do not exist, so the program shows nothing that does not work.
 
 ## Known bugs
 
-None open. A review of the whole code on 24 December 2026 reported 25 defects. The
-22 that were confirmed are fixed, most with a regression test; the other three were
+None open. A review of the whole code on 24 December 2026 reported 28 defects. The
+25 that were confirmed are fixed, most with a regression test; the other three were
 already solved by adding libtiff to the Windows build.
 
 Not verified on a real system: the question about unsaved work when Windows signs out
