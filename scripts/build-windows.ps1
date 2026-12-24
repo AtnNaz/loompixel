@@ -72,7 +72,8 @@ if (Get-Command ccache.exe -ErrorAction SilentlyContinue) {
 if ($env:LOOM_CMAKE_ARGUMENTS) { $configure += $env:LOOM_CMAKE_ARGUMENTS -split ";" }
 
 Invoke-Checked cmake $configure
-Invoke-Checked cmake @("--build", "--preset", $Preset)
+# Keeps going after an error, so that one run shows all of them.
+Invoke-Checked cmake @("--build", "--preset", $Preset, "--", "-k", "0")
 if (-not $SkipTests) { Invoke-Checked ctest @("--preset", $Preset, "--parallel", "4") }
 if ($Package) { Invoke-Checked cpack @("--config", "build/$Preset/CPackConfig.cmake", "-B", "dist") }
 Write-Host "Built build\$Preset\src\application\LoomPixel.exe"

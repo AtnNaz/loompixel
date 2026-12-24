@@ -145,8 +145,5 @@ private:
 /// Trims, shortens and removes duplicates. The name may become empty.
 [[nodiscard]] MotifDetails cleanMotifDetails(const MotifDetails& details);
 
-/// Lower case without accents, and with the Turkish dotless i as i, so that
-/// "cicek" finds "Çiçek" and "isik" finds "IŞIK".
-[[nodiscard]] QString foldMotifText(const QString& text);
 
 } // namespace loom

@@ -58,4 +58,9 @@ struct PalettePair {
 /// Empty if either palette is.
 [[nodiscard]] std::vector<PalettePair> nearestPairs(const Palette& first, const Palette& second);
 
+/// A key that sorts names by the Turkish alphabet, without case. English names
+/// come out in their usual order. Fixed, not taken from the system's language, so
+/// that a macro gives the same result on every computer.
+[[nodiscard]] std::string nameSortKey(const std::string& utf8);
+
 } // namespace loom

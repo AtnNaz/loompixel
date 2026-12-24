@@ -112,7 +112,18 @@ bool removeStrayPixels(TileGrid& grid, const MaskGrid* selection, const Operatio
             return;
         // The tile with one more pixel on each side.
         std::vector<Rgba8> around(static_cast<std::size_t>(side) * side);
-        grid.readRect({at.x * kTileSize - 1, at.y * kTileSize - 1, side, side}, around.data(), side);
+        const Rect area{at.x * kTileSize - 1, at.y * kTileSize - 1, side, side};
+        grid.readRect(area, around.data(), side);
+        if (selection) {
+            // Pixels outside the selection keep colours that are not in the
+            // palette. They must not spread, so they do not count as neighbours.
+            std::vector<std::uint8_t> coverage(around.size());
+            selection->readRect(area, coverage.data(), side);
+            for (std::size_t i = 0; i < around.size(); ++i) {
+                if (coverage[i] < kSelectedCoverage)
+                    around[i] = kTransparent;
+            }
+        }
         std::shared_ptr<Tile> result;
         for (int y = 0; y < kTileSize; ++y) {
             for (int x = 0; x < kTileSize; ++x) {
@@ -120,7 +131,7 @@ bool removeStrayPixels(TileGrid& grid, const MaskGrid* selection, const Operatio
                 // Neighbours on the sides come first: they win a tie.
                 const Rgba8 neighbors[8] = {pixel[-1], pixel[1], pixel[-side], pixel[side],
                                             pixel[-side - 1], pixel[-side + 1], pixel[side - 1], pixel[side + 1]};
-                if (pixel->a == 0 || (mask && mask->row(y)[x] < kSelectedCoverage)
+                if (pixel->a == 0
                     || std::any_of(std::begin(neighbors), std::end(neighbors),
                                    [&](Rgba8 n) { return n.a != 0 && sameColor(n, *pixel); }))
                     continue;

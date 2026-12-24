@@ -21,7 +21,9 @@ public:
 
     ColorIndexMap() = default;
     /// Samples the design at every crossing of the given columns and rows.
-    /// Positions outside the canvas are allowed.
+    /// Positions outside the canvas are allowed. The colour maps shown later
+    /// should be those of the colourways in `state`: pixels hidden by opaque ones
+    /// are left out if none of them can become visible.
     ColorIndexMap(const DocumentState& state, const std::vector<int>& columns, const std::vector<int>& rows);
 
     [[nodiscard]] int width() const { return m_width; }

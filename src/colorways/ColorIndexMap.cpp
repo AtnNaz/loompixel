@@ -41,13 +41,17 @@ ColorIndexMap::ColorIndexMap(const DocumentState& state, const std::vector<int>&
 {
     m_indices.resize(columns.size() * rows.size(), kOutside);
 
+    // Unless a colourway makes a colour translucent: then the layers below show.
+    const bool staysOpaque = std::ranges::none_of(state.colorways, [](const Colorway& colorway) {
+        return std::ranges::any_of(colorway.mappings, [](const ColorMapping& m) { return m.to.a != 255; });
+    });
     std::vector<const Layer*> layers;
     std::vector<bool> covers; // an opaque pixel of this layer hides those below
     for (const Layer& layer : state.layers) {
         if (!state.isVisible(layer) || std::lround(std::clamp(state.effectiveOpacity(layer), 0.0F, 1.0F) * 255.0F) == 0)
             continue;
         layers.push_back(&layer);
-        covers.push_back(layer.blendMode == BlendMode::Normal && state.effectiveOpacity(layer) >= 1.0F);
+        covers.push_back(staysOpaque && layer.blendMode == BlendMode::Normal && state.effectiveOpacity(layer) >= 1.0F);
     }
 
     // One letter per layer. Each band collects its own combinations, and the

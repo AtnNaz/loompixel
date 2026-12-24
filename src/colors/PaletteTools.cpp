@@ -54,7 +54,7 @@ void sortPalette(Palette& palette, PaletteOrder order, bool descending,
         case PaletteOrder::Hue: key = lch.c < kGreyChroma ? Key{none, -1.0, lch.l} : Key{none, lch.h, lch.l}; break;
         case PaletteOrder::Lightness: key = Key{none, lch.l, 0.0}; break;
         case PaletteOrder::Chroma: key = Key{none, lch.c, 0.0}; break;
-        case PaletteOrder::Name: key = Key{entry.name, 0.0, 0.0}; break;
+        case PaletteOrder::Name: key = Key{nameSortKey(entry.name), 0.0, 0.0}; break;
         case PaletteOrder::Usage: key = Key{none, usage ? double(usage(entry.color)) : 0.0, 0.0}; break;
         }
         keyed.emplace_back(std::move(key), std::move(entry));
@@ -141,6 +141,37 @@ std::vector<PalettePair> nearestPairs(const Palette& first, const Palette& secon
             pairs.push_back({i, match->index, match->deltaE});
     }
     return pairs;
+}
+
+std::string nameSortKey(const std::string& utf8)
+{
+    // Lower and upper case letters outside ASCII, placed behind an ASCII letter.
+    struct Letter {
+        const char* text; ///< two UTF-8 bytes
+        char base;
+    };
+    static constexpr Letter kLetters[] = {
+        {"\xC3\xA7", 'c'}, {"\xC3\x87", 'c'}, {"\xC4\x9F", 'g'}, {"\xC4\x9E", 'g'}, {"\xC4\xB1", 'h'}, {"\xC4\xB0", 'i'},
+        {"\xC3\xB6", 'o'}, {"\xC3\x96", 'o'}, {"\xC5\x9F", 's'}, {"\xC5\x9E", 's'}, {"\xC3\xBC", 'u'}, {"\xC3\x9C", 'u'},
+    };
+    std::string key;
+    for (std::size_t i = 0; i < utf8.size(); ++i) {
+        const char c = utf8[i];
+        const Letter* special = nullptr;
+        for (const Letter& letter : kLetters) {
+            if (utf8.compare(i, 2, letter.text) == 0)
+                special = &letter;
+        }
+        if (special) {
+            // The dotted capital is simply an i; the others follow their base.
+            const bool plain = special->base == 'i';
+            key += {special->base, plain ? '\1' : '\2'};
+            ++i;
+        } else {
+            key += {c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c, '\1'};
+        }
+    }
+    return key;
 }
 
 } // namespace loom

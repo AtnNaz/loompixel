@@ -391,6 +391,12 @@ void ColorReductionDialog::show(Outcome outcome)
     m_generate = false;
     m_ready = true;
     m_counts = outcome.original;
+    // Locks may have been set while this was being calculated.
+    for (const Entry& shown : m_entries) {
+        const auto same = std::ranges::find(outcome.entries, shown.match, &Entry::match);
+        if (same != outcome.entries.end())
+            same->locked = shown.locked;
+    }
     m_entries = std::move(outcome.entries);
     m_afterView->setState(outcome.state);
     const QLocale locale;

@@ -1,5 +1,7 @@
 #include "colorways/PaletteLibrary.h"
 
+#include "database/TextFold.h"
+
 #include <QCollator>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -81,8 +83,8 @@ Status PaletteLibrary::inTransaction(const Change& change)
 
 Result<std::vector<PaletteLibrary::Summary>> PaletteLibrary::list(const QString& search) const
 {
-    const QString wanted = search.trimmed();
-    const auto matches = [&wanted](const QString& value) { return value.contains(wanted, Qt::CaseInsensitive); };
+    const QString wanted = foldText(search.trimmed());
+    const auto matches = [&wanted](const QString& value) { return wanted.isEmpty() || foldText(value).contains(wanted); };
 
     // Compared here and not in SQL, whose LIKE ignores case for ASCII only.
     QSqlQuery query(m_database.connection());

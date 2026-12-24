@@ -5,6 +5,7 @@
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QStandardPaths>
+#include <QThread>
 #include <QUuid>
 
 #include <utility>
@@ -34,8 +35,13 @@ Result<Database> Database::open(const QString& path, const QStringList& migratio
     QSqlQuery query(connection);
     // WAL lets a second running LoomPixel read while this one writes.
     for (const char* pragma : {"PRAGMA journal_mode = WAL", "PRAGMA foreign_keys = ON"}) {
-        if (!query.exec(QLatin1StringView(pragma)))
-            return sqlError(query.lastError());
+        // SQLite does not apply its busy timeout to the change of a new file to
+        // WAL, which fails when two programs create the library together.
+        for (int attempt = 0; !query.exec(QLatin1StringView(pragma)); ++attempt) {
+            if (attempt == 50)
+                return sqlError(query.lastError());
+            QThread::msleep(100);
+        }
     }
     if (!query.exec(QStringLiteral("BEGIN IMMEDIATE")))
         return sqlError(query.lastError());

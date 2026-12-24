@@ -68,9 +68,10 @@ private:
     };
 
     /// Runs `work` on the library, reports an error under `title`, or else calls
-    /// `done` with the result.
+    /// `done` with the result. `failed` is called after the report.
     template <typename T>
-    void run(const QString& title, std::function<Result<T>(MotifLibrary&)> work, std::function<void(T)> done);
+    void run(const QString& title, std::function<Result<T>(MotifLibrary&)> work, std::function<void(T)> done,
+             std::function<void()> failed = {});
 
     [[nodiscard]] MotifFilter filter() const;
     void clearFilter();

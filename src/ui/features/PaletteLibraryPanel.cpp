@@ -375,6 +375,8 @@ void PaletteLibraryPanel::saveDesignPalette()
     if (same != all.value().end()) {
         QMessageBox box(QMessageBox::Question, tr("Save Palette to Library"),
                         tr("The library already has a palette called “%1”.").arg(name), QMessageBox::Cancel, window());
+        if (same->isBook)
+            box.setInformativeText(tr("It is a colour book. Replacing it deletes its codes, suppliers and notes."));
         QPushButton* replace = box.addButton(tr("Replace"), QMessageBox::DestructiveRole);
         const QPushButton* keep = box.addButton(tr("Keep Both"), QMessageBox::AcceptRole);
         box.exec();

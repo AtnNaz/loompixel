@@ -1,5 +1,7 @@
 #include "motifs/MotifLibrary.h"
 
+#include "database/TextFold.h"
+
 #include "core/Logger.h"
 #include "fileio/ImageFile.h"
 #include "motifs/Motif.h"
@@ -131,7 +133,7 @@ QString now() { return QDateTime::currentDateTimeUtc().toString(Qt::ISODate); }
 QString foldedText(const MotifDetails& details)
 {
     // Line breaks keep words of different fields apart.
-    return foldMotifText(details.name + u'\n' + details.category + u'\n' + details.tags.join(u'\n') + u'\n'
+    return foldText(details.name + u'\n' + details.category + u'\n' + details.tags.join(u'\n') + u'\n'
                          + details.notes);
 }
 
@@ -201,20 +203,6 @@ MotifInfo infoFrom(const QSqlQuery& query)
 
 } // namespace
 
-QString foldMotifText(const QString& text)
-{
-    // Decomposed first: the capital I with a dot then folds like any other I.
-    const QString decomposed = text.normalized(QString::NormalizationForm_KD).toCaseFolded();
-    QString folded;
-    folded.reserve(decomposed.size());
-    for (const QChar c : decomposed) {
-        if (c.category() == QChar::Mark_NonSpacing)
-            continue;
-        folded.append(c == QChar(0x0131) ? QChar(u'i') : c);
-    }
-    return folded;
-}
-
 MotifDetails cleanMotifDetails(const MotifDetails& details)
 {
     MotifDetails clean;
@@ -224,9 +212,9 @@ MotifDetails cleanMotifDetails(const MotifDetails& details)
     for (const QString& entry : details.tags) {
         QString tag = cleanMotifText(entry, kMaxTagLength);
         tag.remove(u','); // separates tags in the form
-        if (tag.isEmpty() || clean.tags.size() >= kMaxTags || seen.contains(foldMotifText(tag)))
+        if (tag.isEmpty() || clean.tags.size() >= kMaxTags || seen.contains(foldText(tag)))
             continue;
-        seen.insert(foldMotifText(tag));
+        seen.insert(foldText(tag));
         clean.tags << tag;
     }
     clean.tags.sort(Qt::CaseInsensitive);
@@ -342,7 +330,7 @@ Result<QList<MotifInfo>> MotifLibrary::find(const MotifFilter& filter) const
 {
     QString sql = u"SELECT "_s + kInfoColumns + u" FROM motif WHERE missing = 0"_s;
     QVariantList values;
-    for (const QString& word : foldMotifText(filter.text).split(u' ', Qt::SkipEmptyParts)) {
+    for (const QString& word : foldText(filter.text).split(u' ', Qt::SkipEmptyParts)) {
         sql += u" AND instr(folded_text, ?) > 0"_s;
         values << word;
     }
@@ -506,7 +494,7 @@ Status MotifLibrary::writeRow(const NewMotif& motif, const PixelImage& image)
                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"_s,
                   {motif.id, details.name, details.category, details.notes, image.size.width, image.size.height,
                    created.isValid() ? created.toUTC().toString(Qt::ISODate) : now(), now(), file.size, file.time,
-                   foldMotifText(details.name), foldedText(details), thumbnailOf(image)});
+                   foldText(details.name), foldedText(details), thumbnailOf(image)});
         !written)
         return written;
     if (Status written = writeTags(motif.id, details.tags); !written)
@@ -586,7 +574,7 @@ Status MotifLibrary::setDetails(const QString& id, const MotifDetails& details)
     QSqlQuery query(m_database.connection());
     if (Status written = execute(query, u"UPDATE motif SET name = ?, category = ?, notes = ?, folded_name = ?, "
                                         "folded_text = ?, changed = ? WHERE id = ? AND missing = 0"_s,
-                                 {clean.name, clean.category, clean.notes, foldMotifText(clean.name), foldedText(clean),
+                                 {clean.name, clean.category, clean.notes, foldText(clean.name), foldedText(clean),
                                   now(), id});
         !written)
         return written;
@@ -642,6 +630,9 @@ Result<QString> MotifLibrary::transform(const QString& id, const MotifTransform&
     Transaction transaction(m_database);
     if (Status begun = transaction.status(); !begun)
         return begun.error();
+    // Another program may have deleted it since; its file must not come back.
+    if (const Result<MotifInfo> still = info(id); !still)
+        return still.error();
     if (Status written = writeFile(id, encoded.value()); !written)
         return written.error();
     if (Status written = writePixelInfo(id, result.value()); !written)
@@ -694,10 +685,10 @@ Result<qint64> MotifLibrary::collectionNamed(const QString& name)
         return Error{ErrorCode::InvalidArgument, "Enter a name for the collection."};
     QSqlQuery query(m_database.connection());
     if (Status written = execute(query, u"INSERT OR IGNORE INTO collection (name, folded_name) VALUES (?, ?)"_s,
-                                 {clean, foldMotifText(clean)});
+                                 {clean, foldText(clean)});
         !written)
         return written.error();
-    if (Status read = execute(query, u"SELECT id FROM collection WHERE folded_name = ?"_s, {foldMotifText(clean)});
+    if (Status read = execute(query, u"SELECT id FROM collection WHERE folded_name = ?"_s, {foldText(clean)});
         !read)
         return read.error();
     if (!query.next())
@@ -710,9 +701,9 @@ Result<qint64> MotifLibrary::createCollection(const QString& name)
     const Result<QList<MotifCollection>> existing = collections();
     if (!existing)
         return existing.error();
-    const QString folded = foldMotifText(cleanMotifText(name, kMaxCollectionLength));
+    const QString folded = foldText(cleanMotifText(name, kMaxCollectionLength));
     if (std::any_of(existing.value().begin(), existing.value().end(),
-                    [&](const MotifCollection& c) { return foldMotifText(c.name) == folded; }))
+                    [&](const MotifCollection& c) { return foldText(c.name) == folded; }))
         return Error{ErrorCode::InvalidArgument, "There is already a collection with this name."};
     return collectionNamed(name);
 }
@@ -724,13 +715,13 @@ Status MotifLibrary::renameCollection(qint64 id, const QString& name)
         return Error{ErrorCode::InvalidArgument, "Enter a name for the collection."};
     QSqlQuery query(m_database.connection());
     if (Status read = execute(query, u"SELECT 1 FROM collection WHERE folded_name = ? AND id <> ?"_s,
-                              {foldMotifText(clean), id});
+                              {foldText(clean), id});
         !read)
         return read;
     if (query.next())
         return Error{ErrorCode::InvalidArgument, "There is already a collection with this name."};
     if (Status written = execute(query, u"UPDATE collection SET name = ?, folded_name = ? WHERE id = ?"_s,
-                                 {clean, foldMotifText(clean), id});
+                                 {clean, foldText(clean), id});
         !written)
         return written;
     if (query.numRowsAffected() != 1)

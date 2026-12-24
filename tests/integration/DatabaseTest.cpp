@@ -1,9 +1,14 @@
 #include "database/Database.h"
+#include "database/TextFold.h"
 
 #include <QSqlQuery>
 #include <QTemporaryDir>
 
 #include <gtest/gtest.h>
+
+#include <atomic>
+#include <thread>
+#include <vector>
 
 using namespace loom;
 using namespace Qt::StringLiterals;
@@ -40,4 +45,27 @@ TEST(Database, FailedMigrationChangesNothingAndNewerFilesAreRefused)
     const auto older = Database::open(path, {first});
     ASSERT_FALSE(older.ok());
     EXPECT_EQ(older.error().code, ErrorCode::UnsupportedVersion);
+}
+
+TEST(Database, SeveralProgramsMayCreateItTogether)
+{
+    const QTemporaryDir directory;
+    for (int round = 0; round < 10; ++round) {
+        const QString path = directory.filePath(u"new%1.db"_s.arg(round));
+        std::atomic<int> opened{0};
+        std::vector<std::thread> starts;
+        for (int i = 0; i < 4; ++i)
+            starts.emplace_back([&] { opened += Database::open(path, {u"CREATE TABLE item (id INTEGER)"_s}).ok(); });
+        for (std::thread& start : starts)
+            start.join();
+        EXPECT_EQ(opened, 4);
+    }
+}
+
+TEST(TextFold, IgnoresCaseAndTurkishDots)
+{
+    EXPECT_EQ(foldText(u"İPEK"_s), foldText(u"ipek"_s));
+    EXPECT_EQ(foldText(u"KIRMIZI"_s), foldText(u"kırmızı"_s));
+    EXPECT_EQ(foldText(u"ÇİÇEK"_s), foldText(u"çiçek"_s));
+    EXPECT_NE(foldText(u"mavi"_s), foldText(u"sarı"_s));
 }

@@ -376,3 +376,11 @@ TEST(PaletteTools, ComparisonFindsNearestPairs)
     EXPECT_TRUE(nearestPairs(first, {}).empty());
     EXPECT_TRUE(nearestPairs({}, second).empty());
 }
+
+TEST(PaletteTools, NamesSortByTheTurkishAlphabet)
+{
+    std::vector<std::string> names{"Zeytin", "\xC5\x9E" "arap", "beyaz", "\xC3\x87ivit", "Siyah", "Alt\xC4\xB1n", "cam", "\xC4\xB0pek"};
+    std::sort(names.begin(), names.end(), [](const auto& a, const auto& b) { return nameSortKey(a) < nameSortKey(b); });
+    EXPECT_EQ(names, (std::vector<std::string>{"Alt\xC4\xB1n", "beyaz", "cam", "\xC3\x87ivit", "\xC4\xB0pek", "Siyah",
+                                               "\xC5\x9E" "arap", "Zeytin"}));
+}

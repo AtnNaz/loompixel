@@ -258,14 +258,19 @@ void MotifPanel::setActions(const QList<QAction*>& buttons, const QList<QAction*
 }
 
 template <typename T>
-void MotifPanel::run(const QString& title, std::function<Result<T>(MotifLibrary&)> work, std::function<void(T)> done)
+void MotifPanel::run(const QString& title, std::function<Result<T>(MotifLibrary&)> work, std::function<void(T)> done,
+                     std::function<void()> failed)
 {
-    m_library.run<T>(this, std::move(work), [this, title, done = std::move(done)](Result<T> result) {
-        if (result)
-            done(std::move(result).value());
-        else
-            m_host.showError(title, engineText(result.error().message));
-    });
+    m_library.run<T>(this, std::move(work),
+                     [this, title, done = std::move(done), failed = std::move(failed)](Result<T> result) {
+                         if (result) {
+                             done(std::move(result).value());
+                             return;
+                         }
+                         m_host.showError(title, engineText(result.error().message));
+                         if (failed)
+                             failed();
+                     });
 }
 
 // ---------------------------------------------------------------- the list
@@ -427,6 +432,15 @@ void MotifPanel::useMotif(const QString& id)
             m_reference = {id.toStdString(), loaded.name.toStdString()};
             m_image = std::make_shared<const PixelImage>(std::move(loaded.image));
             m_host.editor().setMotif(m_image);
+        },
+        [this, id] {
+            if (id != m_wanted)
+                return;
+            // Not the motif chosen before: the tool would place that one.
+            m_wanted.clear();
+            m_reference = {};
+            m_image.reset();
+            m_host.editor().setMotif(nullptr);
         });
 }
 
@@ -714,7 +728,8 @@ void MotifPanel::arrangeInDesign()
             return encodeMotifText(reference, *image);
         },
         [this, session, operation](const std::string& motif) {
-            if (!session)
+            // The dialog belongs to the design on screen, which may have changed.
+            if (!session || session != m_host.currentSession())
                 return;
             // The dialog shows every parameter but the encoded motif, which it
             // passes on unseen.

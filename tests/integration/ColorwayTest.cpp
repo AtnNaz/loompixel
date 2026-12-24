@@ -335,6 +335,19 @@ TEST(ColorIndexMap, ShowsExactlyWhatRecoloringTheDesignShows)
     }
 }
 
+TEST(ColorIndexMap, AColourwayMayMakeCoveringPixelsTranslucent)
+{
+    DocumentState state = DocumentState::create({40, 30}, kRed);
+    addLayer(state, 1.0F, kBlue, {0, 0, 20, 30});
+    const std::vector<ColorMapping> mappings{{kBlue, withAlpha(kGreen, 128)}};
+    state.colorways.push_back({1, "Sheer", "", mappings});
+    const ColorIndexMap map(state, positions(40), positions(30));
+    const std::vector<Rgba8> table = map.colors(ColorMap(mappings));
+    const std::vector<Rgba8> expected = flattened(recolored(state, ColorMap(mappings)).value());
+    EXPECT_EQ(table[map.row(3)[3]], expected[3 * 40 + 3]);
+    EXPECT_EQ(table[map.row(3)[30]], kRed);
+}
+
 TEST(ColorIndexMap, SamplesOutsideTheCanvasAreTransparent)
 {
     const DocumentState state = DocumentState::create({4, 2}, kRed);
