@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(LoomPixel
-    VERSION 0.3.1
+    VERSION 0.4.0
     DESCRIPTION "Textile, carpet, rug and Jacquard design CAD"
     LANGUAGES CXX)
 

@@ -302,9 +302,13 @@ void ClothView::render(ClothSide side, PlanScale scale, const Rect& area, Rgba8*
 }
 
 Result<std::vector<Float>> allLongFloats(const LiftPlan& plan, const TextileData& data, const FloatLimits& limits, bool warp,
-                                         const OperationContext& context)
+                                         const OperationContext& context, const std::function<bool(const Float&)>& wanted)
 {
     std::vector<Float> list;
+    const auto add = [&](const Float& item) {
+        if (!wanted || wanted(item))
+            list.push_back(item);
+    };
     std::optional<LiftPlan> across;
     if (!warp) {
         Result<LiftPlan> built = turned(plan, context);
@@ -315,7 +319,7 @@ Result<std::vector<Float>> allLongFloats(const LiftPlan& plan, const TextileData
     const LiftPlan& threads = warp ? plan : *across;
     const ThreadCells cells = warp ? ThreadCells(data.weftOrder, data.weftSystems()) : ThreadCells(data.warpOrder, data.warpSystems());
     for (const int thread : neverBound(threads, warp ? data.weftOrder : data.warpOrder, cells.systems()))
-        list.push_back({warp, threads.isWarpUp(thread, 0) == warp, warp ? thread : 0, warp ? 0 : thread, threads.picks()});
+        add({warp, threads.isWarpUp(thread, 0) == warp, warp ? thread : 0, warp ? 0 : thread, threads.picks()});
     for (const bool face : {true, false}) {
         const int limit = warp ? (face ? limits.warpFace : limits.warpBack) : (face ? limits.weftFace : limits.weftBack);
         if (limit == 0)
@@ -328,7 +332,7 @@ Result<std::vector<Float>> allLongFloats(const LiftPlan& plan, const TextileData
             return runs.error();
         for (const FloatRuns::Run& run : runs.value().worst) {
             const int start = cells.threadAt(run.start, 0);
-            list.push_back({warp, face, warp ? run.thread : start, warp ? start : run.thread, run.length});
+            add({warp, face, warp ? run.thread : start, warp ? start : run.thread, run.length});
         }
     }
     return list;

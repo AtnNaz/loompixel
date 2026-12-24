@@ -319,13 +319,26 @@ Result<Repair> repairFloats(const DocumentState& state, const TextileData& data,
     const Result<Allowed> allowed = Allowed::create(state, options, context);
     if (!allowed)
         return allowed.error();
-    const auto wanted = [&](const Float& item) {
-        return !options.only
-            || std::any_of(options.only->begin(), options.only->end(), [&](const Float& chosen) {
-                   return chosen.warp == item.warp && chosen.face == item.face && (item.warp ? chosen.end == item.end : chosen.pick == item.pick)
-                       && (item.warp ? chosen.pick == item.pick : chosen.end == item.end);
-               });
+    // The lists of huge designs have millions of floats, so each is looked up quickly.
+    const auto placeOf = [](const Float& item) {
+        return keyOf(item.end, item.pick) << 2 | std::uint64_t{item.warp} << 1 | std::uint64_t{item.face};
     };
+    std::unordered_set<std::uint64_t> chosen;
+    for (const Float& item : options.only.value_or(std::vector<Float>{}))
+        chosen.insert(placeOf(item));
+    const auto wanted = [&](const Float& item) { return !options.only || chosen.contains(placeOf(item)); };
+    const auto tooMany = [] {
+        return Error{ErrorCode::LimitExceeded,
+                     "More than 200000 binding points would be needed. Choose a weave with shorter floats for these colours."};
+    };
+    if (!options.only) {
+        // A point shortens at most one float of each direction.
+        const Result<PlanFloats> found = analyse(plan, data, options.limits, context);
+        if (!found)
+            return found.error();
+        if (std::max(found.value().warpCount, found.value().weftCount) > kMaxRepairPoints)
+            return tooMany();
+    }
     // Points for one direction can make room, or take it, in the other: a second
     // round tries again where the first one found no place.
     LiftPlan current = plan;
@@ -333,7 +346,7 @@ Result<Repair> repairFloats(const DocumentState& state, const TextileData& data,
     for (int round = 0; round < kRounds; ++round) {
         const std::size_t before = result.points.size();
         for (const bool warp : {true, false}) {
-            const Result<std::vector<Float>> floats = allLongFloats(current, data, options.limits, warp, context);
+            const Result<std::vector<Float>> floats = allLongFloats(current, data, options.limits, warp, context, wanted);
             if (!floats)
                 return floats.error();
             Cloth cloth(current, data);
@@ -348,13 +361,10 @@ Result<Repair> repairFloats(const DocumentState& state, const TextileData& data,
                         return cancelledError();
                     context.report((round + (warp ? 0.0 : 0.5) + 0.5 * static_cast<double>(done) / static_cast<double>(floats.value().size())) / kRounds);
                 }
-                if (!wanted(item))
-                    continue;
                 const bool isLoose = item.length == whole;
                 repairer.repair(warp, item.face, warp ? item.end : item.pick, cells.cellOf(warp ? item.pick : item.end), item.length, isLoose);
                 if (result.points.size() + points.size() > kMaxRepairPoints)
-                    return Error{ErrorCode::LimitExceeded,
-                                 "More than 200000 binding points would be needed. Choose a weave with shorter floats for these colours."};
+                    return tooMany();
             }
             if (points.empty())
                 continue;

@@ -1,102 +1,98 @@
 # Development status
 
-Version 0.1.0, 24 December 2026. Windows x64 is the primary platform.
+Version 0.4.0, 25 December 2026. Windows x64 is the primary platform.
 
 ## Platforms
 
 | Platform | State |
 |---|---|
-| Windows x64 | Built with MSVC 2022 and Qt 6.8.3 on GitHub's Windows Server 2022 runner. All tests pass there. The MSI is installed, started with Direct3D 11 (software device) and uninstalled on every push. Not yet tried by hand on Windows 10 or 11, nor on a real graphics card |
-| macOS ARM64 | Built with Qt 6.12.1 on macOS 27. All tests pass, also under address, undefined-behaviour and thread sanitizers. Runs with Metal; the DMG builds |
+| Windows x64 | Built with MSVC 2022 and Qt 6.8.3 on GitHub's Windows Server 2022 runner. All tests pass there. The MSI is installed, started with Direct3D 11 (software device) and uninstalled on every push. On a real laptop the tests of 0.3.0 were run once: 448 of 452 passed, and the causes of the other four were fixed in 0.3.1. The windows added since have been looked at on macOS only |
+| macOS ARM64 | Built with Qt 6.12.1 on macOS 27. All tests pass. Runs with Metal; the DMG builds |
 | macOS Intel | CI job defined, never run |
 | Linux x86_64 | CI job, DEB and RPM defined, never run. No AppImage |
 
-## Completed
+## What works
 
-**Phase 0:** module structure, CMake presets, coding standards, logging, error
-handling, automated tests, Windows CI.
+**Drawing and design**
 
-**Phase 1:**
+- Tile-based raster engine up to 32768 × 32768 pixels, canvas on the GPU (Direct3D 11,
+  Metal, OpenGL) with automatic CPU fallback, several documents in tabs
+- Layers with groups, blending, locks and metadata; undo limited by memory, not steps
+- Pencil, soft, pattern, motif and symmetry brushes, shapes, polygon, Bezier, spline, flood
+  fill, structures, weaves, patterns and gradients as fills, also with only the given colours
+- Selections by shape, colour and wand; free transform, skew, perspective, warp,
+  kaleidoscope
+- Resizing with smooth outlines but no new colours; size variants of a carpet that keep
+  their borders pixel by pixel
+- Cleaning of scans, colour reduction, colour statistics, palettes with a library,
+  colourways, repeats with seam check, motif library, macros with batch processing, plugins
+- Projects are saved in the background with backups and recovery. PNG, JPEG, BMP and TIFF in
+  and out. English and Turkish
 
-- Main window with native menus, tool bars, dockable panels, status bar, tabs for
-  several documents, light, dark and system themes, saved layout, editable shortcuts
-- Document model with layers, palette, physical properties and metadata; undo and
-  redo limited by memory
-- Tile-based raster engine up to 32768 × 32768 pixels
-- Canvas on the GPU (Direct3D 11, Metal, OpenGL) with automatic CPU fallback, zoom
-  from 0.8 % to 12800 %, pan, pixel grid, adjustable design grid
-- Pencil and eraser (1 to 256 px, square or round), colour picker, hand
-- Canvas size, palette editing, density and physical size in mm, cm, m and inches
-- `.loompixel` projects, saved in the background and replaced atomically
-- Import and export of PNG, JPEG, BMP and TIFF
+**Weaving** (details in [docs/JACQUARD.md](docs/JACQUARD.md))
 
-## Incomplete
+- Up to 8 warp and 8 weft systems, compound weaves made and taken apart, face, back and
+  cross-section
+- Thread colours taken from the design, shown at the edges of the canvas
+- Harness plans with selvedges and reserved hooks, looked up both ways and saved by name
+- Floats checked on both sides and repaired by binding points, with a preview; single lift
+  marks changed by hand
+- Pile carpets with frames: frame of every tuft, dead yarn, capacity, face to face, cut pile
+  and loops, creel list
+- Yarn library, yarns measured and made into textures from scans
+- Lift plans as PNG, BMP, CSV, text and WIF, data sheet as JSON; WIF is also read
 
-Known limits of what exists:
+**Production:** yarn consumption and costs, also with the dead yarn of the frames; reports as
+PDF, print and Excel; profiles.
 
-- Layers are stored, blended and edited, but there is no layer panel yet. A design
-  gets several layers only from a project file.
+**Simulation:** cut pile, loops and flat weaves with light and materials; cloths as they are
+woven, with all thread systems and the yarns of the library; carpets with their frames,
+heights and mixed pile.
+
+## Limits and gaps
+
+- **Nothing has been woven with it.** The rules for weaving were tested against small
+  examples calculated by hand. No file has been read by a loom controller.
+- No format of a loom manufacturer (EP, JC5 and so on). They need published documentation or
+  the owner's permission.
+- The ground weave of pile carpets and the lifts of their pile threads are not calculated.
+- Layers of compound cloths are not stitched automatically.
+- The simulation is made for the eye. It does not predict shrinkage, crimp or wear.
+- WIF was compared with open-source readers, not with the original specification, which could
+  not be reached.
 - Colour profiles are ignored, and 16-bit images are reduced to 8 bits per channel.
-- Graphics tablets work as a mouse, without pressure.
-- The interface is in English only. All texts are prepared for translation.
-- No autosave, crash recovery or backup copies.
 - No code signing: Windows SmartScreen and macOS Gatekeeper will warn.
-- Opening a project from Explorer while LoomPixel runs starts a second program.
-- OpenCV, libvips and SQLite are not used yet; no finished feature needs them.
+- Formulas in the production panel and in reports are in English.
 
-Not started: phases 2 to 8, that is selections and transforms, layer panel, fill and
-shape tools, colour statistics and reduction, colourways, rapport, motifs, pattern
-brushes, macros, production and reports, simulation, Jacquard, and plugins. Their
-menus do not exist, so the program shows nothing that does not work.
+## Checked, and how
 
-## Known bugs
+534 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
+themselves with simulated mouse and keyboard. Weaving functions have examples that were
+worked out by hand in `tests/unit` (Compound, Harness, FloatRepair, Pile, Yarn, PlannedCloth,
+WifReader). Damaged and hostile files are part of the tests.
 
-None open. A review of the whole code on 24 December 2026 reported 28 defects. The
-25 that were confirmed are fixed, most with a regression test; the other three were
-already solved by adding libtiff to the Windows build.
-
-Not verified on a real system: the question about unsaved work when Windows signs out
-or shuts down (follows Qt's documented behaviour), and 125 to 175 % display scaling
-on Windows.
-
-Builds without libtiff (currently the macOS packages from CI) use Qt's TIFF plugin,
-which rounds semi-transparent colours and densities.
-
-## Tests
-
-| Suite | Tests | Windows | macOS ARM64 |
-|---|---|---|---|
-| Engine (GoogleTest, no Qt) | 60 | pass | pass |
-| Files and GPU against CPU (GoogleTest) | 25 | pass | pass |
-| Main window (Qt Test, CPU canvas) | 23 | pass | pass |
+Not verified on a real system: signing out of Windows with unsaved work, and 125 to 175 %
+display scaling on Windows.
 
 ## Performance
 
-Apple M5 Max, 18 threads, release build, `loom_benchmark`. No numbers from Windows
-hardware or from a slower computer exist yet.
+Apple M5 Max, 18 threads, release build. No numbers from slower computers exist yet.
 
-Design: 16384 x 16384, 2 layers, 2048 MB of tiles.
+`loom_textile_benchmark`, design with eight colours. The memory is the peak so far.
 
-| Operation (viewport 3840 x 2160)                           | median ms |  worst ms |
-|------------------------------------------------------------|-----------|-----------|
-| Snapshot of the document for saving                        |     5.241 |     7.028 |
-| Prepare all visible tiles, empty cache, 100 %              |     1.593 |     2.606 |
-| CPU frame, tiles cached, 100 %                             |     1.109 |     1.204 |
-| Prepare all visible tiles, empty cache, 50 %               |     7.254 |     8.419 |
-| CPU frame, tiles cached, 50 %                              |     2.640 |     2.794 |
-| Prepare all visible tiles, empty cache, 12.5 % (whole design) |    52.013 |    57.322 |
-| CPU frame, tiles cached, 12.5 % (whole design)             |     1.579 |     1.677 |
-| One pencil move of 40 px, 9 px round, incl. redraw, 100 %  |     0.008 |     0.039 |
-| One pencil move of 40 px, 9 px round, incl. redraw, 12.5 % |     0.013 |     0.061 |
-| Write a 4096 x 4096 project to memory                      |    18.402 |    18.776 |
-| Read it back                                               |     9.269 |    10.722 |
-| Flatten 4096 x 4096 for export                             |     3.085 |     6.805 |
+| | 4096 × 4096 px | 12000 × 12000 px |
+|---|---|---|
+| Double cloth: plan, floats, checks (8192² and 24000² threads) | 0.04 s, 96 MB | 0.30 s, 738 MB |
+| Repairing the hundred longest floats | 0.41 s, 224 MB | 2.6 s, 1.8 GB |
+| Double cloth for the simulation | 0.03 s, 300 MB | refused: too many threads |
+| Pile carpet: frames for 8 yarns, every tuft, dead yarn | under 0.01 s | 0.05 s |
 
-Project size: 2.3 MB for 128.0 MB of tiles.
+`loom_benchmark`, 16384 × 16384 px in two layers (2 GB of tiles), viewport 3840 × 2160:
+all visible tiles in 2 ms at 100 %, the whole design in 52 ms at 12.5 %, a pencil move
+with redraw in 0.01 ms.
 
 ## Next
 
-1. Try the MSI on a real Windows 10 or 11 computer with a graphics card.
-2. Phase 2: layer panel, selections, transforms, fill, line, rectangle, ellipse,
-   Bezier and spline.
-3. Turkish translation of the interface.
+1. Weave a sample from an exported plan and compare it with the check and the simulation.
+2. Try the new windows on a real Windows computer.
+3. Ask a weaver about the terms of the Turkish interface and about the pile weaves in use.

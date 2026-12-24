@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -112,7 +113,8 @@ private:
 /// Every float of the ends, or of the picks, that is longer than its limit, and every
 /// thread that is never bound. For cloths with any number of systems.
 [[nodiscard]] Result<std::vector<Float>> allLongFloats(const LiftPlan& plan, const TextileData& data, const FloatLimits& limits, bool warp,
-                                                       const OperationContext& context = {});
+                                                       const OperationContext& context = {},
+                                                       const std::function<bool(const Float&)>& wanted = {}); ///< leaves out the others
 
 /// Floats of a cloth with several systems. A thread floats on the face while it
 /// lies above everything it crosses, and on the back while it lies below. What is
