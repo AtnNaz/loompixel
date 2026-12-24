@@ -88,6 +88,7 @@ loom_add_module(application QT
     SOURCES
         application/ApplicationLog.cpp application/ApplicationLog.h
         application/Background.h
+        application/CrashLog.cpp application/CrashLog.h
         application/DocumentSession.cpp application/DocumentSession.h
         application/EditorState.cpp application/EditorState.h
         application/FileTasks.cpp application/FileTasks.h

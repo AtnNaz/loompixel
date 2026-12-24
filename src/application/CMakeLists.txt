@@ -8,6 +8,8 @@ if(WIN32)
         "${CMAKE_CURRENT_BINARY_DIR}/loompixel.rc" @ONLY)
     target_sources(loompixel PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/loompixel.rc")
     if(MSVC)
+        # Lists where every function is, so that addresses in a crash report can be read.
+        target_link_options(loompixel PRIVATE "/MAP:$<TARGET_FILE_DIR:loompixel>/LoomPixel.map")
         # The linker merges this with the manifest it generates.
         target_sources(loompixel PRIVATE "${PROJECT_SOURCE_DIR}/packaging/windows/loompixel.manifest")
     endif()

@@ -1,5 +1,6 @@
 #include "application/ApplicationLog.h"
 
+#include "application/CrashLog.h"
 #include "core/Logger.h"
 
 #include <QCoreApplication>
@@ -47,12 +48,19 @@ void installApplicationLog()
         g_lock->setStaleLockTime(0); // only a dead owner makes the lock stale
         if (g_lock->tryLock(0)) {
             const QString previous = directory.filePath(QStringLiteral("loompixel.previous.log"));
+            // The log of a crash would be gone after two more starts.
+            const QString crash = directory.filePath(QStringLiteral("loompixel.crash.log"));
+            if (QFile old(current); old.open(QIODevice::ReadOnly) && old.readAll().contains(kCrashMark)) {
+                old.close();
+                QFile::remove(crash);
+                QFile::copy(current, crash);
+            }
             QFile::remove(previous);
             QFile::rename(current, previous);
             // Left behind by instances that ran next to an earlier owner.
             const QDateTime limit = QDateTime::currentDateTimeUtc().addDays(-7);
             for (const QFileInfo& old : directory.entryInfoList({QStringLiteral("loompixel.*.log")}, QDir::Files)) {
-                if (old.lastModified() < limit && old.filePath() != previous)
+                if (old.lastModified() < limit && old.filePath() != previous && old.filePath() != crash)
                     QFile::remove(old.filePath());
             }
         } else {
@@ -73,6 +81,7 @@ void installApplicationLog()
         }
     });
     qInstallMessageHandler(qtMessageHandler);
+    installCrashLog(g_path);
 }
 
 QString applicationLogPath() { return g_path; }

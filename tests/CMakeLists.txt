@@ -43,6 +43,12 @@ target_compile_definitions(loom_integration_tests PRIVATE
     LOOM_EXAMPLE_PLUGINS="$<TARGET_FILE_DIR:example_scanlines>")
 add_dependencies(loom_integration_tests example_scanlines)
 
+# Crashes on purpose, for CrashLogTest.
+add_executable(loom_crash_helper integration/helper/Crash.cpp)
+target_link_libraries(loom_crash_helper PRIVATE loom_options loom::application)
+add_dependencies(loom_integration_tests loom_crash_helper)
+target_compile_definitions(loom_integration_tests PRIVATE LOOM_CRASH_HELPER="$<TARGET_FILE:loom_crash_helper>")
+
 if(LOOM_WITH_LIBTIFF AND TIFF_FOUND)
     target_link_libraries(loom_integration_tests PRIVATE TIFF::TIFF)
 endif()

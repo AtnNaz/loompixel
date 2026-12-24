@@ -82,6 +82,13 @@ jobs:
             dist/*.msi
             dist/startup.png
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        # For scripts/symbolize.py, to read the crash reports of this very build.
+        if: success() || failure()
+        with:
+          name: LoomPixel-windows-x64-map
+          path: build/ci/**/LoomPixel.map
+          if-no-files-found: warn
       - name: Keep the WiX log
         if: failure()
         uses: actions/upload-artifact@v4
