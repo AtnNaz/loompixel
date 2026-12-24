@@ -39,7 +39,9 @@ foreach(module IN ITEMS database motifs macros reports plugins color_operations 
 endforeach()
 target_include_directories(loom_integration_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(loom_integration_tests PRIVATE
-    LOOM_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+    LOOM_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data"
+    LOOM_EXAMPLE_PLUGINS="$<TARGET_FILE_DIR:example_scanlines>")
+add_dependencies(loom_integration_tests example_scanlines)
 
 if(LOOM_WITH_LIBTIFF AND TIFF_FOUND)
     target_link_libraries(loom_integration_tests PRIVATE TIFF::TIFF)

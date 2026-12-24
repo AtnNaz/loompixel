@@ -1,0 +1,9 @@
+{
+    "id": "scanlines",
+    "name": "Scanlines",
+    "version": "1.0",
+    "author": "LoomPixel",
+    "description": "Darkens every n-th row. An example for plug-in authors.",
+    "apiVersion": 1,
+    "build": "@LOOM_PLUGIN_BUILD@"
+}
