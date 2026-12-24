@@ -63,7 +63,7 @@ QTableWidget* table(const QString& name, const QStringList& titles)
     created->setSelectionMode(QAbstractItemView::SingleSelection);
     created->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     created->horizontalHeader()->setStretchLastSection(true);
-    created->setMinimumHeight(150);
+    created->setMinimumHeight(80);
     return created;
 }
 
@@ -120,7 +120,7 @@ QWidget* rowButtons(QDialog* owner, QTableWidget* rows, std::vector<Item>& list,
 HarnessView::HarnessView(QWidget* parent) : QWidget(parent)
 {
     setObjectName(u"harnessView"_s);
-    setMinimumHeight(110);
+    setMinimumHeight(60);
     setCursor(Qt::CrossCursor);
     setToolTip(tr("Ends of the cloth from left to right, hooks from bottom to top. Click an end to look it up."));
 }
@@ -206,6 +206,7 @@ HarnessDialog::HarnessDialog(TextileWorkspace& workspace, int designEnds, QWidge
     m_summary->setWordWrap(true);
     m_findings->setObjectName(u"harnessFindings"_s);
     m_findings->setWordWrap(true);
+    m_findings->setMinimumHeight(36);
     m_findings->setMaximumHeight(96);
 
     auto* save = new QPushButton(tr("Save to Library"));

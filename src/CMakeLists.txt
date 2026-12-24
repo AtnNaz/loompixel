@@ -123,6 +123,7 @@ loom_add_module(ui QT
         ui/EngineText.h
         ui/GeneratedNames.cpp ui/GeneratedNames.h
         ui/HelpWindow.cpp ui/HelpWindow.h
+        ui/ScreenFit.cpp ui/ScreenFit.h
         ui/FeatureHost.h
         ui/Icons.cpp ui/Icons.h
         ui/MainWindow.cpp ui/MainWindow.h

@@ -1,19 +1,24 @@
 // Names and formulas that the engine makes up, in the language of the interface.
 
 #include "reports/ReportText.h"
+#include "textile/TextileJson.h"
 #include "ui/GeneratedNames.h"
 #include "ui/HelpWindow.h"
 #include "ui/Translation.h"
 #include "ui/UiTest.h"
 
 #include <QHash>
+#include <QLayout>
 #include <QListWidget>
 #include <QMenu>
 #include <QRegularExpression>
+#include <QScreen>
 #include <QScrollBar>
 #include <QSet>
 #include <QTextBrowser>
 #include <QTreeView>
+
+#include <algorithm>
 
 using namespace loom;
 using namespace loom::ui;
@@ -90,6 +95,39 @@ private Q_SLOTS:
             closeWindow();
         }
         QCOMPARE(chapters[0], chapters[1]);
+    }
+
+    /// A laptop with 1366 x 768 pixels at 125 % has about 1090 x 545 left for a window.
+    void windowsFitOnASmallLaptop()
+    {
+        installLanguage(u"tr"_s); // the longer texts
+        openWindow();
+        DocumentState state = document().snapshot();
+        for (int y = 0; y < 100; ++y)
+            state.layers[0].pixels.fillSpan(y, 0, 40, test::kInk);
+        TextileData data = defaultTextileData(state);
+        data.groundWeave = "satin8";
+        data.machine.maxWarpFloat = 4;
+        addWarpSystem(data, {"B", {{test::kInk, 1}}});
+        addWeftSystem(data, {"B", {{test::kInk, 1}}});
+        state.extensions[kTextileExtension] = writeTextileData(data);
+        QVERIFY(document().apply(state, "Weave"));
+        for (const char* id : {"textile.harness", "textile.yarns", "textile.repairFloats", "textile.pile", "textile.yarnLibrary", "textile.export",
+                               "fill.gradient", "transform.sizeVariant", "colors.reduce"}) {
+            bool seen = false;
+            withNextDialog([&](QDialog& dialog) {
+                seen = true;
+                const QSize least = dialog.layout() ? dialog.layout()->totalMinimumSize() : dialog.minimumSizeHint();
+                QVERIFY2(least.width() <= 1090 && least.height() <= 545, qPrintable(u"%1: %2 x %3"_s.arg(QLatin1StringView(id)).arg(least.width()).arg(least.height())));
+                // It opens inside the screen, however small that is.
+                const QSize screen = dialog.screen()->availableGeometry().size();
+                QVERIFY2(dialog.width() <= std::max(screen.width(), least.width()) && dialog.height() <= std::max(screen.height(), least.height()), id);
+                dialog.reject();
+            });
+            action(id)->trigger();
+            QTRY_VERIFY2(seen && !QApplication::activeModalWidget(), id);
+        }
+        closeWindow();
     }
 
     /// A name that was only shown in another language must not be stored.

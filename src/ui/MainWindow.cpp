@@ -11,6 +11,7 @@
 #include "ui/HelpWindow.h"
 #include "ui/OperationDialog.h"
 #include "ui/PreferencesDialog.h"
+#include "ui/ScreenFit.h"
 #include "ui/ShortcutDialog.h"
 #include "ui/ToolPanel.h"
 #include "ui/features/Features.h"
@@ -86,6 +87,7 @@ MainWindow::MainWindow(QWidget* parent)
     // Leaves room for the window frame on small laptop screens.
     resize(QSize(1360, 860).boundedTo(screen()->availableSize() - QSize(16, 48)));
 
+    qApp->installEventFilter(new ScreenFit(this));
     createMenuBar();
     createActions();
     createPanels();

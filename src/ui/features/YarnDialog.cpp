@@ -235,6 +235,7 @@ QWidget* YarnDialog::createThreads()
     auto* box = new QGroupBox(tr("Threads of this design"));
     auto* layout = new QVBoxLayout(box);
     m_table->setObjectName(u"yarnThreads"_s);
+    m_table->setMinimumHeight(70);
     m_table->setHorizontalHeaderLabels({tr("Thread colour"), tr("Used for"), tr("Made of"), tr("Dyed")});
     m_table->verticalHeader()->hide();
     m_table->setSelectionMode(QAbstractItemView::NoSelection);

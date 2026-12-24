@@ -64,14 +64,14 @@ FloatRepairDialog::FloatRepairDialog(TextileWorkspace& workspace, DocumentState 
     m_floats->setObjectName(u"repairFloats"_s);
     m_floats->setHeaderHidden(true);
     m_floats->setRootIsDecorated(false);
-    m_floats->setMinimumHeight(120);
+    m_floats->setMinimumHeight(70);
     m_floats->setToolTip(tr("Click a float to see its place. Without the check mark above, only the floats that are ticked are repaired."));
     auto* floatBox = new QGroupBox(tr("Floats that are too long"));
     auto* floatLayout = new QVBoxLayout(floatBox);
     floatLayout->addWidget(m_all);
     floatLayout->addWidget(m_floats);
     m_colors->setObjectName(u"repairColors"_s);
-    m_colors->setMinimumHeight(80);
+    m_colors->setMinimumHeight(50);
     m_selection->setObjectName(u"repairSelection"_s);
     m_selection->setEnabled(m_design.selection != nullptr);
     auto* keepBox = new QGroupBox(tr("Colours that are to stay as they are"));
