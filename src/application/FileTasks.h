@@ -28,6 +28,9 @@ public:
     void exportImage(DocumentState snapshot, const QString& path, const ExportOptions& options, QObject* context,
                      std::function<void(Status)> done);
 
+    /// Whether saving keeps the previous version as a ".bak" file.
+    void setKeepBackup(bool keep) { m_keepBackup = keep; }
+
     [[nodiscard]] bool isBusy() const { return !m_active.isEmpty(); }
     /// Descriptions of the running operations, oldest first.
     [[nodiscard]] QStringList activeTasks() const { return m_active; }
@@ -42,6 +45,7 @@ private:
 
     QThreadPool m_pool;
     QStringList m_active;
+    bool m_keepBackup = false;
 };
 
 [[nodiscard]] bool isProjectPath(const QString& path);

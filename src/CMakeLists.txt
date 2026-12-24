@@ -85,7 +85,9 @@ loom_add_module(application QT
         application/EditorState.cpp application/EditorState.h
         application/FileTasks.cpp application/FileTasks.h
         application/OperationRunner.cpp application/OperationRunner.h
-    DEPENDS loom::fileio loom::operations loom::tools Qt6::Core Qt6::Gui Qt6::Concurrent)
+        application/Recovery.cpp application/Recovery.h
+        application/SingleInstance.cpp application/SingleInstance.h
+    DEPENDS loom::fileio loom::operations loom::tools Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Network)
 
 # Feature modules. Each directory that has a CMakeLists.txt adds the library
 # loom_<directory>, and the user interface links all of them.
@@ -117,9 +119,11 @@ loom_add_module(ui QT
         ui/MainWindow.cpp ui/MainWindow.h
         ui/OperationDialog.cpp ui/OperationDialog.h
         ui/ParamForm.cpp ui/ParamForm.h
+        ui/PreferencesDialog.cpp ui/PreferencesDialog.h
         ui/ShortcutDialog.cpp ui/ShortcutDialog.h
         ui/Theme.cpp ui/Theme.h
         ui/ToolPanel.cpp ui/ToolPanel.h
+        ui/Translation.cpp ui/Translation.h
         ${LOOM_UI_FEATURES}
     DEPENDS ${feature_libraries} loom::application loom::gpu loom::rendering Qt6::Widgets Qt6::Svg)
 target_link_libraries(loom_ui PRIVATE Qt6::GuiPrivate)
@@ -130,6 +134,6 @@ list(TRANSFORM LOOM_ICONS PREPEND "${PROJECT_SOURCE_DIR}/assets/")
 qt_add_resources(loom_ui "loom_icons"
     PREFIX "/loompixel"
     BASE "${PROJECT_SOURCE_DIR}/assets"
-    FILES ${LOOM_ICONS} "${PROJECT_SOURCE_DIR}/assets/app/loompixel.svg")
+    FILES ${LOOM_ICONS} "${PROJECT_SOURCE_DIR}/assets/app/loompixel.svg" "${PROJECT_SOURCE_DIR}/assets/i18n/tr.json")
 
 add_subdirectory(application)

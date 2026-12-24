@@ -128,6 +128,8 @@ public:
     /// Records that the given state is what is on disk. Pass the stateId() that
     /// was current when the snapshot was taken: later edits stay "modified".
     void markSaved(UndoStack::StateId state);
+    /// For content that exists in no file, such as a recovered design.
+    void markUnsaved();
 
     void addObserver(DocumentObserver* observer);
     void removeObserver(DocumentObserver* observer);

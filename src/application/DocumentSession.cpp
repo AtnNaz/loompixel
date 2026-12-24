@@ -4,8 +4,8 @@
 
 namespace loom {
 
-DocumentSession::DocumentSession(DocumentState initial, QString untitledName, QObject* parent)
-    : QObject(parent), m_document(std::move(initial)), m_untitledName(std::move(untitledName))
+DocumentSession::DocumentSession(DocumentState initial, QString untitledName, QObject* parent, std::size_t undoMemory)
+    : QObject(parent), m_document(std::move(initial), undoMemory), m_untitledName(std::move(untitledName))
 {
     m_document.addObserver(this);
 }

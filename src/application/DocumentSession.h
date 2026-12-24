@@ -16,7 +16,8 @@ class DocumentSession final : public QObject, private DocumentObserver {
     Q_OBJECT
 
 public:
-    DocumentSession(DocumentState initial, QString untitledName, QObject* parent = nullptr);
+    DocumentSession(DocumentState initial, QString untitledName, QObject* parent = nullptr,
+                    std::size_t undoMemory = UndoStack::kDefaultMemoryLimit);
     ~DocumentSession() override;
 
     [[nodiscard]] Document& document() { return m_document; }

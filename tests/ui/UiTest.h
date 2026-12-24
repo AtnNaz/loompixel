@@ -1,11 +1,13 @@
 #pragma once
 
+#include "application/Recovery.h"
 #include "ui/ActionRegistry.h"
 #include "ui/CanvasView.h"
 #include "ui/MainWindow.h"
 
 #include <QApplication>
 #include <QDialog>
+#include <QDir>
 #include <QMessageBox>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -37,6 +39,8 @@ protected:
         QCoreApplication::setOrganizationName(QStringLiteral("LoomPixelTests"));
         QCoreApplication::setApplicationName(QCoreApplication::applicationFilePath().section(u'/', -1));
         qputenv("LOOMPIXEL_RENDERER", "cpu");
+        // Left over from a test that crashed; the question about it would block.
+        QDir(Recovery::defaultRoot()).removeRecursively();
     }
     void openWindow()
     {

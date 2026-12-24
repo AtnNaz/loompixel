@@ -1,9 +1,13 @@
 #include "application/ApplicationLog.h"
+#include "application/SingleInstance.h"
 #include "core/Logger.h"
 #include "ui/MainWindow.h"
+#include "ui/PreferencesDialog.h"
+#include "ui/Translation.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QIcon>
 
@@ -62,15 +66,32 @@ int main(int argc, char* argv[])
                                  QStringLiteral("[files…]"));
     parser.process(application);
 
+    QStringList files;
+    for (const QString& file : parser.positionalArguments())
+        files << QFileInfo(file).absoluteFilePath();
+    loom::SingleInstance instance(loom::SingleInstance::defaultName());
+    const bool alone = qEnvironmentVariableIsSet("LOOMPIXEL_NEW_INSTANCE");
+    if (!alone && instance.sendToRunning(files))
+        return 0;
+
     loom::installApplicationLog();
     loom::log::info("app", "LoomPixel " LOOM_VERSION " with Qt " + std::string(qVersion()) + " on "
                                + QSysInfo::prettyProductName().toStdString() + " ("
                                + QSysInfo::currentCpuArchitecture().toStdString() + ")");
 
+    loom::ui::installLanguage(loom::ui::Preferences::load().language);
     loom::ui::MainWindow window;
     window.show();
     application.setWindow(&window);
-    window.openPaths(parser.positionalArguments());
+    window.openPaths(files);
+    QObject::connect(&instance, &loom::SingleInstance::received, &window, [&window](const QStringList& paths) {
+        window.setWindowState(window.windowState() & ~Qt::WindowMinimized);
+        window.raise();
+        window.activateWindow();
+        window.openPaths(paths);
+    });
+    if (!alone)
+        instance.listen();
     const int code = QApplication::exec();
     loom::log::info("app", "exit");
     return code;

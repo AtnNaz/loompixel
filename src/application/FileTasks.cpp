@@ -68,7 +68,7 @@ void FileTasks::save(DocumentState snapshot, const QString& path, QObject* conte
 {
     run<std::monostate>(
         tr("Saving %1").arg(QFileInfo(path).fileName()), context,
-        [snapshot = std::move(snapshot), path] { return project::save(snapshot, path); }, std::move(done));
+        [snapshot = std::move(snapshot), path, backup = m_keepBackup] { return project::save(snapshot, path, backup); }, std::move(done));
 }
 
 void FileTasks::exportImage(DocumentState snapshot, const QString& path, const ExportOptions& options,

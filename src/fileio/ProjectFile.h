@@ -27,7 +27,8 @@ struct Loaded {
 [[nodiscard]] Result<Loaded> read(QIODevice& device);
 
 /// Replaces the file atomically: an existing project survives a failed save.
-[[nodiscard]] Status save(const DocumentState& state, const QString& path);
+/// With `keepBackup`, the version that was there before stays as "<path>.bak".
+[[nodiscard]] Status save(const DocumentState& state, const QString& path, bool keepBackup = false);
 [[nodiscard]] Result<Loaded> load(const QString& path);
 
 } // namespace project

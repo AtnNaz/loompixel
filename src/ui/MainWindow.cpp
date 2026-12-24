@@ -9,6 +9,7 @@
 #include "ui/DesignPanel.h"
 #include "ui/EngineText.h"
 #include "ui/OperationDialog.h"
+#include "ui/PreferencesDialog.h"
 #include "ui/ShortcutDialog.h"
 #include "ui/ToolPanel.h"
 #include "ui/features/Features.h"
@@ -506,7 +507,8 @@ void MainWindow::changeEvent(QEvent* event)
 
 DocumentSession* MainWindow::addDocument(DocumentState state, const QString& untitledName, const QString& projectPath)
 {
-    auto* session = new DocumentSession(std::move(state), untitledName, this);
+    auto* session = new DocumentSession(std::move(state), untitledName, this,
+                                        static_cast<std::size_t>(Preferences::load().undoMegabytes) * 1024 * 1024);
     session->setFilePath(projectPath);
     auto* view = new CanvasView(*session, m_editor);
     m_documents.push_back({view, session});
@@ -663,6 +665,7 @@ void MainWindow::saveTo(DocumentSession* session, const QString& path, std::func
         return;
     }
     commitPendingInput(session);
+    m_tasks.setKeepBackup(Preferences::load().keepBackup);
     session->save(m_tasks, path, [this, path, done = std::move(done)](const Status& status) {
         if (status) {
             addRecentFile(path);

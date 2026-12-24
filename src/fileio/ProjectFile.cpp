@@ -538,13 +538,23 @@ Result<Loaded> read(QIODevice& device)
     }
 }
 
-Status save(const DocumentState& state, const QString& path)
+Status save(const DocumentState& state, const QString& path, bool keepBackup)
 {
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return writeError(file);
     if (Status written = write(state, file); !written)
         return written; // the destructor discards the temporary file
+    if (keepBackup && QFile::exists(path)) {
+        // Copied, not renamed: at no moment is there no project under its name.
+        const QString backup = path + u".bak"_s;
+        const QString fresh = backup + u".new"_s;
+        QFile::remove(fresh);
+        if (!QFile::copy(path, fresh))
+            return Error{ErrorCode::WriteFailed, "The backup copy could not be written, so the project was not saved."};
+        QFile::remove(backup);
+        QFile::rename(fresh, backup);
+    }
     if (!file.commit())
         return writeError(file);
     return okStatus();

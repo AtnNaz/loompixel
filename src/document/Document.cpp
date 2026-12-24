@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <unordered_set>
 
 namespace loom {
@@ -469,6 +470,8 @@ void Document::markSaved(UndoStack::StateId state)
     change.history = true;
     notify(change);
 }
+
+void Document::markUnsaved() { markSaved(std::numeric_limits<UndoStack::StateId>::max()); }
 
 void Document::addObserver(DocumentObserver* observer) { m_observers.push_back(observer); }
 
