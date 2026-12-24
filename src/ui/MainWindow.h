@@ -5,7 +5,9 @@
 #include "application/FileTasks.h"
 #include "ui/Theme.h"
 
+#include <QHash>
 #include <QMainWindow>
+#include <QSet>
 
 #include <functional>
 #include <optional>
@@ -71,6 +73,9 @@ private:
     /// Asks about unsaved changes. `done(true)` means the document may go.
     void confirmClose(DocumentSession* session, std::function<void(bool mayClose)> done);
     void continueQuit();
+    void abortQuit();
+    /// Ends strokes and applies typed values before the document is used.
+    void commitPendingInput(DocumentSession* session);
     void exportDesign();
     void editCanvasSize();
     void editGrid();
@@ -103,8 +108,11 @@ private:
     QMenu* m_recentMenu = nullptr;
     QByteArray m_defaultLayout;
     Theme m_theme = Theme::Dark;
+    QSet<QString> m_opening; ///< paths being loaded
     int m_untitledCount = 0;
     bool m_quitting = false;
+    /// Documents that may go, and the content the user agreed to that for.
+    QHash<const DocumentSession*, UndoStack::StateId> m_quitDecisions;
     bool m_quitConfirmed = false;
 
     QLabel* m_statusPosition = nullptr;

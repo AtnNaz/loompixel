@@ -34,6 +34,11 @@ target_include_directories(loom_integration_tests PRIVATE "${CMAKE_CURRENT_SOURC
 target_compile_definitions(loom_integration_tests PRIVATE
     LOOM_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
+if(LOOM_WITH_LIBTIFF AND TIFF_FOUND)
+    target_sources(loom_integration_tests PRIVATE integration/TiffTest.cpp)
+    target_link_libraries(loom_integration_tests PRIVATE TIFF::TIFF)
+endif()
+
 add_executable(loom_ui_tests integration/MainWindowTest.cpp)
 set_target_properties(loom_ui_tests PROPERTIES AUTOMOC ON)
 target_link_libraries(loom_ui_tests PRIVATE loom_options loom::ui Qt6::Test)

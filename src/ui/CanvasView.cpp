@@ -237,6 +237,20 @@ void CanvasViewport::showEvent(QShowEvent* event)
     }
 }
 
+void CanvasViewport::hideEvent(QHideEvent* event)
+{
+    finishInteraction();
+    endPan();
+    QWidget::hideEvent(event);
+}
+
+void CanvasViewport::endPan()
+{
+    m_panAnchor.reset();
+    m_panButton = Qt::NoButton;
+    updateCursor();
+}
+
 void CanvasViewport::mousePressEvent(QMouseEvent* event)
 {
     m_cursor = event->position();
@@ -260,6 +274,12 @@ void CanvasViewport::mousePressEvent(QMouseEvent* event)
 
 void CanvasViewport::mouseMoveEvent(QMouseEvent* event)
 {
+    // The release is lost when a dialog opens while the button is down.
+    if (m_panAnchor && !event->buttons().testFlag(m_panButton))
+        endPan();
+    if (m_interaction && !event->buttons().testFlag(Qt::LeftButton))
+        finishInteraction();
+
     if (m_panAnchor) {
         const PointF from = toDevice(*m_panAnchor);
         const PointF to = toDevice(event->position());
@@ -279,9 +299,7 @@ void CanvasViewport::mouseMoveEvent(QMouseEvent* event)
 void CanvasViewport::mouseReleaseEvent(QMouseEvent* event)
 {
     if (m_panAnchor && event->button() == m_panButton) {
-        m_panAnchor.reset();
-        m_panButton = Qt::NoButton;
-        updateCursor();
+        endPan();
     } else if (m_interaction && event->button() == Qt::LeftButton) {
         m_interaction->moveTo(m_scene.view.pixelAt(toDevice(event->position())));
         finishInteraction();

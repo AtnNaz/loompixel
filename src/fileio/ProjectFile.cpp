@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -36,6 +37,8 @@ constexpr qint64 kMaxTileRecord = kTileRecordHeader + static_cast<qint64>(kTileB
 constexpr std::size_t kTilesPerBatch = 256;
 constexpr int kCompressionLevel = 3;
 constexpr std::size_t kMaxLayers = 4096;
+/// Upper bound for tile positions in all layers together: 256 MB of pointers.
+constexpr std::int64_t kMaxTileSlots = std::int64_t{16} * 1024 * 1024;
 
 enum TileEncoding : quint8 { Raw = 0, Deflate = 1, Solid = 2 };
 
@@ -219,6 +222,12 @@ Result<DocumentState> parseManifest(const QByteArray& json, QStringList& warning
     const QJsonArray layers = root[u"layers"_s].toArray();
     if (layers.isEmpty() || static_cast<std::size_t>(layers.size()) > kMaxLayers)
         return corrupt(u"the layer list is not valid"_s);
+    // An empty layer still needs a pointer per tile, so a tiny file could
+    // otherwise ask for gigabytes.
+    const auto tilesAlong = [](int pixels) { return std::int64_t{(pixels + kTileSize - 1) / kTileSize}; };
+    const std::int64_t slotsPerLayer = tilesAlong(state.size.width) * tilesAlong(state.size.height);
+    if (slotsPerLayer * layers.size() > kMaxTileSlots)
+        return Error{ErrorCode::LimitExceeded, "The project has too many layers for its canvas size."};
     std::set<LayerId> ids;
     for (const QJsonValue& value : layers) {
         const QJsonObject object = value.toObject();

@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <memory>
 
@@ -151,6 +152,26 @@ TEST_F(GpuRenderer, ActualPixelsAreExact)
     std::vector<Rgba8> expected(kWidth * kHeight);
     state.layers[0].pixels.readRect({0, 0, kWidth, kHeight}, expected.data(), kWidth);
     EXPECT_TRUE(render(pyramid, view, {}) == expected);
+}
+
+TEST_F(GpuRenderer, ReducedCanvasEdgesStayOpaque)
+{
+    // 384 ends in the middle of a render tile, 901 at an odd pixel.
+    for (const Size size : {Size{384, 384}, Size{901, 901}}) {
+        const DocumentState state = DocumentState::create(size, kBlack);
+        for (const double zoom : {0.77, 0.67, 0.4, 0.3, 0.2}) {
+            ViewTransform view;
+            view.setViewport({kWidth, kHeight});
+            view.setCanvas(state.size);
+            view.setZoom(zoom, {0, 0});
+            view.setOrigin({kWidth - 20 - std::floor(size.width * zoom), kHeight - 20 - std::floor(size.height * zoom)});
+            TilePyramid pyramid;
+            pyramid.setSource(&state);
+            const std::vector<Rgba8> gpu = render(pyramid, view, {});
+            for (const Rgba8 pixel : gpu)
+                ASSERT_TRUE(pixel == kBlack || pixel == ViewStyle{}.workspace) << toHex(pixel) << " at zoom " << zoom;
+        }
+    }
 }
 
 TEST_F(GpuRenderer, UploadsEditsIncrementally)

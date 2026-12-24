@@ -142,6 +142,30 @@ TEST(Document, CanvasResizeIsUndoable)
     EXPECT_EQ(document.size(), (Size{100, 100}));
 }
 
+TEST(Document, EnlargingALargeDesignKeepsTheHistory)
+{
+    // 64 distinct tiles against a limit of 32.
+    DocumentState state = DocumentState::create({1024, 1024}, kWhite);
+    for (int y = 0; y < 1024; y += kTileSize) {
+        for (int x = 0; x < 1024; x += kTileSize)
+            state.layers[0].pixels.setPixel(x, y, kRed);
+    }
+    Document document(state, 32 * kTileBytes);
+    const auto dot = [&](int y) {
+        const auto edit = document.beginPixelEdit(1, "Dot");
+        edit->fillSpan(y, 5, 6, kRed);
+        return edit->commit();
+    };
+    ASSERT_TRUE(dot(10));
+    ASSERT_TRUE(document.resizeCanvas({1280, 1280}, {0, 0}));
+    ASSERT_TRUE(dot(20));
+    int undone = 0;
+    while (document.undo())
+        ++undone;
+    EXPECT_EQ(undone, 3);
+    EXPECT_EQ(document.size(), (Size{1024, 1024}));
+}
+
 TEST(Document, RejectsInvalidValues)
 {
     Document document(DocumentState::create({200, 200}, kWhite));

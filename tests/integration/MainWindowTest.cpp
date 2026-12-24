@@ -2,13 +2,16 @@
 #include "ui/ActionRegistry.h"
 #include "ui/CanvasView.h"
 #include "ui/ColorPanel.h"
+#include "ui/DesignPanel.h"
 #include "ui/MainWindow.h"
 #include "ui/ShortcutDialog.h"
 
 #include <QApplication>
-#include <QKeySequenceEdit>
 #include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QKeySequenceEdit>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalSpy>
@@ -211,6 +214,118 @@ private Q_SLOTS:
         const auto saved = project::load(path);
         QVERIFY(saved.ok());
         QCOMPARE(saved.value().state.layers[0].pixels.pixel(20, 20), kInk);
+    }
+
+    void drawingDuringAClosingSaveIsNotLost()
+    {
+        const QTemporaryDir directory;
+        m_window->currentSession()->setFilePath(directory.filePath(u"busy.loompixel"_s));
+        drag({10, 20}, {30, 20});
+        answerNextQuestion(QMessageBox::Save);
+        action("file.close")->trigger();
+        QVERIFY(m_window->currentSession()->isSaving());
+        drag({10, 40}, {30, 40});
+        bool askedAgain = false;
+        QTimer watcher;
+        connect(&watcher, &QTimer::timeout, this, [&] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                askedAgain = true;
+                box->button(QMessageBox::Cancel)->click();
+            }
+        });
+        watcher.start(5);
+        QTRY_VERIFY(askedAgain);
+        QVERIFY(m_window->currentSession());
+        QCOMPARE(pixel(20, 40), kInk);
+    }
+
+    void cancellingQuitKeepsEveryDocument()
+    {
+        drag({10, 20}, {30, 20});
+        m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Second"_s);
+        m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Third"_s);
+        QTimer::singleShot(20, qApp, [] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            QVERIFY(box);
+            box->button(QMessageBox::Cancel)->click();
+        });
+        m_window->close();
+        QTest::qWait(60);
+        QVERIFY(m_window->isVisible());
+        QCOMPARE(m_window->findChild<QTabWidget*>()->count(), 3);
+
+        // A second attempt asks again and can succeed.
+        QTimer::singleShot(20, qApp, [] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            QVERIFY(box);
+            box->button(QMessageBox::Discard)->click();
+        });
+        m_window->close();
+        QTRY_VERIFY(!m_window->isVisible());
+    }
+
+    void windowCanBeDestroyedWithSeveralDocuments()
+    {
+        m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Second"_s);
+        m_window->findChild<QTabWidget*>()->setCurrentIndex(0);
+        m_window.reset(); // must not crash
+    }
+
+    void aLostMouseReleaseEndsTheStroke()
+    {
+        QTest::mousePress(&viewport(), Qt::LeftButton, {}, at(5, 5));
+        // A dialog swallowed the release: the next move has no button.
+        QMouseEvent move(QEvent::MouseMove, at(60, 60), viewport().mapToGlobal(at(60, 60)), Qt::NoButton,
+                         Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(&viewport(), &move);
+        QVERIFY(!viewport().isInteracting());
+        QCOMPARE(pixel(5, 5), kInk);
+        QCOMPARE(pixel(40, 40), kWhite);
+        QTest::mouseRelease(&viewport(), Qt::LeftButton, {}, at(60, 60));
+    }
+
+    void typedDensityIsAppliedBeforeSaving()
+    {
+        const QTemporaryDir directory;
+        const QString path = directory.filePath(u"density.loompixel"_s);
+        m_window->currentSession()->setFilePath(path);
+        auto* box = m_window->findChild<DesignPanel*>()->findChildren<QDoubleSpinBox*>().constFirst();
+        box->setFocus();
+        box->selectAll();
+        QTest::keyClicks(box, u"77"_s);
+        action("file.save")->trigger();
+        QTRY_VERIFY(!m_window->currentSession()->isSaving());
+        const auto saved = project::load(path);
+        QVERIFY(saved.ok());
+        QVERIFY(qAbs(saved.value().state.properties.pixelsPerInchX - 77 * 2.54) < 0.01);
+    }
+
+    void openingAFileTwiceAtOnceGivesOneTab()
+    {
+        const QTemporaryDir directory;
+        const QString path = directory.filePath(u"twice.loompixel"_s);
+        QVERIFY(project::save(DocumentState::create({50, 50}, kWhite), path).ok());
+        m_window->openPaths({path, path});
+        m_window->openPaths({path});
+        QTRY_COMPARE(m_window->findChild<QTabWidget*>()->count(), 2);
+        QTest::qWait(50);
+        QCOMPARE(m_window->findChild<QTabWidget*>()->count(), 2);
+    }
+
+    void visitingAShortcutKeepsItsAlternatives()
+    {
+        ShortcutDialog dialog(m_window->actionRegistry());
+        dialog.show();
+        auto* list = dialog.findChild<QTreeWidget*>();
+        auto* editor = dialog.findChild<QKeySequenceEdit*>();
+        list->setCurrentItem(list->findItems(u"Zoom In"_s, Qt::MatchExactly).value(0));
+        editor->setFocus();
+        QTest::keyPress(editor, Qt::Key_Control, Qt::ControlModifier);
+        list->setFocus();
+        editor->setKeySequence(QKeySequence(Qt::CTRL | Qt::Key_7));
+        dialog.accept();
+        const QList<QKeySequence> expected{QKeySequence(Qt::CTRL | Qt::Key_7), QKeySequence(Qt::CTRL | Qt::Key_Equal)};
+        QCOMPARE(action("view.zoomIn")->shortcuts(), expected);
     }
 
     void paletteEditsAreUndoable()

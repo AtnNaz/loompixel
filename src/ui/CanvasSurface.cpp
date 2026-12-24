@@ -144,6 +144,10 @@ protected:
         QPainter painter(this);
         painter.setClipRegion(event->region());
         painter.setCompositionMode(QPainter::CompositionMode_Source);
+        // At fractional scaling the widget can cover part of one more device
+        // row or column than the frame has.
+        const Rgba8 workspace = m_scene.style.workspace;
+        painter.fillRect(event->rect(), QColor(workspace.r, workspace.g, workspace.b));
         painter.drawImage(QPointF(0, 0), m_frame);
     }
 

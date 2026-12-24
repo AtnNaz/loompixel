@@ -52,6 +52,7 @@ protected:
     bool event(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
@@ -70,6 +71,7 @@ private:
     void updateCursor();
     void updateHover(QPointF position);
     void clearHover();
+    void endPan();
     void updateOutline();
     bool handleGesture(QNativeGestureEvent* event);
     [[nodiscard]] PointF toDevice(QPointF logical) const;

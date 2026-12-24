@@ -30,6 +30,10 @@ jobs:
           arch: win64_msvc2022_64
           modules: qtshadertools qtimageformats
           cache: true
+      - uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\vcpkg\archives
+          key: vcpkg-${{ hashFiles('vcpkg.json') }}
       - name: Install WiX
         run: |
           dotnet tool install --global wix --version 5.0.2

@@ -62,12 +62,13 @@ ShortcutDialog::ShortcutDialog(ActionRegistry& registry, QWidget* parent)
     layout->addWidget(m_buttons);
 
     connect(m_list, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* item) { selectRow(item); });
+    // The field is also empty for a moment while only Ctrl or Shift is down, so
+    // an empty one counts only once editing has ended.
     connect(m_editor, &QKeySequenceEdit::keySequenceChanged, this, [this](const QKeySequence& sequence) {
-        if (const QTreeWidgetItem* item = m_list->currentItem()) {
-            setShortcuts(item->data(0, Qt::UserRole).toInt(),
-                         sequence.isEmpty() ? QList<QKeySequence>{} : QList<QKeySequence>{sequence});
-        }
+        if (!sequence.isEmpty())
+            commitEditor();
     });
+    connect(m_editor, &QKeySequenceEdit::editingFinished, this, &ShortcutDialog::commitEditor);
     connect(restore, &QPushButton::clicked, this, [this] {
         if (QTreeWidgetItem* item = m_list->currentItem()) {
             const int entry = item->data(0, Qt::UserRole).toInt();
@@ -90,8 +91,28 @@ void ShortcutDialog::selectRow(QTreeWidgetItem* item)
 {
     if (!item)
         return;
+    m_edited = item->data(0, Qt::UserRole).toInt();
     const QSignalBlocker blocker(m_editor);
-    m_editor->setKeySequence(m_shortcuts[item->data(0, Qt::UserRole).toInt()].value(0));
+    m_editor->setKeySequence(m_shortcuts[m_edited].value(0));
+}
+
+/// Replaces the primary shortcut and keeps any further ones. Clearing the field
+/// removes them all.
+void ShortcutDialog::commitEditor()
+{
+    if (m_edited < 0)
+        return;
+    const QKeySequence sequence = m_editor->keySequence();
+    QList<QKeySequence> shortcuts = m_shortcuts[m_edited];
+    if (sequence == shortcuts.value(0))
+        return;
+    if (sequence.isEmpty())
+        shortcuts.clear();
+    else if (shortcuts.isEmpty())
+        shortcuts.append(sequence);
+    else
+        shortcuts[0] = sequence;
+    setShortcuts(m_edited, shortcuts);
 }
 
 void ShortcutDialog::setShortcuts(int entry, const QList<QKeySequence>& shortcuts)
@@ -126,6 +147,9 @@ void ShortcutDialog::updateConflicts()
 
 void ShortcutDialog::accept()
 {
+    commitEditor();
+    if (!m_buttons->button(QDialogButtonBox::Ok)->isEnabled())
+        return; // the last entry caused a conflict
     const auto& entries = m_registry.entries();
     for (int i = 0; i < entries.size(); ++i)
         entries[i].action->setShortcuts(m_shortcuts[i]);

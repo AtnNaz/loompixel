@@ -26,11 +26,13 @@ public:
 
 private:
     void selectRow(QTreeWidgetItem* item);
+    void commitEditor();
     void setShortcuts(int entry, const QList<QKeySequence>& shortcuts);
     void updateConflicts();
 
     ActionRegistry& m_registry;
     QList<QList<QKeySequence>> m_shortcuts; ///< parallel to registry entries
+    int m_edited = -1; ///< entry shown in the editor
     QTreeWidget* m_list;
     QKeySequenceEdit* m_editor;
     QLabel* m_conflict;

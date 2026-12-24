@@ -25,7 +25,9 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPointer>
 #include <QProgressBar>
+#include <QSessionManager>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStatusBar>
@@ -83,6 +85,20 @@ MainWindow::MainWindow(QWidget* parent)
             applyTheme(m_theme);
     });
 
+    // Windows sends this, and no close events, when the user signs out or shuts
+    // down. Refusing makes it wait while the user answers.
+    connect(qApp, &QGuiApplication::commitDataRequest, this,
+            [this](QSessionManager& manager) {
+                const bool unsaved = std::any_of(m_documents.begin(), m_documents.end(), [](const Tab& tab) {
+                    return tab.session->document().isModified() || tab.session->document().isEditing();
+                });
+                if (unsaved || m_tasks.isBusy()) {
+                    manager.cancel();
+                    QTimer::singleShot(0, this, &QWidget::close);
+                }
+            },
+            Qt::DirectConnection);
+
     loadSettings();
     onCurrentTabChanged();
 }
@@ -91,7 +107,8 @@ MainWindow::~MainWindow()
 {
     // Views refer to their session's document and must go first.
     disconnect(m_tabs, nullptr, this, nullptr);
-    for (const Tab& tab : m_documents) {
+    // Taken out first: deleting a view shows its neighbour, which reports back.
+    for (const std::vector<Tab> documents = std::exchange(m_documents, {}); const Tab& tab : documents) {
         delete tab.view;
         delete tab.session;
     }
@@ -488,7 +505,11 @@ void MainWindow::openPaths(const QStringList& paths)
             m_tabs->setCurrentIndex(static_cast<int>(open - m_documents.begin()));
             continue;
         }
+        if (m_opening.contains(absolute))
+            continue;
+        m_opening.insert(absolute);
         m_tasks.open(absolute, this, [this, absolute](Result<project::Loaded> result) {
+            m_opening.remove(absolute);
             const QString name = QFileInfo(absolute).fileName();
             if (!result) {
                 showError(tr("“%1” could not be opened.").arg(name), message(result.error()));
@@ -553,8 +574,7 @@ void MainWindow::saveTo(DocumentSession* session, const QString& path, std::func
             done(false);
         return;
     }
-    if (const int index = tabOf(session); index >= 0)
-        m_documents[static_cast<std::size_t>(index)].view->viewport().finishInteraction();
+    commitPendingInput(session);
     session->save(m_tasks, path, [this, path, done = std::move(done)](const Status& status) {
         if (status) {
             addRecentFile(path);
@@ -569,10 +589,12 @@ void MainWindow::saveTo(DocumentSession* session, const QString& path, std::func
 
 void MainWindow::confirmClose(DocumentSession* session, std::function<void(bool)> done)
 {
-    m_documents[static_cast<std::size_t>(tabOf(session))].view->viewport().finishInteraction();
+    commitPendingInput(session);
     if (session->isSaving()) {
-        statusBar()->showMessage(tr("Wait until the design has been saved."), 4000);
-        done(false);
+        // Ask again when the running save has ended.
+        connect(&m_tasks, &FileTasks::activityChanged, session,
+                [this, session, done = std::move(done)] { confirmClose(session, done); },
+                Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
         return;
     }
     if (!session->document().isModified()) {
@@ -586,7 +608,16 @@ void MainWindow::confirmClose(DocumentSession* session, std::function<void(bool)
     box.setInformativeText(tr("Unsaved changes are lost if you do not save them."));
     box.setDefaultButton(QMessageBox::Save);
     switch (box.exec()) {
-    case QMessageBox::Save: save(session, std::move(done)); break;
+    case QMessageBox::Save:
+        save(session, [this, session, done = std::move(done)](bool saved) {
+            // The design stays editable while it is being saved. Ask again
+            // rather than lose what was drawn in the meantime.
+            if (saved && session->document().isModified())
+                confirmClose(session, done);
+            else
+                done(saved);
+        });
+        break;
     case QMessageBox::Discard: done(true); break;
     default: done(false); break;
     }
@@ -628,24 +659,51 @@ void MainWindow::closeEvent(QCloseEvent* event)
         QTimer::singleShot(0, this, &MainWindow::continueQuit);
 }
 
-/// Closes one document after another. A save finishes in the background and
-/// then resumes here; "Cancel" or a failed save stops quitting.
+/// Asks about one document after another and closes nothing until every answer
+/// is in, so "Cancel" leaves all of them open. Saves and exports run in the
+/// background and resume here.
 void MainWindow::continueQuit()
 {
-    if (m_documents.empty()) {
-        m_quitConfirmed = true;
-        close();
+    if (!m_quitting)
+        return;
+    for (const Tab& tab : m_documents) {
+        DocumentSession* session = tab.session;
+        const auto decision = m_quitDecisions.constFind(session);
+        if (decision != m_quitDecisions.constEnd() && decision.value() == session->document().stateId())
+            continue;
+        confirmClose(session, [this, session](bool mayClose) {
+            if (!mayClose) {
+                abortQuit();
+                return;
+            }
+            m_quitDecisions.insert(session, session->document().stateId());
+            QTimer::singleShot(0, this, &MainWindow::continueQuit);
+        });
         return;
     }
-    DocumentSession* session = m_documents.back().session;
-    confirmClose(session, [this, session](bool mayClose) {
-        if (!mayClose) {
-            m_quitting = false;
-            return;
-        }
-        removeTab(session);
-        QTimer::singleShot(0, this, &MainWindow::continueQuit);
-    });
+    if (!findChildren<QMessageBox*>().isEmpty()) {
+        abortQuit(); // an error message is waiting to be read
+    } else if (m_tasks.isBusy()) {
+        // An export is still running, and it may yet report an error.
+        connect(&m_tasks, &FileTasks::activityChanged, this, &MainWindow::continueQuit,
+                Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+    } else {
+        m_quitConfirmed = true;
+        close();
+    }
+}
+
+void MainWindow::abortQuit()
+{
+    m_quitting = false;
+    m_quitDecisions.clear();
+}
+
+void MainWindow::commitPendingInput(DocumentSession* session)
+{
+    if (const int index = tabOf(session); index >= 0)
+        m_documents[static_cast<std::size_t>(index)].view->viewport().finishInteraction();
+    m_designPanel->commitPendingEdits();
 }
 
 void MainWindow::exportDesign()
@@ -653,7 +711,8 @@ void MainWindow::exportDesign()
     DocumentSession* session = currentSession();
     if (!session)
         return;
-    currentView()->viewport().finishInteraction();
+    commitPendingInput(session);
+    const QPointer<DocumentSession> guard = session; // dialogs let other events run
 
     struct Choice {
         ImageFormat format;
@@ -673,7 +732,7 @@ void MainWindow::exportDesign()
     QString selected;
     QString path = QFileDialog::getSaveFileName(this, tr("Export Image"), QDir(lastDirectory()).filePath(base + u".png"_s),
                                                 filters.join(u";;"_s), &selected);
-    if (path.isEmpty() || session != currentSession())
+    if (path.isEmpty() || !guard)
         return;
 
     ExportOptions options;
@@ -696,7 +755,7 @@ void MainWindow::exportDesign()
                                    tr("Quality (1–100). JPEG changes colours slightly and adds new ones; use PNG or\n"
                                       "TIFF when exact colours matter."),
                                    options.jpegQuality, 1, 100, 1, &accepted);
-        if (!accepted || session != currentSession())
+        if (!accepted || !guard)
             return;
     }
     rememberDirectory(path);
@@ -713,11 +772,12 @@ void MainWindow::exportDesign()
 
 void MainWindow::editCanvasSize()
 {
-    DocumentSession* session = currentSession();
+    const QPointer<DocumentSession> session = currentSession();
     if (!session)
         return;
+    commitPendingInput(session);
     CanvasSizeDialog dialog(session->document().size(), this);
-    if (dialog.exec() == QDialog::Accepted && session == currentSession())
+    if (dialog.exec() == QDialog::Accepted && session)
         session->document().resizeCanvas(dialog.newSize(), dialog.contentOffset());
 }
 
@@ -828,8 +888,10 @@ void MainWindow::updateActions()
 
     QAction* undo = action("edit.undo");
     QAction* redo = action("edit.redo");
-    undo->setEnabled(session && session->document().canUndo());
-    redo->setEnabled(session && session->document().canRedo());
+    // By name, not canUndo(): that is false during a stroke, and a cancelled
+    // stroke sends no history change that would enable the actions again.
+    undo->setEnabled(session && !session->document().undoName().empty());
+    redo->setEnabled(session && !session->document().redoName().empty());
     undo->setText(undo->isEnabled() ? tr("&Undo %1").arg(QString::fromStdString(session->document().undoName()))
                                     : tr("&Undo"));
     redo->setText(redo->isEnabled() ? tr("&Redo %1").arg(QString::fromStdString(session->document().redoName()))

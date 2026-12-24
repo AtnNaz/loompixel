@@ -9,6 +9,7 @@
 #include <QImageReader>
 #include <QImageWriter>
 #include <QSaveFile>
+#include <QtEndian>
 
 #include <algorithm>
 #include <cmath>
@@ -38,15 +39,54 @@ Error tooLarge()
             u"The image is larger than %1 pixels per side."_s.arg(kMaxCanvasDimension).toStdString()};
 }
 
-Result<QImage> readImage(const QString& path)
+/// Whether the file itself states a resolution. Qt does not tell: for files
+/// without one it reports the density of the screen.
+bool statesDensity(QIODevice& file)
+{
+    const QByteArray head = file.peek(256 * 1024);
+    const auto at = [&](qsizetype i) { return i < head.size() ? static_cast<quint8>(head[i]) : quint8{0}; };
+    if (head.startsWith("\x89PNG\r\n\x1A\n")) {
+        for (qsizetype i = 8; i + 8 <= head.size();) {
+            const QByteArray type = head.mid(i + 4, 4);
+            if (type == "pHYs")
+                return at(i + 16) == 1; // unit: metre
+            if (type == "IDAT")
+                return false;
+            i += 12 + qsizetype{qFromBigEndian<quint32>(head.constData() + i)};
+        }
+        return false;
+    }
+    if (head.startsWith("BM") && head.size() >= 46)
+        return qFromLittleEndian<qint32>(head.constData() + 38) > 0 && qFromLittleEndian<qint32>(head.constData() + 42) > 0;
+    if (head.startsWith("\xFF\xD8")) {
+        for (qsizetype i = 2; i + 4 <= head.size() && at(i) == 0xFF && at(i + 1) != 0xDA;) {
+            if (at(i + 1) == 0xE0 && head.mid(i + 4, 4) == "JFIF")
+                return at(i + 11) == 1 || at(i + 11) == 2; // per inch or per centimetre
+            i += 2 + at(i + 2) * 256 + at(i + 3);
+        }
+    }
+    return false;
+}
+
+struct DecodedImage {
+    QImage image;
+    bool hasDensity = false;
+};
+
+Result<DecodedImage> readImage(const QString& path)
 {
     QFile file(path);
     if (!file.exists())
         return Error{ErrorCode::FileNotFound, "The file does not exist."};
     if (!file.open(QIODevice::ReadOnly))
         return Error{ErrorCode::ReadFailed, file.errorString().toStdString()};
-    if (tiff::isAvailable() && imageFormatFromPath(path) == ImageFormat::Tiff)
-        return tiff::read(file, kMaxCanvasDimension);
+    if (tiff::isAvailable() && imageFormatFromPath(path) == ImageFormat::Tiff) {
+        Result<tiff::Decoded> decoded = tiff::read(file, kMaxCanvasDimension);
+        if (!decoded)
+            return decoded.error();
+        return DecodedImage{decoded.value().image, decoded.value().hasDensity};
+    }
+    bool hasDensity = statesDensity(file);
 
     // Qt refuses images above 256 MB by default. The canvas limit applies here.
     QImageReader::setAllocationLimit(0);
@@ -58,7 +98,11 @@ Result<QImage> readImage(const QString& path)
     QImage image;
     if (!reader.read(&image))
         return Error{ErrorCode::ReadFailed, reader.errorString().toStdString()};
-    return image;
+    // Any other value than the screen's must have come from the file.
+    const QImage unset(1, 1, QImage::Format_RGB32);
+    hasDensity = hasDensity || image.dotsPerMeterX() != unset.dotsPerMeterX()
+        || image.dotsPerMeterY() != unset.dotsPerMeterY();
+    return DecodedImage{image, hasDensity};
 }
 
 Palette paletteFrom(const QImage& indexed)
@@ -127,10 +171,11 @@ bool isImageFormatAvailable(ImageFormat format)
 
 Result<DocumentState> importImage(const QString& path)
 {
-    Result<QImage> decoded = readImage(path);
+    Result<DecodedImage> decoded = readImage(path);
     if (!decoded)
         return decoded.error();
-    QImage image = std::move(decoded).value();
+    const bool hasDensity = decoded.value().hasDensity;
+    QImage image = std::move(decoded.value().image);
     if (image.isNull())
         return Error{ErrorCode::CorruptData, "The image is empty."};
     if (image.width() > kMaxCanvasDimension || image.height() > kMaxCanvasDimension)
@@ -140,11 +185,11 @@ Result<DocumentState> importImage(const QString& path)
     DocumentState state;
     state.size = size;
     state.palette = Palette::defaultPalette();
-    if (image.format() == QImage::Format_Indexed8) {
+    if (image.colorCount() > 0) { // also the two-colour formats
         if (Palette own = paletteFrom(image); !own.entries.empty())
             state.palette = std::move(own);
     }
-    if (image.dotsPerMeterX() > 0 && image.dotsPerMeterY() > 0) {
+    if (hasDensity && image.dotsPerMeterX() > 0 && image.dotsPerMeterY() > 0) {
         state.properties.pixelsPerInchX = image.dotsPerMeterX() / kInchesPerMeter;
         state.properties.pixelsPerInchY = image.dotsPerMeterY() / kInchesPerMeter;
     }

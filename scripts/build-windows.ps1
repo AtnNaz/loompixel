@@ -7,12 +7,16 @@
     Qt 6.8 or newer for MSVC 64-bit with the Qt Shader Tools and Qt Image Formats
     modules. -Package also needs the WiX Toolset; see docs/BUILDING.md.
 
+    With vcpkg, libtiff is built and linked statically. Without it, TIFF files go
+    through Qt's plugin, which alters the colours of semi-transparent pixels.
+
 .EXAMPLE
     ./scripts/build-windows.ps1 -QtDir C:\Qt\6.8.3\msvc2022_64 -Package
 #>
 [CmdletBinding()]
 param(
     [string]$QtDir = $env:QT_ROOT_DIR,
+    [string]$VcpkgDir = $(if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { $env:VCPKG_INSTALLATION_ROOT }),
     [ValidateSet("release", "debug", "ci")]
     [string]$Preset = "release",
     [switch]$SkipTests,
@@ -50,7 +54,18 @@ if (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
 $env:CMAKE_PREFIX_PATH = $QtDir
 $env:PATH = "$(Join-Path $QtDir 'bin');$env:PATH"
 
-Invoke-Checked cmake @("--preset", $Preset)
+# The Visual Studio environment may bring its own copy of vcpkg.
+if (-not $VcpkgDir) { $VcpkgDir = $env:VCPKG_ROOT }
+$env:VCPKG_ROOT = $VcpkgDir
+$configure = @("--preset", $Preset)
+$toolchain = if ($VcpkgDir) { Join-Path $VcpkgDir "scripts\buildsystems\vcpkg.cmake" }
+if ($toolchain -and (Test-Path $toolchain)) {
+    $configure += "-DCMAKE_TOOLCHAIN_FILE=$toolchain", "-DVCPKG_TARGET_TRIPLET=x64-windows-static-md"
+} else {
+    Write-Warning "vcpkg was not found: building without libtiff."
+}
+
+Invoke-Checked cmake $configure
 Invoke-Checked cmake @("--build", "--preset", $Preset)
 if (-not $SkipTests) { Invoke-Checked ctest @("--preset", $Preset, "--parallel", "4") }
 if ($Package) { Invoke-Checked cpack @("--config", "build/$Preset/CPackConfig.cmake", "-B", "dist") }

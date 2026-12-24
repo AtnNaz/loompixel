@@ -178,6 +178,19 @@ TEST(ProjectFile, RejectsHostileTiles)
     EXPECT_FALSE(fromBytes(body + chunk("TILE", 1, "short") + end).ok());
 }
 
+TEST(ProjectFile, RejectsLayerListsThatWouldExhaustMemory)
+{
+    QByteArray layers;
+    for (int i = 1; i <= 4096; ++i)
+        layers += QByteArray(i == 1 ? "" : ",") + "{\"id\":\"" + QByteArray::number(i) + "\"}";
+    const QByteArray manifest = "{\"canvas\":{\"width\":32768,\"height\":32768},\"tileSize\":128,\"layers\":["
+        + layers + "]}";
+    const QByteArray header = toBytes(richDesign({40, 30})).left(16);
+    const auto loaded = fromBytes(header + chunk("META", 1, manifest) + chunk("DONE", 1, {}));
+    ASSERT_FALSE(loaded.ok());
+    EXPECT_EQ(loaded.error().code, ErrorCode::LimitExceeded);
+}
+
 TEST(ProjectFile, FailedSaveKeepsTheOldFile)
 {
     const QTemporaryDir directory;

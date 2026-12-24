@@ -27,7 +27,9 @@ namespace {
 constexpr std::size_t kTextureCapacity = 768;
 
 struct Vertex {
-    float x, y, u, v;
+    float x, y;       // device pixels
+    float u, v;       // texture coordinates
+    float uMax, vMax; // centre of the last valid texel
 };
 
 /// Matches the std140 block "Frame" in the shaders.
@@ -64,8 +66,9 @@ float phase(int origin, double period)
 }
 
 /// Two triangles for a rectangle in device space, clipped to the viewport.
-/// Texture coordinates are given for the unclipped rectangle.
-bool appendQuad(std::vector<Vertex>& out, double x0, double y0, double x1, double y1, double u1, double v1, Size viewport)
+/// Texture coordinates run from 0 to (u1, v1) over the unclipped rectangle.
+bool appendQuad(std::vector<Vertex>& out, double x0, double y0, double x1, double y1, double u1, double v1,
+                Size validTexels, Size viewport)
 {
     const double cx0 = std::max(x0, 0.0);
     const double cy0 = std::max(y0, 0.0);
@@ -73,9 +76,15 @@ bool appendQuad(std::vector<Vertex>& out, double x0, double y0, double x1, doubl
     const double cy1 = std::min(y1, static_cast<double>(viewport.height));
     if (cx0 >= cx1 || cy0 >= cy1)
         return false;
+    const auto uMax = static_cast<float>((validTexels.width - 0.5) / kRenderTileSize);
+    const auto vMax = static_cast<float>((validTexels.height - 0.5) / kRenderTileSize);
     const auto vertex = [&](double x, double y) {
-        return Vertex{static_cast<float>(x), static_cast<float>(y), static_cast<float>((x - x0) / (x1 - x0) * u1),
-                      static_cast<float>((y - y0) / (y1 - y0) * v1)};
+        return Vertex{static_cast<float>(x),
+                      static_cast<float>(y),
+                      static_cast<float>((x - x0) / (x1 - x0) * u1),
+                      static_cast<float>((y - y0) / (y1 - y0) * v1),
+                      uMax,
+                      vMax};
     };
     const Vertex topLeft = vertex(cx0, cy0);
     const Vertex topRight = vertex(cx1, cy0);
@@ -164,7 +173,8 @@ bool GpuCanvasRenderer::createPipelines(QRhiRenderTarget* target)
         QRhiVertexInputLayout layout;
         layout.setBindings({{sizeof(Vertex)}});
         layout.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0},
-                              {0, 1, QRhiVertexInputAttribute::Float2, 2 * sizeof(float)}});
+                              {0, 1, QRhiVertexInputAttribute::Float2, 2 * sizeof(float)},
+                              {0, 2, QRhiVertexInputAttribute::Float2, 4 * sizeof(float)}});
         pipeline->setVertexInputLayout(layout);
         QRhiGraphicsPipeline::TargetBlend targetBlend; // defaults are premultiplied source-over
         targetBlend.enable = blend;
@@ -257,7 +267,7 @@ GpuCanvasRenderer::FrameResult GpuCanvasRenderer::render(QRhiCommandBuffer* comm
     vertices.reserve((keys.size() + 1) * 6);
     const bool canvasVisible
         = appendQuad(vertices, origin.x, origin.y, origin.x + canvas.width * zoom, origin.y + canvas.height * zoom, 1.0,
-                     1.0, view.viewport());
+                     1.0, {kRenderTileSize, kRenderTileSize}, view.viewport());
     std::vector<TileTexture*> tiles;
     tiles.reserve(keys.size());
     for (const RenderTileKey& key : keys) {
@@ -269,9 +279,12 @@ GpuCanvasRenderer::FrameResult GpuCanvasRenderer::render(QRhiCommandBuffer* comm
         const int top = key.y * span;
         const int right = std::min(canvas.width, left + span);
         const int bottom = std::min(canvas.height, top + span);
+        const Size levelSize = pyramid.levelSize(key.level);
+        const Size validTexels{std::min(kRenderTileSize, levelSize.width - key.x * kRenderTileSize),
+                               std::min(kRenderTileSize, levelSize.height - key.y * kRenderTileSize)};
         if (appendQuad(vertices, origin.x + left * zoom, origin.y + top * zoom, origin.x + right * zoom,
                        origin.y + bottom * zoom, static_cast<double>(right - left) / span,
-                       static_cast<double>(bottom - top) / span, view.viewport()))
+                       static_cast<double>(bottom - top) / span, validTexels, view.viewport()))
             tiles.push_back(tile);
     }
 

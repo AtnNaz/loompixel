@@ -88,22 +88,19 @@ public:
     }
     DocumentChange undo(DocumentState& state) override { return apply(state, m_before); }
     DocumentChange redo(DocumentState& state) override { return apply(state, m_after); }
+    /// Counts only tiles that one of the two versions has alone. The others are
+    /// shared with the document or belong to the edits around this command, and
+    /// charging them would push those edits out of the history for no gain.
     [[nodiscard]] std::size_t memoryCost() const override
     {
-        std::unordered_set<const Tile*> distinct;
-        std::size_t bytes = 0;
-        for (const Version* version : {&m_before, &m_after}) {
-            for (const auto& [id, grid] : version->grids) {
-                bytes += static_cast<std::size_t>(grid.columns()) * static_cast<std::size_t>(grid.rows()) * sizeof(TilePtr);
-                for (int y = 0; y < grid.rows(); ++y) {
-                    for (int x = 0; x < grid.columns(); ++x) {
-                        if (const Tile* tile = grid.tileData({x, y}))
-                            distinct.insert(tile);
-                    }
-                }
-            }
-        }
-        return bytes + distinct.size() * kTileBytes;
+        const std::unordered_set<const Tile*> before = tilesOf(m_before);
+        const std::unordered_set<const Tile*> after = tilesOf(m_after);
+        const auto missingFrom = [](const auto& other) {
+            return [&other](const Tile* tile) { return !other.contains(tile); };
+        };
+        const auto own = std::count_if(before.begin(), before.end(), missingFrom(after))
+            + std::count_if(after.begin(), after.end(), missingFrom(before));
+        return pointerBytes(m_before) + pointerBytes(m_after) + static_cast<std::size_t>(own) * kTileBytes;
     }
 
     static DocumentChange apply(DocumentState& state, const Version& version)
@@ -120,6 +117,27 @@ public:
     }
 
 private:
+    static std::unordered_set<const Tile*> tilesOf(const Version& version)
+    {
+        std::unordered_set<const Tile*> tiles;
+        for (const auto& [id, grid] : version.grids) {
+            for (int y = 0; y < grid.rows(); ++y) {
+                for (int x = 0; x < grid.columns(); ++x) {
+                    if (const Tile* tile = grid.tileData({x, y}))
+                        tiles.insert(tile);
+                }
+            }
+        }
+        return tiles;
+    }
+    static std::size_t pointerBytes(const Version& version)
+    {
+        std::size_t bytes = 0;
+        for (const auto& [id, grid] : version.grids)
+            bytes += static_cast<std::size_t>(grid.columns()) * static_cast<std::size_t>(grid.rows()) * sizeof(TilePtr);
+        return bytes;
+    }
+
     Version m_before;
     Version m_after;
 };

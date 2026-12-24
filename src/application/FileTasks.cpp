@@ -21,7 +21,7 @@ void FileTasks::run(const QString& description, QObject* context, std::function<
     m_active.append(description);
     Q_EMIT activityChanged();
 
-    auto guarded = [work = std::move(work)]() -> Result<T> {
+    const auto guarded = [work = std::move(work)]() -> Result<T> {
         try {
             return work();
         } catch (const std::bad_alloc&) {
@@ -30,14 +30,20 @@ void FileTasks::run(const QString& description, QObject* context, std::function<
             return Error{ErrorCode::Internal, e.what()};
         }
     };
-    QtConcurrent::run(&m_pool, std::move(guarded))
+    // Logged on the worker: the continuation below does not run if the program
+    // ends first.
+    auto logged = [guarded, name = description.toStdString()]() -> Result<T> {
+        Result<T> result = guarded();
+        if (!result)
+            log::error("file", name + ": " + result.error().message);
+        return result;
+    };
+    QtConcurrent::run(&m_pool, std::move(logged))
         .then(this, [this, description, receiver = QPointer<QObject>(context),
                      done = std::move(done)](QFuture<Result<T>> future) {
             m_active.removeOne(description);
             Q_EMIT activityChanged();
             Result<T> result = future.takeResult();
-            if (!result)
-                log::error("file", description.toStdString() + ": " + result.error().message);
             if (receiver)
                 done(std::move(result));
         });

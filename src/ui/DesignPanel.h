@@ -18,10 +18,13 @@ class DesignPanel final : public QWidget {
 public:
     explicit DesignPanel(QWidget* parent = nullptr);
     void setSession(DocumentSession* session);
+    /// Applies a density that was typed but not confirmed with Enter yet.
+    void commitPendingEdits();
 
 private:
     void refresh();
-    void applyDensity();
+    void applyDensityX();
+    void applyDensityY();
     void applyUnit();
 
     QPointer<DocumentSession> m_session;

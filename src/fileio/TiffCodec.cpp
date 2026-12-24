@@ -5,6 +5,8 @@
 #include "core/Logger.h"
 
 #include <QIODevice>
+#include <QList>
+#include <QTransform>
 
 #include <tiffio.h>
 
@@ -66,28 +68,155 @@ Handle open(QIODevice& device, const char* mode)
                                  nullptr));
 }
 
-void readResolution(TIFF* tiff, QImage& image)
+bool readResolution(TIFF* tiff, QImage& image)
 {
     float x = 0.0F;
     float y = 0.0F;
     uint16_t unit = RESUNIT_INCH;
     TIFFGetFieldDefaulted(tiff, TIFFTAG_RESOLUTIONUNIT, &unit);
     if (!TIFFGetField(tiff, TIFFTAG_XRESOLUTION, &x) || !TIFFGetField(tiff, TIFFTAG_YRESOLUTION, &y))
-        return;
+        return false;
     const double perMeter = unit == RESUNIT_INCH ? 1.0 / 0.0254 : unit == RESUNIT_CENTIMETER ? 100.0 : 0.0;
     const double dotsX = static_cast<double>(x) * perMeter;
     const double dotsY = static_cast<double>(y) * perMeter;
-    if (dotsX >= 1.0 && dotsY >= 1.0 && dotsX < 1e8 && dotsY < 1e8) {
-        image.setDotsPerMeterX(static_cast<int>(std::lround(dotsX)));
-        image.setDotsPerMeterY(static_cast<int>(std::lround(dotsY)));
+    if (!(dotsX >= 1.0 && dotsY >= 1.0 && dotsX < 1e8 && dotsY < 1e8))
+        return false;
+    image.setDotsPerMeterX(static_cast<int>(std::lround(dotsX)));
+    image.setDotsPerMeterY(static_cast<int>(std::lround(dotsY)));
+    return true;
+}
+
+QImage flip(const QImage& image, Qt::Orientations axes)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+    return image.flipped(axes);
+#else
+    return image.mirrored(axes.testFlag(Qt::Horizontal), axes.testFlag(Qt::Vertical));
+#endif
+}
+
+/// Turns pixels from the stored order into the upright picture.
+QImage upright(const QImage& stored, uint16_t orientation)
+{
+    const auto rotated = [&](int degrees) {
+        QImage image = stored.transformed(QTransform().rotate(degrees));
+        image.setDotsPerMeterX(stored.dotsPerMeterY());
+        image.setDotsPerMeterY(stored.dotsPerMeterX());
+        return image;
+    };
+    switch (orientation) {
+    case ORIENTATION_TOPRIGHT: return flip(stored, Qt::Horizontal);
+    case ORIENTATION_BOTRIGHT: return flip(stored, Qt::Horizontal | Qt::Vertical);
+    case ORIENTATION_BOTLEFT: return flip(stored, Qt::Vertical);
+    case ORIENTATION_LEFTTOP: return flip(rotated(90), Qt::Horizontal);
+    case ORIENTATION_RIGHTTOP: return rotated(90);
+    case ORIENTATION_RIGHTBOT: return flip(rotated(270), Qt::Horizontal);
+    case ORIENTATION_LEFTBOT: return rotated(270);
+    default: return stored;
     }
+}
+
+struct Layout {
+    uint16_t bits = 1;
+    uint16_t samples = 1;
+    uint16_t planar = PLANARCONFIG_CONTIG;
+    uint16_t photometric = 0;
+    uint16_t orientation = ORIENTATION_TOPLEFT;
+    uint16_t format = SAMPLEFORMAT_UINT;
+    uint16_t extraCount = 0;
+    uint16_t extra = EXTRASAMPLE_UNSPECIFIED;
+
+    explicit Layout(TIFF* tiff)
+    {
+        uint16_t* extras = nullptr;
+        TIFFGetFieldDefaulted(tiff, TIFFTAG_BITSPERSAMPLE, &bits);
+        TIFFGetFieldDefaulted(tiff, TIFFTAG_SAMPLESPERPIXEL, &samples);
+        TIFFGetFieldDefaulted(tiff, TIFFTAG_PLANARCONFIG, &planar);
+        TIFFGetFieldDefaulted(tiff, TIFFTAG_ORIENTATION, &orientation);
+        TIFFGetFieldDefaulted(tiff, TIFFTAG_SAMPLEFORMAT, &format);
+        TIFFGetFieldDefaulted(tiff, TIFFTAG_EXTRASAMPLES, &extraCount, &extras);
+        TIFFGetField(tiff, TIFFTAG_PHOTOMETRIC, &photometric);
+        if (extraCount > 0 && extras)
+            extra = extras[0];
+    }
+};
+
+Error damaged() { return {ErrorCode::CorruptData, "The TIFF file is damaged."}; }
+
+/// Copies 8-bit scanlines without any conversion.
+Result<QImage> readScanlines(TIFF* tiff, const Layout& layout, int width, int height)
+{
+    QImage image(width, height, layout.samples == 1 ? QImage::Format_Indexed8 : QImage::Format_RGBA8888);
+    if (image.isNull())
+        return Error{ErrorCode::OutOfMemory, "There is not enough memory for the image."};
+    if (layout.samples == 1) {
+        uint16_t* red = nullptr;
+        uint16_t* green = nullptr;
+        uint16_t* blue = nullptr;
+        if (!TIFFGetField(tiff, TIFFTAG_COLORMAP, &red, &green, &blue))
+            return damaged();
+        // The standard asks for 16-bit entries, but some programs write 8-bit.
+        const auto small = [](const uint16_t* map) { return std::all_of(map, map + 256, [](uint16_t v) { return v < 256; }); };
+        const int shift = small(red) && small(green) && small(blue) ? 0 : 8;
+        QList<QRgb> colors(256);
+        for (int i = 0; i < 256; ++i)
+            colors[i] = qRgb(red[i] >> shift, green[i] >> shift, blue[i] >> shift);
+        image.setColorTable(colors);
+    }
+    std::vector<uint8_t> row(static_cast<std::size_t>(TIFFScanlineSize(tiff)));
+    for (int y = 0; y < height; ++y) {
+        if (TIFFReadScanline(tiff, row.data(), static_cast<uint32_t>(y)) < 0)
+            return damaged();
+        uchar* out = image.scanLine(y);
+        if (layout.samples != 3) {
+            std::memcpy(out, row.data(), static_cast<std::size_t>(width) * layout.samples);
+            continue;
+        }
+        for (std::size_t x = 0; x < static_cast<std::size_t>(width); ++x) {
+            std::copy_n(row.data() + x * 3, 3, out + x * 4);
+            out[x * 4 + 3] = 255;
+        }
+    }
+    return image;
+}
+
+Result<QImage> readConverted(TIFF* tiff, const Layout& layout, int width, int height)
+{
+    QImage image(width, height, QImage::Format_RGBA8888);
+    if (image.isNull())
+        return Error{ErrorCode::OutOfMemory, "There is not enough memory for the image."};
+    std::vector<uint32_t> raster(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    // Asking for the stored orientation keeps libtiff from flipping: it cannot
+    // rotate, so upright() does all of it.
+    if (!TIFFReadRGBAImageOriented(tiff, static_cast<uint32_t>(width), static_cast<uint32_t>(height), raster.data(),
+                                   layout.orientation, 1))
+        return Error{ErrorCode::UnsupportedFormat, "The TIFF file is damaged or uses an unsupported layout."};
+    const bool premultiplied = layout.extraCount > 0
+        && (layout.extra == EXTRASAMPLE_ASSOCALPHA || layout.extra == EXTRASAMPLE_UNASSALPHA);
+    const uint32_t* pixel = raster.data();
+    for (int y = 0; y < height; ++y) {
+        uchar* out = image.scanLine(y);
+        for (int x = 0; x < width; ++x, out += 4, ++pixel) {
+            const unsigned alpha = TIFFGetA(*pixel);
+            const auto straight = [&](unsigned v) {
+                if (!premultiplied)
+                    return static_cast<uchar>(v);
+                return static_cast<uchar>(alpha == 0 ? 0u : std::min(255u, (v * 255u + alpha / 2) / alpha));
+            };
+            out[0] = straight(TIFFGetR(*pixel));
+            out[1] = straight(TIFFGetG(*pixel));
+            out[2] = straight(TIFFGetB(*pixel));
+            out[3] = static_cast<uchar>(alpha);
+        }
+    }
+    return image;
 }
 
 } // namespace
 
 bool isAvailable() { return true; }
 
-Result<QImage> read(QIODevice& device, int maximumDimension)
+Result<Decoded> read(QIODevice& device, int maximumDimension)
 {
     const Handle tiff = open(device, "rm");
     uint32_t width = 0;
@@ -98,69 +227,27 @@ Result<QImage> read(QIODevice& device, int maximumDimension)
     if (width > static_cast<uint32_t>(maximumDimension) || height > static_cast<uint32_t>(maximumDimension))
         return Error{ErrorCode::LimitExceeded, "The image is larger than the largest supported canvas."};
 
-    QImage image(static_cast<int>(width), static_cast<int>(height), QImage::Format_RGBA8888);
-    if (image.isNull())
+    const Layout layout(tiff.get());
+    const bool plainBytes = layout.bits == 8 && layout.format == SAMPLEFORMAT_UINT && !TIFFIsTiled(tiff.get())
+        && (layout.planar == PLANARCONFIG_CONTIG || layout.samples == 1)
+        && TIFFScanlineSize(tiff.get()) >= static_cast<tmsize_t>(width) * layout.samples;
+    // A fourth channel without a stated meaning is taken as straight alpha.
+    const bool rgb = layout.photometric == PHOTOMETRIC_RGB
+        && (layout.samples == 3
+            || (layout.samples == 4 && (layout.extraCount == 0 || layout.extra != EXTRASAMPLE_ASSOCALPHA)));
+    const bool mapped = layout.photometric == PHOTOMETRIC_PALETTE && layout.samples == 1;
+
+    Result<QImage> stored = plainBytes && (rgb || mapped)
+        ? readScanlines(tiff.get(), layout, static_cast<int>(width), static_cast<int>(height))
+        : readConverted(tiff.get(), layout, static_cast<int>(width), static_cast<int>(height));
+    if (!stored)
+        return stored.error();
+    Decoded decoded{std::move(stored).value(), false};
+    decoded.hasDensity = readResolution(tiff.get(), decoded.image);
+    decoded.image = upright(decoded.image, layout.orientation);
+    if (decoded.image.isNull())
         return Error{ErrorCode::OutOfMemory, "There is not enough memory for the image."};
-
-    uint16_t bits = 1;
-    uint16_t samples = 1;
-    uint16_t planar = PLANARCONFIG_CONTIG;
-    uint16_t photometric = 0;
-    uint16_t orientation = ORIENTATION_TOPLEFT;
-    uint16_t format = SAMPLEFORMAT_UINT;
-    uint16_t extraCount = 0;
-    uint16_t* extras = nullptr;
-    TIFFGetFieldDefaulted(tiff.get(), TIFFTAG_BITSPERSAMPLE, &bits);
-    TIFFGetFieldDefaulted(tiff.get(), TIFFTAG_SAMPLESPERPIXEL, &samples);
-    TIFFGetFieldDefaulted(tiff.get(), TIFFTAG_PLANARCONFIG, &planar);
-    TIFFGetFieldDefaulted(tiff.get(), TIFFTAG_ORIENTATION, &orientation);
-    TIFFGetFieldDefaulted(tiff.get(), TIFFTAG_SAMPLEFORMAT, &format);
-    TIFFGetFieldDefaulted(tiff.get(), TIFFTAG_EXTRASAMPLES, &extraCount, &extras);
-    TIFFGetField(tiff.get(), TIFFTAG_PHOTOMETRIC, &photometric);
-
-    const bool straightAlpha = samples == 4 && extraCount == 1 && extras && extras[0] == EXTRASAMPLE_UNASSALPHA;
-    const bool direct = bits == 8 && format == SAMPLEFORMAT_UINT && planar == PLANARCONFIG_CONTIG
-        && photometric == PHOTOMETRIC_RGB && orientation == ORIENTATION_TOPLEFT && !TIFFIsTiled(tiff.get())
-        && (samples == 3 || straightAlpha) && TIFFScanlineSize(tiff.get()) >= tmsize_t{width} * samples;
-    if (direct) {
-        std::vector<uint8_t> row(static_cast<std::size_t>(TIFFScanlineSize(tiff.get())));
-        for (uint32_t y = 0; y < height; ++y) {
-            if (TIFFReadScanline(tiff.get(), row.data(), y) < 0)
-                return Error{ErrorCode::CorruptData, "The TIFF file is damaged."};
-            uchar* out = image.scanLine(static_cast<int>(y));
-            if (samples == 4) {
-                std::memcpy(out, row.data(), static_cast<std::size_t>(width) * 4);
-            } else {
-                for (uint32_t x = 0; x < width; ++x) {
-                    std::copy_n(row.data() + std::size_t{x} * 3, 3, out + std::size_t{x} * 4);
-                    out[std::size_t{x} * 4 + 3] = 255;
-                }
-            }
-        }
-        readResolution(tiff.get(), image);
-        return image;
-    }
-
-    std::vector<uint32_t> raster(static_cast<std::size_t>(width) * height);
-    if (!TIFFReadRGBAImageOriented(tiff.get(), width, height, raster.data(), ORIENTATION_TOPLEFT, 1))
-        return Error{ErrorCode::UnsupportedFormat, "The TIFF file is damaged or uses an unsupported layout."};
-    for (uint32_t y = 0; y < height; ++y) {
-        uchar* out = image.scanLine(static_cast<int>(y));
-        for (uint32_t x = 0; x < width; ++x, out += 4) {
-            const uint32_t pixel = raster[static_cast<std::size_t>(y) * width + x];
-            const unsigned alpha = TIFFGetA(pixel);
-            // libtiff returns premultiplied colour.
-            const auto straight = [alpha](unsigned v) {
-                return static_cast<uchar>(alpha == 0 ? 0u : std::min(255u, (v * 255u + alpha / 2) / alpha));
-            };
-            out[0] = straight(TIFFGetR(pixel));
-            out[1] = straight(TIFFGetG(pixel));
-            out[2] = straight(TIFFGetB(pixel));
-            out[3] = static_cast<uchar>(alpha);
-        }
-    }
-    readResolution(tiff.get(), image);
-    return image;
+    return decoded;
 }
 
 Status write(const QImage& rgba, QIODevice& device)
@@ -214,7 +301,7 @@ Status write(const QImage& rgba, QIODevice& device)
 namespace loom::tiff {
 
 bool isAvailable() { return false; }
-Result<QImage> read(QIODevice&, int) { return Error{ErrorCode::UnsupportedFormat, "Built without TIFF support."}; }
+Result<Decoded> read(QIODevice&, int) { return Error{ErrorCode::UnsupportedFormat, "Built without TIFF support."}; }
 Status write(const QImage&, QIODevice&) { return Error{ErrorCode::UnsupportedFormat, "Built without TIFF support."}; }
 
 } // namespace loom::tiff

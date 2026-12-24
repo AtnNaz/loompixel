@@ -52,7 +52,10 @@ TEST(ImageFile, LosslessFormatsRoundTripExactly)
             const auto back = importImage(path);
             ASSERT_TRUE(back.ok()) << back.error().message;
             EXPECT_EQ(back.value().size, state.size);
-            EXPECT_TRUE(pixelsOf(back.value()) == pixelsOf(state)) << name.toStdString() << transparent;
+            // Qt's TIFF plugin, used without libtiff, reads 8-bit alpha lossily.
+            if (format != ImageFormat::Tiff || tiff::isAvailable() || !transparent) {
+                EXPECT_TRUE(pixelsOf(back.value()) == pixelsOf(state)) << name.toStdString() << transparent;
+            }
             EXPECT_NEAR(back.value().properties.pixelsPerInchX, 150.0, 0.05);
             EXPECT_NEAR(back.value().properties.pixelsPerInchY, 75.0, 0.05);
         }
@@ -90,6 +93,46 @@ TEST(ImageFile, IndexedImagesBringTheirPalette)
     ASSERT_EQ(imported.value().palette.entries.size(), 2u);
     EXPECT_EQ(imported.value().palette.entries[1].color, (Rgba8{200, 100, 50, 255}));
     EXPECT_EQ(imported.value().layers[0].pixels.pixel(5, 5), (Rgba8{200, 100, 50, 255}));
+}
+
+TEST(ImageFile, TwoColorImagesBringTheirPalette)
+{
+    const QTemporaryDir directory;
+    QImage image(20, 10, QImage::Format_Mono);
+    image.setColorTable({qRgb(10, 20, 30), qRgb(200, 100, 50)});
+    image.fill(0);
+    for (const QString& name : {u"mono.png"_s, u"mono.bmp"_s}) {
+        const QString path = directory.filePath(name);
+        ASSERT_TRUE(image.save(path));
+        const auto imported = importImage(path);
+        ASSERT_TRUE(imported.ok());
+        EXPECT_EQ(imported.value().palette.entries.size(), 2u) << name.toStdString();
+        EXPECT_EQ(imported.value().layers[0].pixels.pixel(3, 3), (Rgba8{10, 20, 30, 255}));
+    }
+}
+
+TEST(ImageFile, DensityComesOnlyFromTheFile)
+{
+    const QTemporaryDir directory;
+    const QString path = directory.filePath(u"a.png"_s);
+    QImage image(4, 4, QImage::Format_RGB888);
+    image.fill(Qt::red);
+    ASSERT_TRUE(image.save(path)); // Qt always writes a pHYs chunk
+    QFile file(path);
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    QByteArray bytes = file.readAll();
+    file.close();
+    EXPECT_NE(importImage(path).value().properties, DesignProperties{}) << "stated, though equal to the screen's";
+
+    const qsizetype start = bytes.indexOf("pHYs") - 4;
+    ASSERT_GT(start, 0);
+    bytes.remove(start, 4 + 4 + 9 + 4);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    file.write(bytes);
+    file.close();
+    const auto plain = importImage(path);
+    ASSERT_TRUE(plain.ok());
+    EXPECT_EQ(plain.value().properties, DesignProperties{});
 }
 
 TEST(ImageFile, ReportsUnreadableFiles)

@@ -2,8 +2,10 @@
 
 #include "core/Logger.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QLockFile>
 #include <QStandardPaths>
 
 #include <cstdio>
@@ -13,6 +15,10 @@ namespace loom {
 namespace {
 
 QString g_path;
+
+/// Held until the process ends. Only its owner may rotate and write the main
+/// log; a second running instance gets a file of its own.
+std::unique_ptr<QLockFile> g_lock;
 
 void qtMessageHandler(QtMsgType type, const QMessageLogContext& context, const QString& message)
 {
@@ -31,13 +37,19 @@ void qtMessageHandler(QtMsgType type, const QMessageLogContext& context, const Q
 
 void installApplicationLog()
 {
-    const QDir directory(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + u"/logs");
+    const QDir directory(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + QStringLiteral("/logs"));
     std::shared_ptr<QFile> file;
     if (directory.mkpath(QStringLiteral("."))) {
-        const QString current = directory.filePath(QStringLiteral("loompixel.log"));
-        const QString previous = directory.filePath(QStringLiteral("loompixel.previous.log"));
-        QFile::remove(previous);
-        QFile::rename(current, previous);
+        QString current = directory.filePath(QStringLiteral("loompixel.log"));
+        g_lock = std::make_unique<QLockFile>(directory.filePath(QStringLiteral("loompixel.lock")));
+        g_lock->setStaleLockTime(0); // only a dead owner makes the lock stale
+        if (g_lock->tryLock(0)) {
+            const QString previous = directory.filePath(QStringLiteral("loompixel.previous.log"));
+            QFile::remove(previous);
+            QFile::rename(current, previous);
+        } else {
+            current = directory.filePath(QStringLiteral("loompixel.%1.log").arg(QCoreApplication::applicationPid()));
+        }
         file = std::make_shared<QFile>(current);
         if (file->open(QIODevice::WriteOnly | QIODevice::Truncate))
             g_path = current;

@@ -66,14 +66,22 @@ DesignPanel::DesignPanel(QWidget* parent)
     form->addRow(tr("Height:"), m_physicalHeight);
     form->addRow(tr("Layers:"), m_layers);
 
-    connect(m_densityX, &QDoubleSpinBox::valueChanged, this, &DesignPanel::applyDensity);
-    connect(m_densityY, &QDoubleSpinBox::valueChanged, this, &DesignPanel::applyDensity);
+    connect(m_densityX, &QDoubleSpinBox::valueChanged, this, &DesignPanel::applyDensityX);
+    connect(m_densityY, &QDoubleSpinBox::valueChanged, this, &DesignPanel::applyDensityY);
     connect(m_unit, &QComboBox::activated, this, &DesignPanel::applyUnit);
     refresh();
 }
 
+void DesignPanel::commitPendingEdits()
+{
+    m_densityX->interpretText(); // emits valueChanged if the text is new
+    m_densityY->interpretText();
+}
+
 void DesignPanel::setSession(DocumentSession* session)
 {
+    if (session != m_session)
+        commitPendingEdits();
     if (m_session)
         disconnect(m_session, nullptr, this, nullptr);
     m_session = session;
@@ -110,17 +118,24 @@ void DesignPanel::refresh()
     m_layers->setText(QString::number(state.layers.size()));
 }
 
-void DesignPanel::applyDensity()
+// One axis at a time: the other box shows a rounded value.
+
+void DesignPanel::applyDensityX()
 {
     if (!m_session)
         return;
     DesignProperties p = m_session->document().state().properties;
-    // Only the edited box: the other one shows a rounded value.
-    if (sender() == m_densityX)
-        p.pixelsPerInchX = m_densityX->value() / densityFactor(p.unit);
-    else
-        p.pixelsPerInchY = m_densityY->value() / densityFactor(p.unit);
-    m_session->document().setProperties(p, "Pixel Density");
+    p.pixelsPerInchX = m_densityX->value() / densityFactor(p.unit);
+    m_session->document().setProperties(p, "Horizontal Density");
+}
+
+void DesignPanel::applyDensityY()
+{
+    if (!m_session)
+        return;
+    DesignProperties p = m_session->document().state().properties;
+    p.pixelsPerInchY = m_densityY->value() / densityFactor(p.unit);
+    m_session->document().setProperties(p, "Vertical Density");
 }
 
 void DesignPanel::applyUnit()

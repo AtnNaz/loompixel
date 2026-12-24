@@ -20,14 +20,17 @@ dependencies with the first feature that needs them.
    It includes CMake and Ninja.
 2. Install Qt 6.8 or newer for **MSVC 2022 64-bit** with the additional
    libraries **Qt Shader Tools** and **Qt Image Formats**.
-3. For the MSI, install the .NET SDK and WiX 5:
+3. Recommended: install [vcpkg](https://vcpkg.io) and set `VCPKG_ROOT`. The
+   build script then builds libtiff with it and links it statically. The copy of
+   vcpkg inside Visual Studio works too.
+4. For the MSI, install the .NET SDK and WiX 5:
 
    ```powershell
    dotnet tool install --global wix --version 5.0.2
    wix extension add --global WixToolset.UI.wixext/5.0.2
    ```
 
-4. Run `./scripts/build-windows.ps1 -QtDir C:\Qt\6.8.3\msvc2022_64 -Package`.
+5. Run `./scripts/build-windows.ps1 -QtDir C:\Qt\6.8.3\msvc2022_64 -Package`.
    The script loads the Visual C++ environment itself. The MSI appears in `dist`.
 
 `scripts/test-windows-package.ps1` installs an MSI, starts the program without Qt
@@ -60,9 +63,11 @@ and RPM definitions exist but have not been tested. There is no AppImage yet.
 
 ## TIFF
 
-With libtiff, LoomPixel reads and writes TIFF itself. Without it, it uses Qt's
-TIFF plugin from Qt Image Formats. If neither exists, TIFF is not offered in the
-file dialogs. The Windows build uses the plugin.
+With libtiff, LoomPixel reads and writes TIFF itself, exactly. Without it, it uses
+Qt's TIFF plugin from Qt Image Formats, which rounds the colours of
+semi-transparent pixels when reading. If neither exists, TIFF is not offered in the
+file dialogs. Windows packages contain libtiff. The macOS packages built by the CI
+use the plugin.
 
 ## Environment variables
 

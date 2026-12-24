@@ -3,7 +3,7 @@
 // Pixel grid (xy, colorA) and major grid (zw, colorB). A line covers the first
 // device pixel of each cell. A period of zero disables that grid.
 
-layout(location = 0) in vec2 v_device;
+layout(location = 0) in vec4 v_deviceAndTexCoord;
 layout(location = 0) out vec4 fragColor;
 
 layout(std140, binding = 0) uniform Frame {
@@ -18,7 +18,7 @@ bool onLine(vec2 periods, vec2 phases)
 {
     if (periods.x <= 0.0)
         return false;
-    vec2 position = mod(v_device + phases, periods);
+    vec2 position = mod(v_deviceAndTexCoord.xy + phases, periods);
     return position.x < 1.0 || position.y < 1.0;
 }
 
