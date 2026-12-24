@@ -7,6 +7,8 @@
 #include "textile/TextileData.h"
 
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace loom {
@@ -46,6 +48,16 @@ struct ThreadSelection {
 /// yarn that the rules of `data` ask for.
 [[nodiscard]] Result<std::vector<MissingYarn>> findMissingYarns(const DocumentState& state, const TextileData& data,
                                                                 const OperationContext& context = {});
+
+/// The thread system that covers most of the face where a weave is used, so that its
+/// yarn decides which colour one sees. Of equal ones a weft is taken before a warp.
+struct FaceSystem {
+    bool warp = false;
+    int system = 0;
+    friend bool operator==(const FaceSystem&, const FaceSystem&) = default;
+};
+/// Nothing if the weave does not exist or is too large with these systems.
+[[nodiscard]] std::optional<FaceSystem> systemOnFace(const TextileData& data, const std::string& weave);
 
 /// The shortest sequence that repeats to these threads.
 [[nodiscard]] std::vector<ThreadGroup> threadGroups(const std::vector<Rgba8>& threads);

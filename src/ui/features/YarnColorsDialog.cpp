@@ -18,6 +18,8 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <map>
+#include <string>
 #include <utility>
 
 namespace loom::ui {
@@ -99,11 +101,20 @@ void YarnColorsDialog::countColors()
                                "(Colours menu).")
                                 .arg(counts.value().colors.size());
             if (m_rules.empty()) {
-                // To begin with, the first weft shows every colour in a yarn of the same colour.
+                // To begin with, the system that one sees most in the weave of a colour shows it
+                // in a yarn of the same colour.
+                const TextileData& data = m_workspace.data();
+                std::map<std::string, FaceSystem> known;
                 for (Rgba8 color : m_colors) {
+                    const auto assigned = std::find_if(data.assignments.begin(), data.assignments.end(),
+                                                       [&](const WeaveAssignment& item) { return item.color == color; });
+                    const std::string weave = assigned == data.assignments.end() ? data.groundWeave : assigned->weave;
+                    const auto found = known.try_emplace(weave);
+                    if (found.second)
+                        found.first->second = systemOnFace(data, weave).value_or(FaceSystem{});
                     const Rgba8 design = color;
                     color.a = 255;
-                    m_rules.push_back({design, false, 0, color});
+                    m_rules.push_back({design, found.first->second.warp, found.first->second.system, color});
                 }
             }
             showRules();

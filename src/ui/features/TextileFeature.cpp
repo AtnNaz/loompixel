@@ -28,6 +28,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QMainWindow>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPointer>
@@ -114,6 +115,11 @@ private:
     {
         dock->show();
         dock->raise();
+        // In a small window the docks share their column evenly, which is too little here.
+        constexpr int kUseful = 380;
+        auto* window = qobject_cast<QMainWindow*>(m_host.window());
+        if (window && !dock->isFloating() && dock->height() < kUseful)
+            window->resizeDocks({dock}, {kUseful}, Qt::Vertical);
     }
     void showPage(JacquardPanel::Page page)
     {

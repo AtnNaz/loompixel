@@ -1,9 +1,15 @@
 #include "textile/ThreadSelection.h"
 
+#include "textile/ClothView.h"
+#include "textile/LiftPlan.h"
+
 #include "color_operations/ColorTable.h"
 #include "core/Parallel.h"
 #include "rendering/Compositor.h"
 
+#include <cstdint>
+#include <numeric>
+#include <array>
 #include <algorithm>
 #include <cstddef>
 #include <mutex>
@@ -270,6 +276,59 @@ void setThreadColor(TextileData& data, bool warp, int system, int firstLine, int
     std::fill(colors.begin() + static_cast<std::ptrdiff_t>(firstLine) * perLine,
               colors.begin() + static_cast<std::ptrdiff_t>(lastLine + 1) * perLine, color);
     target = threadGroups(colors);
+}
+
+std::optional<FaceSystem> systemOnFace(const TextileData& data, const std::string& weave)
+{
+    const std::optional<Weave> draft = data.draftOf(weave);
+    if (!draft)
+        return std::nullopt;
+    // Whole rounds of both orders, and enough of a base weave to see all of it.
+    const std::int64_t ends = std::lcm(std::int64_t{draft->ends()}, static_cast<std::int64_t>(data.warpOrder.size()));
+    const std::int64_t picks = std::lcm(std::int64_t{draft->picks()}, static_cast<std::int64_t>(data.weftOrder.size()));
+    if (ends > Weave::kMaxThreads || picks > Weave::kMaxThreads)
+        return std::nullopt;
+    const Result<LiftPlan> plan
+        = LiftPlan::build(static_cast<int>(ends), static_cast<int>(picks), [&](int row, std::vector<LiftPlan::Block>& blocks) {
+              for (std::size_t column = 0; column < blocks.size(); ++column) {
+                  for (int pick = 0; pick < LiftPlan::kBlockSide; ++pick) {
+                      std::uint64_t marks = 0;
+                      for (int end = 0; end < LiftPlan::kBlockSide; ++end) {
+                          const int x = static_cast<int>(column) * LiftPlan::kBlockSide + end;
+                          const int y = row * LiftPlan::kBlockSide + pick;
+                          if (x < ends && y < picks && draft->isWarpUp(x, y))
+                              marks |= std::uint64_t{1} << end;
+                      }
+                      blocks[column][static_cast<std::size_t>(pick)] = marks;
+                  }
+              }
+          });
+    if (!plan)
+        return std::nullopt;
+    const ClothView view(plan.value(), data);
+    std::array<std::array<double, TextileData::kMaxSystems>, 2> shares{}; // wefts, warps
+    for (int y = 0; y < view.cells().height; ++y) {
+        for (int x = 0; x < view.cells().width; ++x) {
+            const VisibleThreads seen = view.visible(ClothSide::Face, {x, y});
+            for (int i = 0; i < seen.count; ++i) {
+                const VisibleThreads::Thread thread = seen.list[static_cast<std::size_t>(i)];
+                const SystemOrder& order = thread.warp ? data.warpOrder : data.weftOrder;
+                const auto system = static_cast<std::size_t>(order[static_cast<std::size_t>(thread.number) % order.size()]);
+                shares[thread.warp ? 1 : 0][system] += 1.0 / seen.count;
+            }
+        }
+    }
+    FaceSystem best;
+    double most = -1.0;
+    for (const bool warp : {false, true}) {
+        for (std::size_t system = 0; system < shares[0].size(); ++system) {
+            if (const double share = shares[warp ? 1 : 0][system]; share > most + 1e-9) {
+                most = share;
+                best = {warp, static_cast<int>(system)};
+            }
+        }
+    }
+    return best;
 }
 
 } // namespace loom

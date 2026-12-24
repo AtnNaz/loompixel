@@ -13,6 +13,7 @@
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
@@ -494,8 +495,9 @@ QWidget* JacquardPanel::createCheckPage()
 {
     auto* page = new QWidget;
     m_checkButtons = new QWidget;
-    auto* buttons = new QVBoxLayout(m_checkButtons);
+    auto* buttons = new QGridLayout(m_checkButtons);
     buttons->setContentsMargins(0, 0, 0, 0);
+    buttons->setSpacing(3);
     m_checkNote = note(u"jacquardCheckNote"_s);
     m_findings = new QTreeWidget;
     m_findings->setObjectName(u"jacquardFindings"_s);
@@ -503,7 +505,7 @@ QWidget* JacquardPanel::createCheckPage()
     m_findings->setRootIsDecorated(false);
     m_findings->header()->setStretchLastSection(false); // long texts can be scrolled
     m_findings->header()->setSectionResizeMode(QHeaderView::ResizeToContents);
-    m_findings->setMinimumHeight(160);
+    m_findings->setMinimumHeight(120);
     auto* layout = new QVBoxLayout(page);
     layout->addWidget(m_checkButtons);
     layout->addWidget(m_checkNote);
@@ -526,7 +528,9 @@ void JacquardPanel::addCheckAction(QAction* action)
     button->setDefaultAction(action);
     button->setToolButtonStyle(Qt::ToolButtonTextOnly);
     button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    m_checkButtons->layout()->addWidget(button);
+    // Two in a row leave more room for the findings; long names keep their size.
+    auto* grid = static_cast<QGridLayout*>(m_checkButtons->layout());
+    grid->addWidget(button, grid->count() / 2, grid->count() % 2);
 }
 
 // ----------------------------------------------------------------------- data

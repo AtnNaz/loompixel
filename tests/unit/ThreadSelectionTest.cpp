@@ -1,6 +1,7 @@
 // Thread colours taken from the design.
 
 #include "textile/JacquardJob.h"
+#include "textile/CompoundWeave.h"
 #include "textile/ThreadSelection.h"
 
 #include <gtest/gtest.h>
@@ -137,6 +138,32 @@ TEST(ThreadSelection, RulesFollowTheSystems)
     EXPECT_TRUE(checkTextileData(data).ok());
     data.yarnRules[1].system = 2;
     EXPECT_FALSE(checkTextileData(data).ok());
+}
+
+TEST(ThreadSelection, KnowsWhichSystemOneSees)
+{
+    TextileData data;
+    EXPECT_EQ(systemOnFace(data, "satin8"), (FaceSystem{true, 0}));
+    EXPECT_EQ(systemOnFace(data, "sateen8"), (FaceSystem{false, 0}));
+    EXPECT_EQ(systemOnFace(data, "plain"), (FaceSystem{false, 0})) << "half and half: the weft";
+    EXPECT_FALSE(systemOnFace(data, "nothing").has_value());
+    addWarpSystem(data, {"Back", {{kBlack, 1}}});
+    addWeftSystem(data, {"Back", {{kBlack, 1}}});
+    DoubleCloth structure;
+    structure.faceWeave = "satin5";
+    structure.backWeave = "sateen5";
+    CompoundWeave compound = doubleCloth(structure, 2, 2);
+    compound.id = compound.name = "up";
+    data.compounds.push_back(compound);
+    EXPECT_EQ(systemOnFace(data, "up"), (FaceSystem{true, 0}));
+    // With the layers exchanged the second systems lie on top.
+    std::swap(compound.at(0, 0), compound.at(1, 1));
+    std::swap(compound.at(0, 1), compound.at(1, 0));
+    compound.id = compound.name = "down";
+    data.compounds.push_back(compound);
+    const std::optional<FaceSystem> down = systemOnFace(data, "down");
+    ASSERT_TRUE(down.has_value());
+    EXPECT_EQ(down->system, 1);
 }
 
 } // namespace
