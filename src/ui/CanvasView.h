@@ -36,6 +36,9 @@ public:
     void setZoom(double zoom); ///< about the centre of the viewport
     void fitToWindow();
     void setOrigin(PointF deviceOrigin);
+    /// Moves the view so that a design position is in the middle, as far as the
+    /// limits of scrolling allow. Positions in the repeat preview work, too.
+    void centreOn(PointF design);
 
     [[nodiscard]] bool isInteracting() const { return m_interaction != nullptr; }
     /// Ends a running stroke and keeps it. Call before saving or closing.

@@ -322,6 +322,14 @@ void CanvasViewport::setOrigin(PointF deviceOrigin)
     onViewChanged();
 }
 
+void CanvasViewport::centreOn(PointF design)
+{
+    const Size size = m_scene.view.viewport();
+    const PointF now = m_scene.view.toDevice(design);
+    m_scene.view.panBy(size.width / 2.0 - now.x, size.height / 2.0 - now.y);
+    onViewChanged();
+}
+
 PointerSample CanvasViewport::sample(QPointF position, Qt::KeyboardModifiers modifiers, int clicks) const
 {
     PointerSample result;
