@@ -16,8 +16,8 @@ file(GLOB unit_sources CONFIGURE_DEPENDS unit/*.cpp)
 add_executable(loom_unit_tests ${unit_sources})
 target_link_libraries(loom_unit_tests PRIVATE
     loom_options loom::rendering loom::tools GTest::gtest GTest::gtest_main)
-foreach(module IN ITEMS layers selection transforms curves brushes pattern_fill image_processing colorways textile
-        production simulation)
+foreach(module IN ITEMS layers selection transforms curves brushes pattern_fill color_operations image_processing
+        colorways textile production simulation)
     if(TARGET loom_${module})
         target_link_libraries(loom_unit_tests PRIVATE loom::${module})
     endif()
@@ -31,7 +31,8 @@ endif()
 add_executable(loom_integration_tests ${integration_sources})
 target_link_libraries(loom_integration_tests PRIVATE
     loom_options loom::application loom::fileio loom::gpu Qt6::GuiPrivate GTest::gtest)
-foreach(module IN ITEMS database motifs macros reports plugins image_processing colorways textile production simulation)
+foreach(module IN ITEMS database motifs macros reports plugins color_operations image_processing colorways textile
+        production simulation)
     if(TARGET loom_${module})
         target_link_libraries(loom_integration_tests PRIVATE loom::${module})
     endif()

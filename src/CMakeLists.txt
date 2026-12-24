@@ -11,7 +11,11 @@ loom_add_module(core
 loom_add_module(colors
     SOURCES
         colors/Color.cpp colors/Color.h
-        colors/Palette.cpp colors/Palette.h)
+        colors/ColorQuantizer.cpp colors/ColorQuantizer.h
+        colors/ColorScience.cpp colors/ColorScience.h
+        colors/Palette.cpp colors/Palette.h
+        colors/PaletteTools.cpp colors/PaletteTools.h
+    DEPENDS loom::core)
 
 loom_add_module(raster
     SOURCES raster/PixelImage.h raster/TileGrid.cpp raster/TileGrid.h
@@ -91,7 +95,7 @@ loom_add_module(application QT
 # loom_<directory>, and the user interface links all of them.
 set(LOOM_FEATURE_MODULES
     layers selection transforms curves brushes pattern_fill
-    image_processing colorways
+    color_operations image_processing colorways
     database motifs macros textile production reports simulation plugins)
 set(feature_libraries "")
 foreach(module IN LISTS LOOM_FEATURE_MODULES)
