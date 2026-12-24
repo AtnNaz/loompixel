@@ -1,5 +1,6 @@
 #include "selection/Content.h"
 
+#include "document/Document.h"
 #include "core/Parallel.h"
 #include "rendering/Compositor.h"
 #include "selection/MaskTiles.h"
@@ -139,6 +140,10 @@ Result<Clip> copySelected(const DocumentState& state, bool merged)
     const Layer* layer = state.findLayer(state.activeLayer);
     if (!layer && !merged)
         return Error{ErrorCode::InvalidArgument, "The design has no layer to work on."};
+    // An empty mask means that nothing is selected; without the check it would be
+    // taken for no selection at all, which means everything.
+    if (state.selection && !selectsAnything(*state.selection))
+        return Error{ErrorCode::InvalidArgument, "Nothing is selected."};
     const MaskPtr mask = normalized(state.selection);
     Clip clip;
     clip.pixels = TileGrid(state.size);
@@ -199,6 +204,10 @@ Result<DocumentState> fillSelected(DocumentState state, Rgba8 color, const Opera
 {
     if (const std::optional<std::string> problem = activeLayerProblem(state))
         return Error{ErrorCode::InvalidArgument, *problem};
+    // An empty mask means that nothing is selected; without the check it would be
+    // taken for no selection at all, which means everything.
+    if (state.selection && !selectsAnything(*state.selection))
+        return Error{ErrorCode::InvalidArgument, "Nothing is selected."};
     const MaskPtr mask = normalized(state.selection, context);
     TileGrid& pixels = state.findLayer(state.activeLayer)->pixels;
     if (color.a == 0)

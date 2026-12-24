@@ -14,6 +14,7 @@
 #include "ui/ToolPanel.h"
 #include "ui/features/Features.h"
 
+#include <QAbstractSpinBox>
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
@@ -110,7 +111,7 @@ MainWindow::MainWindow(QWidget* parent)
     connect(qApp, &QGuiApplication::commitDataRequest, this,
             [this](QSessionManager& manager) {
                 const bool unsaved = std::any_of(m_documents.begin(), m_documents.end(), [](const Tab& tab) {
-                    return tab.session->document().isModified() || tab.session->document().isEditing();
+                    return tab.session->document().isModified() || tab.session->document().isEditing() || tab.session->isBusy();
                 });
                 if (unsaved || m_tasks.isBusy()) {
                     manager.cancel();
@@ -580,10 +581,16 @@ DocumentSession* MainWindow::addDocument(DocumentState state, const QString& unt
     return session;
 }
 
+bool MainWindow::isOpenElsewhere(const QString& path, const DocumentSession* session) const
+{
+    const int other = tabOfFile(path);
+    return other >= 0 && other != tabOf(session);
+}
+
 int MainWindow::tabOfFile(const QString& path) const
 {
     const auto it = std::find_if(m_documents.begin(), m_documents.end(), [&](const Tab& tab) {
-        return !tab.session->filePath().isEmpty() && QFileInfo(tab.session->filePath()) == QFileInfo(path);
+        return isSameFile(tab.session->filePath(), path);
     });
     return it == m_documents.end() ? -1 : static_cast<int>(it - m_documents.begin());
 }
@@ -695,6 +702,13 @@ void MainWindow::saveAs(DocumentSession* session, std::function<void(bool)> done
             return;
         }
     }
+    if (isOpenElsewhere(path, session)) {
+        showError(tr("“%1” is open in another tab.").arg(QFileInfo(path).fileName()),
+                  tr("Choose another name, or close that design first."));
+        if (done)
+            done(false);
+        return;
+    }
     rememberDirectory(path);
     saveTo(session, path, std::move(done));
 }
@@ -727,6 +741,14 @@ void MainWindow::confirmClose(DocumentSession* session, std::function<void(bool)
     if (session->isSaving()) {
         // Ask again when the running save has ended.
         connect(&m_tasks, &FileTasks::activityChanged, session,
+                [this, session, done = std::move(done)] { confirmClose(session, done); },
+                Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+        return;
+    }
+    if (session->isBusy()) {
+        // Its result belongs to the design, too. Cancel in the status bar works.
+        showStatus(tr("Waiting for the running operation…"));
+        connect(&m_operations, &OperationRunner::activityChanged, session,
                 [this, session, done = std::move(done)] { confirmClose(session, done); },
                 Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
         return;
@@ -844,6 +866,12 @@ void MainWindow::commitPendingInput(DocumentSession* session)
 
 void MainWindow::commitFocusedField(bool keepFocus)
 {
+    if (auto* box = qobject_cast<QAbstractSpinBox*>(QApplication::focusWidget())) {
+        box->interpretText(); // emits valueChanged if the text is new
+        if (!keepFocus)
+            box->clearFocus();
+        return;
+    }
     if (const QPointer<QWidget> editor = QApplication::focusWidget();
         qobject_cast<QLineEdit*>(editor) || qobject_cast<QPlainTextEdit*>(editor)) {
         editor->clearFocus();

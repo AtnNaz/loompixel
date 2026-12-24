@@ -50,6 +50,8 @@ public:
     [[nodiscard]] OperationRunner& operations() override { return m_operations; }
     void runOperation(const std::string& operation, const ParamSet& parameters) override;
     [[nodiscard]] ActionRegistry& actionRegistry() { return *m_actions; }
+    /// Whether another tab than that of `session` has this file open.
+    [[nodiscard]] bool isOpenElsewhere(const QString& path, const DocumentSession* session) const;
 
 Q_SIGNALS:
     void currentSessionChanged(loom::DocumentSession* session);

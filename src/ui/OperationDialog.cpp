@@ -58,6 +58,11 @@ OperationDialog::OperationDialog(OperationRunner& runner, DocumentSession& sessi
     connect(buttons, &QDialogButtonBox::accepted, this, &OperationDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &OperationDialog::reject);
     connect(&session, &QObject::destroyed, this, &OperationDialog::reject);
+    // There is no preview while another operation runs; show it afterwards.
+    connect(&runner, &OperationRunner::activityChanged, this, [this] {
+        if (!m_runner.isRunning())
+            updatePreview();
+    }, Qt::QueuedConnection);
     updatePreview();
 }
 

@@ -2455,5 +2455,8 @@
  "%1, ...": "%1, ...",
  "Show Details...": "Ayrıntıları Göster...",
  "Hide Details...": "Ayrıntıları Gizle...",
- "It is a colour book. Replacing it deletes its codes, suppliers and notes.": "Bu bir renk kartelası. Değiştirirseniz kodları, tedarikçileri ve notları silinir."
+ "It is a colour book. Replacing it deletes its codes, suppliers and notes.": "Bu bir renk kartelası. Değiştirirseniz kodları, tedarikçileri ve notları silinir.",
+ "Waiting for the running operation…": "Çalışan işlem bekleniyor…",
+ "“%1” is open in another tab.": "“%1” başka bir sekmede açık.",
+ "Choose another name, or close that design first.": "Başka bir ad seçin veya önce o deseni kapatın."
 }

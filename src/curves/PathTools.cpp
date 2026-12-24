@@ -69,7 +69,7 @@ public:
     PathInteraction(const ToolContext& context, std::string name, bool handles, const PointerSample& start)
         : m_painter(context, std::move(name))
         , m_style(context.options)
-        , m_reach(6.0 / context.devicePixelsPerPixel)
+        , m_reach(kReach / context.devicePixelsPerPixel)
         , m_hasHandles(handles)
     {
         m_anchors.push_back({pixelCenter(start.position), {}, {}});
@@ -134,6 +134,9 @@ public:
         m_painter.commit(region);
     }
     void cancel() override {}
+    void optionsChanged(const ParamSet& options) override { m_style = PathStyle(options); }
+    void colorChanged(Rgba8 color) override { m_painter.setColor(color); }
+    void viewChanged(double devicePixelsPerPixel, const Rect&) override { m_reach = kReach / devicePixelsPerPixel; }
 
     [[nodiscard]] ToolOverlay overlay() const override
     {
@@ -206,6 +209,8 @@ private:
         }
         return result;
     }
+
+    static constexpr double kReach = 6.0; ///< device pixels
 
     RegionPainter m_painter;
     PathStyle m_style;

@@ -67,6 +67,9 @@ private:
     Rect m_unflushed;
 };
 
+/// Whether the mask selects at least one pixel of the canvas.
+[[nodiscard]] bool selectsAnything(const MaskGrid& mask);
+
 /// Whether a state is consistent: sizes match, ids are unique, limits are kept.
 [[nodiscard]] bool isValidState(const DocumentState& state);
 
@@ -99,7 +102,8 @@ public:
     /// Replaces the whole state as one undo step. Build `next` from snapshot():
     /// unchanged tiles then stay shared, and only differences cost memory.
     /// Returns false when a pixel edit is open, `next` is not valid, or nothing
-    /// differs. Ends a preview.
+    /// differs. Ends a preview. A selection that has become empty, for example by
+    /// cropping, is removed: it would block all drawing without being visible.
     bool apply(DocumentState next, std::string undoName);
 
     /// Shows `state` on the canvas without changing the document. Any change to

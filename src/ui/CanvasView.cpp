@@ -130,6 +130,13 @@ CanvasViewport::CanvasViewport(DocumentSession& session, EditorState& editor, QW
     updateCursor();
 
     connect(&session, &DocumentSession::changed, this, &CanvasViewport::onDocumentChanged);
+    connect(&session, &DocumentSession::editAboutToStart, this, &CanvasViewport::finishInteraction);
+    connect(&editor, &EditorState::colorChanged, this, [this](Rgba8 color) {
+        if (m_interaction) {
+            m_interaction->colorChanged(color);
+            updateGuides();
+        }
+    });
     connect(&editor, &EditorState::viewStyleChanged, this, [this] {
         applyViewStyle();
         m_surface->refresh();
@@ -479,6 +486,7 @@ void CanvasViewport::mousePressEvent(QMouseEvent* event)
         return;
     }
     m_clicks = event->type() == QEvent::MouseButtonDblClick ? 2 : 1;
+    m_dragPosition = event->position();
     const PointerSample start = sample(event->position(), event->modifiers(), m_clicks);
     if (m_interaction) {
         m_buttonDown = true;
@@ -497,9 +505,11 @@ void CanvasViewport::mouseMoveEvent(QMouseEvent* event)
         endPan();
     if (m_buttonDown && !event->buttons().testFlag(Qt::LeftButton)) {
         m_buttonDown = false;
-        if (m_interaction && m_interaction->released(sample(*m_cursor, event->modifiers())))
-            finishInteraction();
+        if (m_interaction && m_interaction->released(sample(m_dragPosition, event->modifiers())))
+            finishInteraction(); // where it was last seen, not where it reappears
     }
+    if (m_buttonDown)
+        m_dragPosition = event->position();
 
     if (m_panAnchor) {
         const PointF from = toDevice(*m_panAnchor);
@@ -534,6 +544,7 @@ void CanvasViewport::mouseReleaseEvent(QMouseEvent* event)
         else
             updateGuides();
     }
+    m_pressure = 1.0;
 }
 
 /// Leaves everything else to the main window, which opens dropped files.
@@ -563,7 +574,10 @@ void CanvasViewport::dropEvent(QDropEvent* event)
 /// Takes the pressure and leaves the event to become a mouse event.
 void CanvasViewport::tabletEvent(QTabletEvent* event)
 {
-    m_pressure = event->type() == QEvent::TabletRelease ? 1.0 : event->pressure();
+    // The pressure at release is zero. The stroke ends with the last real one;
+    // the mouse release that follows resets it.
+    if (event->type() != QEvent::TabletRelease)
+        m_pressure = event->pressure();
     event->ignore();
 }
 

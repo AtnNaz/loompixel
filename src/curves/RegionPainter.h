@@ -26,6 +26,7 @@ public:
     /// Draws the region for good.
     void commit(const SpanRegion& region);
     void cancel();
+    void setColor(Rgba8 color) { m_context.color = color; }
 
 private:
     ToolContext m_context;

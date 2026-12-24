@@ -381,6 +381,7 @@ void ProductionPanel::edit(const std::string& undoName, const std::function<void
         m_refreshSoon.start();
         return;
     }
+    m_session->prepareForEdit();
     Document& document = m_session->document();
     const Result<ProductionData> before = productionData(document.state());
     if (!before)

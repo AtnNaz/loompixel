@@ -291,12 +291,14 @@ protected:
         return overlay;
     }
 
+    void viewChanged(double devicePixelsPerPixel, const Rect&) override { m_zoom = devicePixelsPerPixel; }
+
 private:
     [[nodiscard]] bool isAtFirstPoint(PointF p) const
     {
         const PointF& first = m_points.front();
         return m_points.size() >= 3
-            && std::hypot(p.x - first.x, p.y - first.y) * context().devicePixelsPerPixel <= 6.0;
+            && std::hypot(p.x - first.x, p.y - first.y) * m_zoom <= 6.0;
     }
     /// With Shift, on the nearest line at a multiple of 45 degrees.
     PointF constrained(const PointerSample& sample, PointF from)
@@ -315,6 +317,7 @@ private:
 
     std::vector<PointF> m_points;
     std::optional<PointF> m_hover;
+    double m_zoom = context().devicePixelsPerPixel;
     bool m_closing = false;
 };
 

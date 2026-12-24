@@ -115,6 +115,7 @@ private:
     std::optional<QPointF> m_panAnchor; ///< last cursor position while panning
     Qt::MouseButton m_panButton = Qt::NoButton;
     std::optional<QPointF> m_cursor;
+    QPointF m_dragPosition; ///< last pointer position with the button held
     std::optional<Point> m_hovered;
     bool m_spaceHeld = false;
     bool m_gpuFailed = false;

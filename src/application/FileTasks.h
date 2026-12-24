@@ -52,5 +52,8 @@ private:
 };
 
 [[nodiscard]] bool isProjectPath(const QString& path);
+/// Whether two paths lead to the same file, also through links. Unlike
+/// QFileInfo's comparison it does not take two missing files for the same one.
+[[nodiscard]] bool isSameFile(const QString& first, const QString& second);
 
 } // namespace loom

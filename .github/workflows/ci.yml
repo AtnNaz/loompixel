@@ -41,7 +41,7 @@ jobs:
           wix extension add --global WixToolset.UI.wixext/5.0.2
       # Compiled files of earlier runs: after a change, only what it affects is
       # compiled again.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
           path: ~\AppData\Local\ccache
           key: ccache-windows-${{ github.sha }}
@@ -51,6 +51,12 @@ jobs:
       - name: Build and package
         shell: pwsh
         run: ./scripts/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -Preset ci -Package -SkipTests
+      - uses: actions/cache/save@v4
+        # Also after a failed or cancelled build, for the next attempt.
+        if: always()
+        with:
+          path: ~\AppData\Local\ccache
+          key: ccache-windows-${{ github.sha }}
       - name: Test
         # Without a GPU, Direct3D 11 runs on WARP; it has to be there.
         env:

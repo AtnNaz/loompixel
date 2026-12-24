@@ -124,6 +124,7 @@ void DesignPanel::applyDensityX()
 {
     if (!m_session)
         return;
+    m_session->prepareForEdit();
     DesignProperties p = m_session->document().state().properties;
     p.pixelsPerInchX = m_densityX->value() / densityFactor(p.unit);
     m_session->document().setProperties(p, "Horizontal Density");
@@ -133,6 +134,7 @@ void DesignPanel::applyDensityY()
 {
     if (!m_session)
         return;
+    m_session->prepareForEdit();
     DesignProperties p = m_session->document().state().properties;
     p.pixelsPerInchY = m_densityY->value() / densityFactor(p.unit);
     m_session->document().setProperties(p, "Vertical Density");
@@ -142,6 +144,7 @@ void DesignPanel::applyUnit()
 {
     if (!m_session)
         return;
+    m_session->prepareForEdit();
     DesignProperties p = m_session->document().state().properties;
     p.unit = static_cast<LengthUnit>(m_unit->currentData().toInt());
     m_session->document().setProperties(p, "Units");

@@ -214,3 +214,31 @@ TEST(Operations, LayerFilterRespectsSelectionAndMargin)
     state.layers[0].locked = true;
     EXPECT_FALSE(filterActiveLayer(state, 0, [](PixelImage&) { return okStatus(); }).ok());
 }
+
+TEST(Selection, DisappearsWhenItsPixelsAreCroppedAway)
+{
+    DocumentState state = DocumentState::create({100, 100}, kWhite);
+    state.selection = maskOf(state.size, {80, 80, 10, 10});
+    Document document(state);
+    ASSERT_TRUE(document.resizeCanvas({50, 50}, {0, 0}));
+    EXPECT_FALSE(document.state().selection) << "an invisible, empty selection would block drawing";
+    ASSERT_TRUE(document.undo());
+    ASSERT_TRUE(document.state().selection);
+    EXPECT_TRUE(selectsAnything(*document.state().selection));
+}
+
+TEST(Document, CentredResizeOfAPlainDesignStaysSmallAndUndoable)
+{
+    Document document(DocumentState::create({8000, 8000}, kWhite), std::size_t{16} * 1024 * 1024);
+    const auto edit = document.beginPixelEdit(1, "Dot");
+    edit->fillSpan(4000, 4000, 4001, kInk);
+    ASSERT_TRUE(edit->commit());
+    ASSERT_TRUE(document.resizeCanvas({8192, 8192}, {96, 96}));
+    const TileGrid& pixels = document.activeLayer()->pixels;
+    EXPECT_LT(pixels.uniqueBytes(), std::size_t{20} * 1024 * 1024) << "edges and the dot only";
+    EXPECT_EQ(pixels.pixel(4096, 4096), kInk);
+    EXPECT_EQ(pixels.pixel(95, 95), kTransparent);
+    EXPECT_EQ(pixels.pixel(96, 96), kWhite);
+    EXPECT_EQ(pixels.pixel(8095, 8095), kWhite);
+    EXPECT_EQ(pixels.pixel(8096, 8095), kTransparent);
+}

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <unordered_set>
 
@@ -348,6 +349,26 @@ bool Document::resizeCanvas(Size size, Point offset)
     return apply(std::move(next), "Canvas Size");
 }
 
+bool selectsAnything(const MaskGrid& mask)
+{
+    for (int ty = 0; ty < mask.rows(); ++ty) {
+        for (int tx = 0; tx < mask.columns(); ++tx) {
+            const MaskGrid::Tile* tile = mask.tileData({tx, ty});
+            if (!tile)
+                continue;
+            // Only what lies on the canvas; the rest of an edge tile has no meaning.
+            const int width = std::min(kTileSize, mask.size().width - tx * kTileSize);
+            const int height = std::min(kTileSize, mask.size().height - ty * kTileSize);
+            for (int y = 0; y < height; ++y) {
+                const std::uint8_t* row = tile->row(y);
+                if (std::any_of(row, row + width, [](std::uint8_t c) { return c != 0; }))
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool isValidState(const DocumentState& state)
 {
     if (state.size.isEmpty() || state.size.width > kMaxCanvasDimension || state.size.height > kMaxCanvasDimension
@@ -380,6 +401,8 @@ bool Document::apply(DocumentState next, std::string undoName)
 {
     if (!canChange() || !isValidState(next))
         return false;
+    if (next.selection && next.selection != m_state.selection && !selectsAnything(*next.selection))
+        next.selection = nullptr;
     DocumentChange change = compareStates(m_state, next);
     if (change.isEmpty())
         return false;

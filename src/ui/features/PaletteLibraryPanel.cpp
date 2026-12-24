@@ -407,6 +407,7 @@ void PaletteLibraryPanel::loadIntoDesign(bool append)
         m_host.showStatus(tr("Choose a palette with colours in the library first."));
         return;
     }
+    session->prepareForEdit();
     Palette palette = toDesignPalette(*m_current);
     if (append)
         palette = appended(session->document().state().palette, palette);

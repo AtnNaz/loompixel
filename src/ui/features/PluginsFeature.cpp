@@ -103,7 +103,7 @@ private:
             && QMessageBox::question(this, windowTitle(), tr("“%1” is installed already. Replace it?").arg(plugin.name))
                 != QMessageBox::Yes)
             return;
-        if (QFileInfo(source) == QFileInfo(target)) {
+        if (isSameFile(source, target)) {
             refresh(enabled());
             return; // chosen from the plug-in folder itself
         }

@@ -2,6 +2,7 @@
 
 #include "core/Logger.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QPointer>
 #include <QtConcurrentRun>
@@ -84,6 +85,22 @@ void FileTasks::runTask(const QString& description, QObject* context, std::funct
                         std::function<void(Status)> done)
 {
     run<std::monostate>(description, context, std::move(work), std::move(done));
+}
+
+bool isSameFile(const QString& first, const QString& second)
+{
+    if (first.isEmpty() || second.isEmpty())
+        return false;
+    const QFileInfo a(first);
+    const QFileInfo b(second);
+    if (a.exists() && b.exists())
+        return a == b;
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseInsensitive;
+#else
+    constexpr Qt::CaseSensitivity kCase = Qt::CaseSensitive;
+#endif
+    return QDir::cleanPath(a.absoluteFilePath()).compare(QDir::cleanPath(b.absoluteFilePath()), kCase) == 0;
 }
 
 bool isProjectPath(const QString& path)

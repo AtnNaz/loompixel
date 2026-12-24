@@ -46,7 +46,13 @@ public:
     PickerInteraction(ToolContext context, const PointerSample& start) : m_context(std::move(context)) { dragged(start); }
     void dragged(const PointerSample& sample) override
     {
-        const std::optional<Rgba8> color = pickColor(m_context.document.state(), sample.pixel());
+        // In the repeat preview, the copies stand for the design.
+        const DocumentState& state = m_context.document.state();
+        const RapportLayout layout(state.rapport, state.size);
+        Point pixel = sample.pixel();
+        if (layout.extent().contains(pixel))
+            pixel = layout.locate(pixel).pixel;
+        const std::optional<Rgba8> color = pickColor(state, pixel);
         if (color && m_context.colorPicked)
             m_context.colorPicked(*color);
     }

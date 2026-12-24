@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace loom {
@@ -172,6 +173,17 @@ BasicTileGrid<Pixel> BasicTileGrid<Pixel>::resized(Size newSize, Point offset) c
     const Rect moved = bounds().translated(offset.x, offset.y);
     const bool aligned = offset.x % kTileSize == 0 && offset.y % kTileSize == 0;
 
+    // Plain areas stay one shared tile when they move by part of a tile.
+    std::unordered_map<const Tile*, bool> plainness;
+    const auto isPlain = [&plainness](const Tile& candidate) {
+        const auto [entry, isNew] = plainness.try_emplace(&candidate, false);
+        if (isNew) {
+            const Pixel first = candidate.pixels.front();
+            entry->second = std::all_of(candidate.pixels.begin(), candidate.pixels.end(), [first](Pixel p) { return p == first; });
+        }
+        return entry->second;
+    };
+
     for (int ty = 0; ty < result.m_rows; ++ty) {
         for (int tx = 0; tx < result.m_columns; ++tx) {
             const Rect tileRect{tx * kTileSize, ty * kTileSize, kTileSize, kTileSize};
@@ -189,8 +201,24 @@ BasicTileGrid<Pixel> BasicTileGrid<Pixel>::resized(Size newSize, Point offset) c
                 if (!tileData(source))
                     continue;
             }
+            const Rect sourceRect = tileRect.translated(-offset.x, -offset.y);
+            if (moved.contains(tileRect)) {
+                // All of it comes from up to four tiles of the old image.
+                const int left = sourceRect.left() / kTileSize;
+                const int top = sourceRect.top() / kTileSize;
+                const TilePtr first = tile({left, top});
+                bool same = true;
+                for (int y = top; y <= (sourceRect.bottom() - 1) / kTileSize; ++y) {
+                    for (int x = left; x <= (sourceRect.right() - 1) / kTileSize; ++x)
+                        same = same && tileData({x, y}) == first.get();
+                }
+                if (same && (!first || isPlain(*first))) {
+                    slot = first;
+                    continue;
+                }
+            }
             auto copy = std::make_shared<Tile>();
-            readRect(tileRect.translated(-offset.x, -offset.y), copy->pixels.data(), kTileSize);
+            readRect(sourceRect, copy->pixels.data(), kTileSize);
             if (!isBlank(*copy))
                 slot = std::move(copy);
         }

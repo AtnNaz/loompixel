@@ -37,8 +37,14 @@ public:
     [[nodiscard]] bool isBusy() const { return m_busy; }
     void setBusy(bool busy);
 
+    /// Call before changing the document from a panel. A tool that is still at
+    /// work, such as a free transform, then applies its result first; otherwise
+    /// the change would make it worthless.
+    void prepareForEdit() { Q_EMIT editAboutToStart(); }
+
 Q_SIGNALS:
     void busyChanged(bool busy);
+    void editAboutToStart();
     void changed(const loom::DocumentChange& change);
     /// The name, the path or the modified state changed.
     void titleChanged();

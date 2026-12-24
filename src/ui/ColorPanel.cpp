@@ -254,6 +254,7 @@ void ColorPanel::addCurrentColor()
 {
     if (!m_session)
         return;
+    m_session->prepareForEdit();
     const Rgba8 color = m_editor.color();
     Palette palette = m_session->document().state().palette;
     if (!palette.indexOf(color)) {
@@ -267,6 +268,7 @@ void ColorPanel::removeSelected()
     const auto index = m_swatches->current();
     if (!m_session || !index)
         return;
+    m_session->prepareForEdit();
     Palette palette = m_session->document().state().palette;
     palette.entries.erase(palette.entries.begin() + static_cast<std::ptrdiff_t>(*index));
     m_session->document().setPalette(std::move(palette), "Remove Palette Colour");
@@ -282,6 +284,7 @@ void ColorPanel::editEntry(std::size_t index)
         = QColorDialog::getColor(toQColor(before.color), window(), tr("Edit Palette Colour"), QColorDialog::ShowAlphaChannel);
     if (!chosen.isValid() || !session)
         return;
+    session->prepareForEdit();
     Palette palette = session->document().state().palette;
     if (index >= palette.entries.size())
         return;

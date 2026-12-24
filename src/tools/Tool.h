@@ -81,6 +81,8 @@ public:
     }
     /// The user changed the tool's options while the interaction goes on.
     virtual void optionsChanged(const ParamSet&) {}
+    /// The drawing colour changed while the interaction goes on.
+    virtual void colorChanged(Rgba8) {}
     /// Called at the start, and when the user zooms or scrolls. `visible` is the
     /// part of the design on screen; previews need not be computed beyond it.
     virtual void viewChanged(double /*devicePixelsPerPixel*/, const Rect& /*visible*/) {}

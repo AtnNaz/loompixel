@@ -59,7 +59,7 @@ void offerRecovery(FeatureHost& host, Recovery& recovery)
         // perhaps worked on since the crash, or is open already.
         const QFileInfo original(document.originalPath);
         const bool inUse = std::ranges::any_of(host.sessions(), [&](const DocumentSession* other) {
-            return !other->filePath().isEmpty() && QFileInfo(other->filePath()) == original;
+            return isSameFile(other->filePath(), document.originalPath);
         });
         const bool newer = original.exists() && original.lastModified() > document.savedAt.addSecs(1);
         const bool keepsPath = !document.originalPath.isEmpty() && !inUse && !newer;
