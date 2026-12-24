@@ -44,6 +44,9 @@ become a form in the Tool Properties panel. Rules:
   drawing across the repeat, and makes the whole edit one undo step.
 - Do not hold a `PixelEdit` between clicks. Show progress with `overlay()`, or with
   `Document::setPreview()` when real pixels are needed, and edit in `finish()`.
+- A tool that goes on for several drags hears of changed options in `optionsChanged()`
+  and of zooming and scrolling in `viewChanged()`. Compute previews only for the
+  visible part, and no finer than the screen shows it.
 - `finish()` can come at any time (tool change, save, closing). It must keep the work.
 - Register with `void register...Tools(ToolRegistry&)` in the engine module.
 
