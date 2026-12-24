@@ -58,6 +58,7 @@ gtest_discover_tests(loom_unit_tests)
 add_test(NAME integration COMMAND loom_integration_tests)
 add_test(NAME ui COMMAND loom_ui_tests)
 set_tests_properties(integration ui PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    # On Windows, Qt Test writes to the debugger unless told there is a console.
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_ASSUME_STDERR_HAS_CONSOLE=1;QT_LOGGING_TO_CONSOLE=1"
     ENVIRONMENT_MODIFICATION "${qt_path}"
     TIMEOUT 300)

@@ -77,6 +77,7 @@ private Q_SLOTS:
     {
         QSettings().clear();
         m_window = std::make_unique<MainWindow>();
+        m_window->resize(1360, 860); // independent of the size of the test screen
         m_window->show();
         QVERIFY(QTest::qWaitForWindowExposed(m_window.get()));
         m_window->addDocument(DocumentState::create({100, 100}, kWhite), u"Test"_s);
