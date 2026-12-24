@@ -111,10 +111,15 @@ void TextileWorkspace::inBackground(Work work, Done done)
 
 void TextileWorkspace::loadLibrary()
 {
-    using Content = std::pair<QList<LibraryWeave>, QList<LibraryMachine>>;
-    inBackground([]() -> Content { return {loadWeaves(), loadMachines()}; }, [this](const Content& content) {
-        m_weaves = content.first;
-        m_machines = content.second;
+    struct Content {
+        QList<LibraryWeave> weaves;
+        QList<LibraryMachine> machines;
+        QList<LibraryHarness> harnesses;
+    };
+    inBackground([]() -> Content { return {loadWeaves(), loadMachines(), loadHarnesses()}; }, [this](const Content& content) {
+        m_weaves = content.weaves;
+        m_machines = content.machines;
+        m_harnesses = content.harnesses;
         Q_EMIT libraryChanged();
     });
 }
@@ -147,6 +152,17 @@ void TextileWorkspace::saveMachine(const LibraryMachine& machine)
 void TextileWorkspace::deleteMachine(const QString& file)
 {
     runLibraryTask([file] { return loom::deleteMachine(file); }, tr("The machine profile could not be deleted."));
+}
+
+void TextileWorkspace::saveHarness(const LibraryHarness& harness)
+{
+    runLibraryTask([harness] { return loom::saveHarness(harness); },
+                   tr("“%1” could not be saved.").arg(QString::fromStdString(harness.plan.name)));
+}
+
+void TextileWorkspace::deleteHarness(const QString& file)
+{
+    runLibraryTask([file] { return loom::deleteHarness(file); }, tr("The harness plan could not be deleted."));
 }
 
 // ----------------------------------------------------------------------- plan

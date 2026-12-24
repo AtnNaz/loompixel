@@ -414,6 +414,77 @@ TEST(TextileJson, SeveralThreadSystemsSurvive)
     EXPECT_EQ(readTextileData(json).value(), data);
 }
 
+HarnessPlan sampleHarness()
+{
+    HarnessPlan plan;
+    plan.name = "Döşemelik";
+    plan.hooks = 48;
+    plan.sections = {{HarnessSection::Kind::Selvedge, 0, 2, 1, false, false, "", "warpRib2"},
+                     {HarnessSection::Kind::Pointed, 2, 40, 2, true, true, "", "plain"},
+                     {HarnessSection::Kind::Manual, 0, 1, 1, false, false, "1-2 0 3x2", "plain"}};
+    plan.reserved = {{"Seçici", ReservedHooks::Content::WeftColor, 42, 1, "plain", {1, 2, 3, 255}},
+                     {"", ReservedHooks::Content::Weave, 43, 2, "twill22z", kBlack},
+                     {"", ReservedHooks::Content::Empty, 45, 3, "plain", kBlack}};
+    return plan;
+}
+
+TEST(HarnessJson, SurvivesADesignAndTheLibrary)
+{
+    TextileData data;
+    data.harness = sampleHarness();
+    ASSERT_TRUE(checkTextileData(data).ok());
+    EXPECT_EQ(readTextileData(writeTextileData(data)).value(), data);
+    for (const char* wrong : {R"({"version": 2, "harness": 3})", R"({"version": 2, "harness": {"sections": [{"kind": "round"}]}})",
+                              R"({"version": 2, "harness": {"sections": [{"kind": "straight", "firstHook": 0}]}})",
+                              R"({"version": 2, "harness": {"sections": [{"kind": "manual", "order": "x"}]}})",
+                              R"({"version": 2, "harness": {"reserved": [{"content": "sometimes"}]}})"})
+        EXPECT_FALSE(readTextileData(wrong).ok()) << wrong;
+
+    for (const LibraryHarness& item : loadHarnesses())
+        ASSERT_TRUE(deleteHarness(item.file).ok());
+    ASSERT_TRUE(saveHarness({{}, sampleHarness()}).ok());
+    QList<LibraryHarness> list = loadHarnesses();
+    ASSERT_EQ(list.size(), 1);
+    EXPECT_EQ(list[0].plan, sampleHarness());
+    list[0].plan.hooks = 60;
+    ASSERT_TRUE(saveHarness(list[0]).ok());
+    EXPECT_EQ(loadHarnesses().size(), 1) << "replaced, not added";
+    ASSERT_TRUE(deleteHarness(list[0].file).ok());
+    EXPECT_TRUE(loadHarnesses().isEmpty());
+}
+
+TEST(HarnessExport, WritesHooksOrTheWholeCloth)
+{
+    TextileData data;
+    data.groundWeave = "twill21s";
+    data.harness = HarnessPlan{};
+    data.harness->sections = {{HarnessSection::Kind::Pointed, 1, 3, 1, false, true, "", "plain"}};
+    const JacquardJob job = prepareJacquard(DocumentState::create({3, 3}, kTransparent), data).value();
+    const auto text = [&](const char* columns) {
+        std::string out;
+        EXPECT_TRUE(exportJacquard(*jacquardExporters().find("lift.text"), job, {{"columns", std::string(columns)}},
+                                   [&](std::string_view bytes) {
+                                       out += bytes;
+                                       return true;
+                                   })
+                        .ok());
+        return out;
+    };
+    const std::string design = text("design");
+    std::string hooks;
+    std::string cloth;
+    for (std::size_t row = 0; row < 3; ++row) {
+        const std::string line = design.substr(row * 5, 3);
+        hooks += "0" + line + "\r\n";
+        cloth += line + std::string(line.rbegin(), line.rend()) + "\r\n";
+    }
+    EXPECT_EQ(text("hooks"), hooks);
+    EXPECT_EQ(text("cloth"), cloth);
+    JacquardJob without = job;
+    without.data.harness.reset();
+    EXPECT_FALSE(checkExport(*jacquardExporters().find("lift.text"), without, {{"columns", std::string("hooks")}}).empty());
+}
+
 TEST(TextileJson, OldProgramsCanReadWhatTheyUnderstand)
 {
     TextileData data;

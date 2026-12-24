@@ -94,7 +94,7 @@ void JacquardExportDialog::check()
     using Findings = std::vector<Finding>;
     m_task.start<Findings>(
         [format, job = m_job, settings = settings()](const OperationContext&) -> Result<Findings> {
-            return format->validate(*job, settings);
+            return checkExport(*format, *job, settings);
         },
         [this](Result<Findings> findings) {
             if (!findings) {

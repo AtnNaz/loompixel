@@ -2,6 +2,7 @@
 
 #include "core/Parallel.h"
 #include "core/Units.h"
+#include "textile/HarnessLift.h"
 
 #include <algorithm>
 #include <bit>
@@ -317,23 +318,28 @@ std::vector<Finding> checkPlan(const DocumentState& state, const TextileData& da
     }
 
     // Hooks and width.
-    const int hooks = data.hooks > 0 ? data.hooks : plan.ends();
-    if (hooks < plan.ends())
-        add(Severity::Error, "One repeat has %1 ends, but the harness uses only %2 hooks for it.",
-            {number(plan.ends()), number(hooks)});
-    else if (hooks > plan.ends())
-        add(Severity::Info, "%2 hooks are set for one repeat of %1 ends; %3 of them stay idle.",
-            {number(plan.ends()), number(hooks), number(hooks - plan.ends())});
-    if (machine.hooks > 0 && std::max(hooks, plan.ends()) > machine.hooks)
-        add(Severity::Error, "One repeat needs %1 hooks, but the machine has %2.",
-            {number(std::max(hooks, plan.ends())), number(machine.hooks)});
-    if (machine.repeatsAcross > 0 && data.repeatsAcross > machine.repeatsAcross)
-        add(Severity::Error, "The cloth has %1 repeats across, but the harness makes only %2.",
-            {number(data.repeatsAcross), number(machine.repeatsAcross)});
     const double widthCm = plan.ends() / data.endsPerCm;
-    if (machine.workingWidthCm > 0.0 && widthCm * data.repeatsAcross > machine.workingWidthCm)
-        add(Severity::Error, "The cloth is %1 cm wide, but the machine weaves only %2 cm.",
-            {shortNumber(widthCm * data.repeatsAcross), shortNumber(machine.workingWidthCm)});
+    if (data.harness) {
+        const std::vector<Finding> found = checkHarness(*data.harness, data, plan.ends());
+        list.insert(list.end(), found.begin(), found.end());
+    } else {
+        const int hooks = data.hooks > 0 ? data.hooks : plan.ends();
+        if (hooks < plan.ends())
+            add(Severity::Error, "One repeat has %1 ends, but the harness uses only %2 hooks for it.",
+                {number(plan.ends()), number(hooks)});
+        else if (hooks > plan.ends())
+            add(Severity::Info, "%2 hooks are set for one repeat of %1 ends; %3 of them stay idle.",
+                {number(plan.ends()), number(hooks), number(hooks - plan.ends())});
+        if (machine.hooks > 0 && std::max(hooks, plan.ends()) > machine.hooks)
+            add(Severity::Error, "One repeat needs %1 hooks, but the machine has %2.",
+                {number(std::max(hooks, plan.ends())), number(machine.hooks)});
+        if (machine.repeatsAcross > 0 && data.repeatsAcross > machine.repeatsAcross)
+            add(Severity::Error, "The cloth has %1 repeats across, but the harness makes only %2.",
+                {number(data.repeatsAcross), number(machine.repeatsAcross)});
+        if (machine.workingWidthCm > 0.0 && widthCm * data.repeatsAcross > machine.workingWidthCm)
+            add(Severity::Error, "The cloth is %1 cm wide, but the machine weaves only %2 cm.",
+                {shortNumber(widthCm * data.repeatsAcross), shortNumber(machine.workingWidthCm)});
+    }
 
     // Density.
     const auto density = [&](double value, double minimum, double maximum, const char* low, const char* high) {

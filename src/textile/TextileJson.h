@@ -22,5 +22,7 @@ namespace loom {
 
 [[nodiscard]] QJsonObject machineToJson(const MachineProfile& profile);
 [[nodiscard]] Result<MachineProfile> machineFromJson(const QJsonObject& object);
+[[nodiscard]] QJsonObject harnessToJson(const HarnessPlan& plan);
+[[nodiscard]] Result<HarnessPlan> harnessFromJson(const QJsonObject& object);
 
 } // namespace loom

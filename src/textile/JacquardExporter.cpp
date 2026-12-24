@@ -1,9 +1,11 @@
 #include "textile/JacquardExporter.h"
 
+#include "textile/HarnessLift.h"
 #include "textile/WifExporter.h"
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <utility>
 
 namespace loom {
@@ -181,6 +183,47 @@ JacquardExporterRegistry& jacquardExporters()
     return registry;
 }
 
+namespace {
+
+constexpr const char* kColumns = "columns";
+constexpr const char* kNoHarness = "The design has no harness plan. Create one first, or export the ends of the design.";
+
+/// "design" for formats that do not ask.
+std::string columnsOf(const ParamSet& settings)
+{
+    const std::string choice = settings.text(kColumns); // empty if there is none
+    return choice.empty() ? "design" : choice;
+}
+
+/// The job with the plan of the hooks or of the whole cloth in place of the design's.
+Result<std::shared_ptr<const JacquardJob>> throughHarness(const JacquardJob& job, const ParamSet& settings, const OperationContext& context)
+{
+    const std::string columns = columnsOf(settings);
+    if (columns == "design" || !job.data.harness)
+        return std::shared_ptr<const JacquardJob>(std::shared_ptr<void>(), &job); // not owned
+    Result<LiftPlan> plan = hookPlan(job.plan, *job.data.harness, job.data, context);
+    if (plan && columns == "cloth")
+        plan = clothPlan(plan.value(), HarnessMap(*job.data.harness), context);
+    if (!plan)
+        return plan.error();
+    auto arranged = std::make_shared<JacquardJob>(job);
+    arranged->plan = std::move(plan).value();
+    arranged->overviews.reset(); // belong to the other plan
+    return std::shared_ptr<const JacquardJob>(std::move(arranged));
+}
+
+} // namespace
+
+std::vector<Finding> checkExport(const JacquardExporter& exporter, const JacquardJob& job, const ParamSet& settings)
+{
+    if (columnsOf(settings) != "design" && !job.data.harness)
+        return {{Severity::Error, kNoHarness, {}, {}}};
+    Result<std::shared_ptr<const JacquardJob>> arranged = throughHarness(job, settings, {});
+    if (!arranged)
+        return {{Severity::Error, arranged.error().message, {}, {}}};
+    return exporter.validate(*arranged.value(), settings);
+}
+
 Status exportJacquard(const JacquardExporter& exporter, const JacquardJob& job, const ParamSet& settings,
                       const ByteSink& sink, const OperationContext& context)
 {
@@ -189,11 +232,16 @@ Status exportJacquard(const JacquardExporter& exporter, const JacquardJob& job, 
     const Result<ParamSet> values = validate(exporter.parameters(), settings);
     if (!values)
         return values.error();
-    for (const Finding& finding : exporter.validate(job, values.value())) {
+    if (columnsOf(values.value()) != "design" && !job.data.harness)
+        return Error{ErrorCode::InvalidArgument, kNoHarness};
+    Result<std::shared_ptr<const JacquardJob>> arranged = throughHarness(job, values.value(), context);
+    if (!arranged)
+        return arranged.error();
+    for (const Finding& finding : exporter.validate(*arranged.value(), values.value())) {
         if (finding.severity == Severity::Error)
             return Error{ErrorCode::UnsupportedFormat, describe(finding)};
     }
-    return exporter.write(job, values.value(), sink, context);
+    return exporter.write(*arranged.value(), values.value(), sink, context);
 }
 
 Error exportWriteError() { return {ErrorCode::WriteFailed, "The file could not be written. The disk may be full."}; }
@@ -205,7 +253,12 @@ std::vector<ParamSpec> liftParameters()
                 .withHelp("The edge that is woven first."),
             ParamSpec::choice("side", "Side facing up in the loom", "face",
                               {{"face", "Face: lifted ends show on the face"}, {"back", "Back: all marks are inverted"}})
-                .withHelp("Heavy or weft-faced cloth is often woven with its face down.")};
+                .withHelp("Heavy or weft-faced cloth is often woven with its face down."),
+            ParamSpec::choice("columns", "Columns", "design",
+                              {{"design", "Ends of one repeat of the design"},
+                               {"hooks", "Hooks, as the harness plan says"},
+                               {"cloth", "All ends of the cloth, through the harness"}})
+                .withHelp("Hooks include those for selvedges and with special functions.")};
 }
 
 LiftRows::LiftRows(const LiftPlan& plan, const ParamSet& settings)

@@ -9,8 +9,8 @@
 
 namespace loom {
 
-// Weaves and machine profiles shared by all designs: one JSON file each in the
-// folders "weaves" and "machines" of libraryDirectory(). Call these functions
+// Weaves, machine profiles and harness plans shared by all designs: one JSON file
+// each in the folders "weaves", "machines" and "harnesses" of libraryDirectory(). Call these functions
 // off the UI thread, one after another. Files that are not valid are skipped.
 
 struct LibraryWeave {
@@ -23,13 +23,21 @@ struct LibraryMachine {
     MachineProfile profile;
 };
 
+struct LibraryHarness {
+    QString file;
+    HarnessPlan plan;
+};
+
 /// Sorted by name.
 [[nodiscard]] QList<LibraryWeave> loadWeaves();
 [[nodiscard]] QList<LibraryMachine> loadMachines();
+[[nodiscard]] QList<LibraryHarness> loadHarnesses();
 /// Replaces the entry's file, or makes one if it has none.
 [[nodiscard]] Status saveWeave(LibraryWeave weave);
 [[nodiscard]] Status saveMachine(LibraryMachine machine);
+[[nodiscard]] Status saveHarness(LibraryHarness harness);
 [[nodiscard]] Status deleteWeave(const QString& file);
 [[nodiscard]] Status deleteMachine(const QString& file);
+[[nodiscard]] Status deleteHarness(const QString& file);
 
 } // namespace loom

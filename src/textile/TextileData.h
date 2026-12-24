@@ -5,6 +5,7 @@
 #include "document/DocumentState.h"
 #include "pattern_fill/Weave.h"
 #include "textile/CompoundWeave.h"
+#include "textile/Harness.h"
 
 #include <optional>
 #include <string>
@@ -119,6 +120,7 @@ struct TextileData {
     std::vector<DesignWeave> weaves;
     std::vector<CompoundWeave> compounds; ///< every one for all systems of the design
     std::vector<YarnRule> yarnRules;
+    std::optional<HarnessPlan> harness; ///< takes the place of `hooks` and `repeatsAcross`
     MachineProfile machine;
 
     [[nodiscard]] int warpSystems() const { return static_cast<int>(extraWarps.size()) + 1; }

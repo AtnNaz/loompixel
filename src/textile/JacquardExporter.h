@@ -56,6 +56,10 @@ private:
 /// to the UI thread; the exporters in it live as long as the program.
 [[nodiscard]] JacquardExporterRegistry& jacquardExporters();
 
+/// What speaks against an export: the limits of the format, and a harness that is
+/// asked for but missing. The settings must be complete.
+[[nodiscard]] std::vector<Finding> checkExport(const JacquardExporter& exporter, const JacquardJob& job, const ParamSet& settings);
+
 /// Checks the settings and the format's limits, then writes.
 [[nodiscard]] Status exportJacquard(const JacquardExporter& exporter, const JacquardJob& job, const ParamSet& settings,
                                     const ByteSink& sink, const OperationContext& context = {});
@@ -64,7 +68,8 @@ private:
 
 // ------------------------------------------------------ helpers for exporters
 
-/// Which edge of the design is woven first, and which side is up in the loom.
+/// Which edge of the design is woven first, which side is up in the loom, and whether
+/// the columns are ends of the design, hooks of the harness or ends of the cloth.
 [[nodiscard]] std::vector<ParamSpec> liftParameters();
 
 /// The picks of a plan in the order and with the meaning that liftParameters()

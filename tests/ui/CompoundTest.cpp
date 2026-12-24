@@ -1,13 +1,18 @@
 #include "ui/UiTest.h"
 
+#include "database/Database.h"
 #include "fileio/ProjectFile.h"
+#include "textile/Harness.h"
 #include "textile/TextileJson.h"
 #include "ui/features/CompoundDialog.h"
 #include "ui/features/JacquardPanel.h"
 #include "ui/features/JacquardPreview.h"
 #include "ui/features/SectionView.h"
 
+#include <QCheckBox>
 #include <QComboBox>
+#include <QListWidget>
+#include <QSpinBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QLabel>
@@ -57,7 +62,11 @@ class CompoundTest final : public test::UiTest {
 
 private Q_SLOTS:
     void initTestCase() { prepareApplication(); }
-    void init() { openWindow(); }
+    void init()
+    {
+        QDir(libraryDirectory()).removeRecursively();
+        openWindow();
+    }
     void cleanup() { closeWindow(); }
 
     void systemsAreAddedChangedAndRemoved()
@@ -234,6 +243,76 @@ private Q_SLOTS:
         QCOMPARE(data(), defaultTextileData(document().state()));
         action("textile.stripes")->trigger();
         QVERIFY(!m_window->findChild<QWidget*>(u"weftStripes"_s));
+    }
+
+    void aHarnessIsPlannedAndLookedUp()
+    {
+        withNextDialog([](QDialog& dialog) {
+            const auto spin = [&](const char* name) { return dialog.findChild<QSpinBox*>(QLatin1StringView(name)); };
+            const auto box = [&](const char* name) { return dialog.findChild<QComboBox*>(QLatin1StringView(name)); };
+            auto* findings = dialog.findChild<QListWidget*>(u"harnessFindings"_s);
+            auto* found = dialog.findChild<QLabel*>(u"lookupResult"_s);
+            QCOMPARE(findings->count(), 0); // straight, one hook for every end
+            QCOMPARE(spin("sectionHooks0")->value(), 100);
+            box("sectionKind0")->setCurrentIndex(1);
+            Q_EMIT box("sectionKind0")->activated(1);
+            QTRY_VERIFY(dialog.findChild<QCheckBox*>(u"sectionDouble0"_s));
+            dialog.findChild<QCheckBox*>(u"sectionDouble0"_s)->setChecked(true);
+            spin("sectionFirst0")->setValue(5);
+            // A selvedge of four ends on hooks 1 to 4.
+            dialog.findChild<QPushButton*>(u"sectionAdd"_s)->click();
+            box("sectionKind1")->setCurrentIndex(3);
+            Q_EMIT box("sectionKind1")->activated(3);
+            QTRY_VERIFY(box("sectionWeave1"));
+            spin("sectionFirst1")->setValue(1);
+            spin("sectionHooks1")->setValue(4);
+            QTRY_VERIFY(dialog.findChild<QLabel*>(u"harnessSummary"_s)->text().startsWith(u"204 ends"_s));
+            QCOMPARE(findings->count(), 0);
+            spin("lookupEnd")->setValue(200);
+            QCOMPARE(spin("lookupHook")->value(), 5);
+            QCOMPARE(found->text(), u"Hook 5 lifts the ends 1, 200. It follows end 1 of the design."_s);
+            spin("lookupHook")->setValue(2);
+            QCOMPARE(found->text(), u"Hook 2 lifts the ends 202."_s);
+            // An overlap is reported at once.
+            spin("sectionFirst0")->setValue(4);
+            QTRY_VERIFY(findings->count() > 0);
+            QVERIFY(findings->item(0)->text().contains(u"also a selvedge"_s));
+            spin("sectionFirst0")->setValue(5);
+            dialog.findChild<QLineEdit*>(u"harnessName"_s)->setText(u"Kenarlı"_s);
+            dialog.findChild<QPushButton*>(u"harnessSave"_s)->click();
+            QTRY_COMPARE(box("harnessLibrary")->count(), 2);
+            dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        action("textile.harness")->trigger();
+        QVERIFY(data().harness.has_value());
+        QCOMPARE(data().harness->sections.size(), std::size_t{2});
+        QCOMPARE(HarnessMap(*data().harness).ends(), 204);
+        QCOMPARE(textileDataOf(document().state()).value().harness->name, std::string("Kenarlı"));
+
+        // Another design takes it from the library; the first one gives it up.
+        const HarnessPlan plan = *data().harness;
+        m_window->addDocument(DocumentState::create({50, 50}, kWhite), u"Second"_s, QString());
+        withNextDialog([](QDialog& dialog) {
+            auto* library = dialog.findChild<QComboBox*>(u"harnessLibrary"_s);
+            library->setCurrentIndex(1);
+            Q_EMIT library->activated(1);
+            dialog.accept();
+        });
+        action("textile.harness")->trigger();
+        QVERIFY(!data().harness); // closed without the button: nothing was taken over
+        withNextDialog([](QDialog& dialog) {
+            auto* library = dialog.findChild<QComboBox*>(u"harnessLibrary"_s);
+            library->setCurrentIndex(1);
+            Q_EMIT library->activated(1);
+            dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        action("textile.harness")->trigger();
+        QCOMPARE(*data().harness, plan);
+        withNextDialog([](QDialog& dialog) { dialog.findChild<QPushButton*>(u"harnessNone"_s)->click(); });
+        action("textile.harness")->trigger();
+        QVERIFY(!data().harness);
+        action("edit.undo")->trigger();
+        QCOMPARE(*data().harness, plan);
     }
 
     void cancellingChangesNothing()

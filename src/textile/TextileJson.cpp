@@ -119,7 +119,7 @@ bool needsVersion2(const TextileData& data)
     constexpr std::size_t kMaxGroupsBefore = 1024;
     if (data.warp.size() > kMaxGroupsBefore || data.weft.size() > kMaxGroupsBefore)
         return true;
-    return data.isLayered() || data.warpOrder.size() > 1 || data.weftOrder.size() > 1 || !data.compounds.empty() || !data.yarnRules.empty()
+    return data.isLayered() || data.warpOrder.size() > 1 || data.weftOrder.size() > 1 || !data.compounds.empty() || !data.yarnRules.empty() || data.harness
         || !data.warpName.empty() || !data.weftName.empty() || data.machine.maxWarpFloatBack > 0
         || data.machine.maxWeftFloatBack > 0;
 }
@@ -262,6 +262,116 @@ Result<MachineProfile> machineFromJson(const QJsonObject& object)
     return profile;
 }
 
+namespace {
+
+constexpr const char* kSectionKinds[] = {"straight", "pointed", "manual", "selvedge"};
+constexpr const char* kReservedContents[] = {"empty", "down", "up", "weave", "weftColor"};
+
+/// The place of a word in a list; -1 if it is not there.
+template <std::size_t count>
+int indexOf(const char* const (&words)[count], const std::string& word)
+{
+    for (std::size_t i = 0; i < count; ++i) {
+        if (word == words[i])
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
+} // namespace
+
+QJsonObject harnessToJson(const HarnessPlan& plan)
+{
+    QJsonArray sections;
+    for (const HarnessSection& item : plan.sections) {
+        QJsonObject section{{u"kind"_s, QLatin1StringView(kSectionKinds[static_cast<std::size_t>(item.kind)])}};
+        if (item.kind == HarnessSection::Kind::Manual) {
+            section.insert(u"order"_s, text(item.order));
+        } else {
+            section.insert(u"firstHook"_s, item.firstHook + 1);
+            section.insert(u"hooks"_s, item.hooks);
+            section.insert(u"repeats"_s, item.repeats);
+            section.insert(u"reversed"_s, item.reversed);
+        }
+        if (item.kind == HarnessSection::Kind::Pointed)
+            section.insert(u"doublePoints"_s, item.doublePoints);
+        if (item.kind == HarnessSection::Kind::Selvedge)
+            section.insert(u"weave"_s, text(item.weave));
+        sections.append(section);
+    }
+    QJsonArray reserved;
+    for (const ReservedHooks& item : plan.reserved) {
+        QJsonObject entry{{u"name"_s, text(item.name)},
+                          {u"content"_s, QLatin1StringView(kReservedContents[static_cast<std::size_t>(item.content)])},
+                          {u"firstHook"_s, item.firstHook + 1},
+                          {u"hooks"_s, item.hooks}};
+        if (item.content == ReservedHooks::Content::Weave)
+            entry.insert(u"weave"_s, text(item.weave));
+        if (item.content == ReservedHooks::Content::WeftColor)
+            entry.insert(u"color"_s, text(toHex(item.color)));
+        reserved.append(entry);
+    }
+    return {{u"name"_s, text(plan.name)}, {u"hooks"_s, plan.hooks}, {u"sections"_s, sections}, {u"reserved"_s, reserved}};
+}
+
+Result<HarnessPlan> harnessFromJson(const QJsonObject& object)
+{
+    const Error invalid{ErrorCode::CorruptData, "The harness plan is not valid."};
+    Reader reader(object);
+    HarnessPlan plan;
+    reader.read("name"_L1, plan.name);
+    reader.read("hooks"_L1, plan.hooks);
+    const QJsonArray sections = reader.array("sections"_L1);
+    const QJsonArray reserved = reader.array("reserved"_L1);
+    constexpr auto kMost = static_cast<qsizetype>(HarnessPlan::kMaxSections);
+    if (!reader.isValid() || sections.size() > kMost || reserved.size() > kMost)
+        return invalid;
+    for (const QJsonValue& value : sections) {
+        Reader entry(value.toObject());
+        HarnessSection item;
+        std::string kind;
+        int first = 1;
+        entry.read("kind"_L1, kind);
+        entry.read("firstHook"_L1, first);
+        entry.read("hooks"_L1, item.hooks);
+        entry.read("repeats"_L1, item.repeats);
+        entry.read("reversed"_L1, item.reversed);
+        entry.read("doublePoints"_L1, item.doublePoints);
+        entry.read("order"_L1, item.order);
+        entry.read("weave"_L1, item.weave);
+        const int index = indexOf(kSectionKinds, kind);
+        if (!entry.isValid() || index < 0)
+            return invalid;
+        item.kind = static_cast<HarnessSection::Kind>(index);
+        item.firstHook = first - 1;
+        plan.sections.push_back(std::move(item));
+    }
+    for (const QJsonValue& value : reserved) {
+        Reader entry(value.toObject());
+        ReservedHooks item;
+        std::string content;
+        std::string color = toHex(item.color);
+        int first = 1;
+        entry.read("name"_L1, item.name);
+        entry.read("content"_L1, content);
+        entry.read("firstHook"_L1, first);
+        entry.read("hooks"_L1, item.hooks);
+        entry.read("weave"_L1, item.weave);
+        entry.read("color"_L1, color);
+        const int index = indexOf(kReservedContents, content);
+        const std::optional<Rgba8> parsed = colorFromHex(color);
+        if (!entry.isValid() || index < 0 || !parsed)
+            return invalid;
+        item.content = static_cast<ReservedHooks::Content>(index);
+        item.firstHook = first - 1;
+        item.color = *parsed;
+        plan.reserved.push_back(std::move(item));
+    }
+    if (!checkHarnessValues(plan))
+        return invalid;
+    return plan;
+}
+
 std::string writeTextileData(const TextileData& data)
 {
     QJsonArray weaves;
@@ -304,6 +414,8 @@ std::string writeTextileData(const TextileData& data)
             rules.append(QJsonObject{{u"color"_s, text(toHex(rule.design))}, {u"warp"_s, rule.warp}, {u"system"_s, rule.system},
                                      {u"yarn"_s, text(toHex(rule.yarn))}});
         root.insert(u"yarnRules"_s, rules);
+        if (data.harness)
+            root.insert(u"harness"_s, harnessToJson(*data.harness));
     }
     return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }
@@ -364,6 +476,12 @@ Result<TextileData> readTextileData(const std::string& json)
             if (!compoundFromJson(value.toObject(), item))
                 return corrupt();
             data.compounds.push_back(std::move(item));
+        }
+        if (root.contains("harness"_L1)) {
+            Result<HarnessPlan> harness = harnessFromJson(root.object("harness"_L1));
+            if (!harness)
+                return corrupt();
+            data.harness = std::move(harness).value();
         }
         const QJsonArray rules = root.array("yarnRules"_L1);
         if (rules.size() > static_cast<qsizetype>(TextileData::kMaxYarnRules))

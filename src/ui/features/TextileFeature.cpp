@@ -9,6 +9,7 @@
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
 #include "ui/features/EdgeStripes.h"
+#include "ui/features/HarnessDialog.h"
 #include "ui/features/JacquardDialogs.h"
 #include "ui/features/JacquardPanel.h"
 #include "ui/features/JacquardPreview.h"
@@ -58,6 +59,7 @@ public:
                        [this] { showPage(JacquardPanel::ClothPage); }, {}, u"jacquard"_s);
         host.addAction(MenuId::Textile, u"textile.assign"_s, Textile::tr("&Assign Weaves to Colours"),
                        [this] { showPage(JacquardPanel::WeavesPage); });
+        host.addAction(MenuId::Textile, u"textile.harness"_s, Textile::tr("&Harness Plan…"), [this] { editHarness(); });
         host.addAction(MenuId::Textile, u"textile.yarns"_s, Textile::tr("&Thread Colours from the Design…"),
                        [this] { chooseYarns(); });
         m_stripes = host.addAction(MenuId::Textile, u"textile.stripes"_s, Textile::tr("&Show Thread Colours at the Edges"),
@@ -153,6 +155,19 @@ private:
         if (!m_stripes->isChecked() || !viewport)
             return;
         m_strips = {new EdgeStripes(*m_workspace, *viewport, true), new EdgeStripes(*m_workspace, *viewport, false)};
+    }
+
+    void editHarness()
+    {
+        const QPointer<DocumentSession> session = m_host.currentSession();
+        if (!session || !m_workspace->isUsable()) {
+            m_host.showStatus(m_workspace->problem());
+            return;
+        }
+        const QPointer<QObject> guard(this);
+        HarnessDialog dialog(*m_workspace, session->document().size().width * m_workspace->data().threadsPerPixelX(), m_host.window());
+        if (dialog.exec() == QDialog::Accepted && guard && session && session == m_host.currentSession())
+            m_workspace->change("Change Harness Plan", [&](TextileData& data) { data.harness = dialog.plan(); });
     }
 
     void chooseYarns()

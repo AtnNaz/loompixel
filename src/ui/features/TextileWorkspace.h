@@ -53,6 +53,9 @@ public:
 
     [[nodiscard]] const QList<LibraryWeave>& libraryWeaves() const { return m_weaves; }
     [[nodiscard]] const QList<LibraryMachine>& libraryMachines() const { return m_machines; }
+    [[nodiscard]] const QList<LibraryHarness>& libraryHarnesses() const { return m_harnesses; }
+    void saveHarness(const LibraryHarness& harness);
+    void deleteHarness(const QString& file);
     void saveWeave(const LibraryWeave& weave);
     void deleteWeave(const QString& file);
     void saveMachine(const LibraryMachine& machine);
@@ -91,6 +94,7 @@ private:
     QString m_problem;
     QList<LibraryWeave> m_weaves;
     QList<LibraryMachine> m_machines;
+    QList<LibraryHarness> m_harnesses;
     JobPtr m_job;
     std::optional<UndoStack::StateId> m_attempt; ///< state of the design at the last prepare()
     ColorTask m_task;

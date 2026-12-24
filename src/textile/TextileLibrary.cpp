@@ -20,11 +20,13 @@ namespace {
 
 using namespace Qt::StringLiterals;
 
-constexpr qint64 kMaxFileSize = 1024 * 1024;
+constexpr qint64 kMaxFileSize = 8 * 1024 * 1024;
 constexpr QLatin1StringView kWeaves{"weaves"};
 constexpr QLatin1StringView kMachines{"machines"};
+constexpr QLatin1StringView kHarnesses{"harnesses"};
 constexpr QLatin1StringView kWeaveFormat{"loompixel-weave"};
 constexpr QLatin1StringView kMachineFormat{"loompixel-machine"};
+constexpr QLatin1StringView kHarnessFormat{"loompixel-harness"};
 
 QDir folder(QLatin1StringView name)
 {
@@ -108,6 +110,29 @@ QList<LibraryMachine> loadMachines()
     });
     return list;
 }
+
+QList<LibraryHarness> loadHarnesses()
+{
+    QList<LibraryHarness> list;
+    readFolder(kHarnesses, kHarnessFormat, [&](const QString& file, const QJsonObject& root) {
+        Result<HarnessPlan> plan = harnessFromJson(root["harness"_L1].toObject());
+        if (!plan || plan.value().name.empty())
+            return false;
+        list.append({file, std::move(plan).value()});
+        return true;
+    });
+    std::sort(list.begin(), list.end(), [](const LibraryHarness& a, const LibraryHarness& b) {
+        return QString::fromStdString(a.plan.name).localeAwareCompare(QString::fromStdString(b.plan.name)) < 0;
+    });
+    return list;
+}
+
+Status saveHarness(LibraryHarness harness)
+{
+    return write(kHarnesses, kHarnessFormat, harness.file, {{u"harness"_s, harnessToJson(harness.plan)}});
+}
+
+Status deleteHarness(const QString& file) { return remove(kHarnesses, file); }
 
 Status saveWeave(LibraryWeave weave)
 {

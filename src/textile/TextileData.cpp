@@ -364,6 +364,10 @@ Status checkTextileData(const TextileData& data)
             || rule.system >= (rule.warp ? data.warpSystems() : data.weftSystems()))
             return invalid("A yarn rule names a thread system that does not exist.");
     }
+    if (data.harness) {
+        if (const Status harness = checkHarnessValues(*data.harness); !harness)
+            return harness;
+    }
     if (data.groundWeave.empty() || data.groundWeave.size() > TextileData::kMaxNameLength)
         return invalid("The ground has no weave.");
     return checkMachineProfile(data.machine);
