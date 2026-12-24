@@ -205,6 +205,16 @@ std::vector<Rgba8> systemColors(const TextileData& data, bool warp, int threads)
     return colors;
 }
 
+/// Rules of a system that is gone go, too; the numbers of later ones move up.
+void removeRules(TextileData& data, bool warp, int index)
+{
+    std::erase_if(data.yarnRules, [&](const YarnRule& rule) { return rule.warp == warp && rule.system == index; });
+    for (YarnRule& rule : data.yarnRules) {
+        if (rule.warp == warp && rule.system > index)
+            --rule.system;
+    }
+}
+
 /// Gives every compound weave another number of systems.
 void reshape(TextileData& data, int warps, int wefts, int removedWarp, int removedWeft)
 {
@@ -288,6 +298,7 @@ void removeWarpSystem(TextileData& data, int index)
         data.warpName = data.extraWarps.front().name;
     }
     data.extraWarps.erase(data.extraWarps.begin() + std::max(0, index - 1));
+    removeRules(data, true, index);
     reshape(data, data.warpSystems(), data.weftSystems(), index, -1);
 }
 
@@ -301,6 +312,7 @@ void removeWeftSystem(TextileData& data, int index)
         data.weftName = data.extraWefts.front().name;
     }
     data.extraWefts.erase(data.extraWefts.begin() + std::max(0, index - 1));
+    removeRules(data, false, index);
     reshape(data, data.warpSystems(), data.weftSystems(), -1, index);
 }
 
@@ -344,6 +356,13 @@ Status checkTextileData(const TextileData& data)
             if (data.assignments[other].color == item.color)
                 return invalid("A colour has two weaves.");
         }
+    }
+    if (data.yarnRules.size() > TextileData::kMaxYarnRules)
+        return invalid("There are too many yarn rules.");
+    for (const YarnRule& rule : data.yarnRules) {
+        if (rule.design.a == 0 || rule.yarn.a == 0 || rule.system < 0
+            || rule.system >= (rule.warp ? data.warpSystems() : data.weftSystems()))
+            return invalid("A yarn rule names a thread system that does not exist.");
     }
     if (data.groundWeave.empty() || data.groundWeave.size() > TextileData::kMaxNameLength)
         return invalid("The ground has no weave.");

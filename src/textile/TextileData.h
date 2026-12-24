@@ -30,6 +30,16 @@ struct ThreadSystem {
     friend bool operator==(const ThreadSystem&, const ThreadSystem&) = default;
 };
 
+/// Which yarn makes a colour of the design visible. With these rules the colours of
+/// the threads can be taken from the design.
+struct YarnRule {
+    Rgba8 design;
+    bool warp = false;
+    int system = 0;
+    Rgba8 yarn;
+    friend bool operator==(const YarnRule&, const YarnRule&) = default;
+};
+
 /// Limits of a loom as its owner states them. The program knows no machine by
 /// itself. A zero means "not checked", an empty name "no profile".
 struct MachineProfile {
@@ -79,12 +89,13 @@ struct TextileData {
     static constexpr std::size_t kMaxWeaves = 500;
     static constexpr int kMaxWeaveThreads = 256; ///< of a user weave, each way
     static constexpr std::size_t kMaxAssignments = 4096;
-    static constexpr std::size_t kMaxThreadGroups = 1024;
+    static constexpr std::size_t kMaxThreadGroups = 32768; ///< one per thread at worst
     static constexpr std::size_t kMaxNameLength = 100; ///< in bytes
     static constexpr int kMaxSystems = 8;          ///< of warp and of weft
     static constexpr std::size_t kMaxOrder = 64;
     static constexpr std::size_t kMaxCompounds = 500;
     static constexpr int kMaxShift = 4096;
+    static constexpr std::size_t kMaxYarnRules = 8192;
 
     double endsPerCm = 40.0; ///< all systems together
     double picksPerCm = 40.0;
@@ -107,6 +118,7 @@ struct TextileData {
     std::vector<WeaveAssignment> assignments;
     std::vector<DesignWeave> weaves;
     std::vector<CompoundWeave> compounds; ///< every one for all systems of the design
+    std::vector<YarnRule> yarnRules;
     MachineProfile machine;
 
     [[nodiscard]] int warpSystems() const { return static_cast<int>(extraWarps.size()) + 1; }

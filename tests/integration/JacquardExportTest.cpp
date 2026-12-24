@@ -407,6 +407,7 @@ TEST(TextileJson, SeveralThreadSystemsSurvive)
     data.compounds.push_back(compound);
     data.groundWeave = "c";
     data.machine.maxWarpFloatBack = 7;
+    data.yarnRules = {{{1, 1, 1, 255}, true, 1, {2, 2, 2, 255}}, {{1, 1, 1, 255}, false, 0, {3, 3, 3, 255}}};
     ASSERT_TRUE(checkTextileData(data).ok());
     const std::string json = writeTextileData(data);
     EXPECT_NE(json.find("\"version\":2"), std::string::npos);

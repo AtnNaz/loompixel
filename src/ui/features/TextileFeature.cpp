@@ -8,11 +8,13 @@
 #include "ui/CanvasView.h"
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
+#include "ui/features/EdgeStripes.h"
 #include "ui/features/JacquardDialogs.h"
 #include "ui/features/JacquardPanel.h"
 #include "ui/features/JacquardPreview.h"
 #include "ui/features/TextileWorkspace.h"
 #include "ui/features/WeavePanel.h"
+#include "ui/features/YarnColorsDialog.h"
 
 #include <QAction>
 #include <QCoreApplication>
@@ -29,6 +31,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace loom::ui {
 namespace {
@@ -55,6 +58,11 @@ public:
                        [this] { showPage(JacquardPanel::ClothPage); }, {}, u"jacquard"_s);
         host.addAction(MenuId::Textile, u"textile.assign"_s, Textile::tr("&Assign Weaves to Colours"),
                        [this] { showPage(JacquardPanel::WeavesPage); });
+        host.addAction(MenuId::Textile, u"textile.yarns"_s, Textile::tr("&Thread Colours from the Design…"),
+                       [this] { chooseYarns(); });
+        m_stripes = host.addAction(MenuId::Textile, u"textile.stripes"_s, Textile::tr("&Show Thread Colours at the Edges"),
+                                   [this] { showStripes(); });
+        m_stripes->setCheckable(true);
         host.menu(MenuId::Textile)->addSeparator();
         QAction* check = host.addAction(MenuId::Textile, u"textile.check"_s, Textile::tr("&Check Design for Weaving"), [this] {
             finishStroke();
@@ -84,7 +92,10 @@ public:
                 m_preview->view().showPlace(threads);
         });
         connect(m_workspace, &TextileWorkspace::jobChanged, this, &TextileController::runPending);
-        host.onSessionChanged(this, [this](DocumentSession*) { m_pending = nullptr; });
+        host.onSessionChanged(this, [this](DocumentSession*) {
+            m_pending = nullptr;
+            showStripes();
+        });
     }
 
 private:
@@ -130,6 +141,45 @@ private:
             return; // failed, which was reported, or the design changed meanwhile
         // Later: a dialog must not hold up the others who listen to the signal.
         QMetaObject::invokeMethod(this, action, Qt::QueuedConnection);
+    }
+
+    /// The strips belong to one canvas; another design gets its own.
+    void showStripes()
+    {
+        for (const QPointer<EdgeStripes>& strip : m_strips)
+            delete strip;
+        m_strips.clear();
+        CanvasViewport* viewport = m_host.currentViewport();
+        if (!m_stripes->isChecked() || !viewport)
+            return;
+        m_strips = {new EdgeStripes(*m_workspace, *viewport, true), new EdgeStripes(*m_workspace, *viewport, false)};
+    }
+
+    void chooseYarns()
+    {
+        finishStroke();
+        const QPointer<DocumentSession> session = m_host.currentSession();
+        if (!session || !m_workspace->isUsable()) {
+            m_host.showStatus(m_workspace->problem());
+            return;
+        }
+        const QPointer<QObject> guard(this);
+        YarnColorsDialog dialog(*m_workspace, session->document().snapshot(), m_host.window());
+        if (dialog.exec() != QDialog::Accepted || !guard || !session || session != m_host.currentSession())
+            return;
+        const bool changed = m_workspace->change("Take Thread Colours from the Design", [&](TextileData& data) {
+            data.yarnRules = dialog.rules();
+            for (const ThreadSelection::System& system : dialog.selection().systems) {
+                if (system.index == 0)
+                    (system.warp ? data.warp : data.weft) = system.colors;
+                else
+                    (system.warp ? data.extraWarps : data.extraWefts)[static_cast<std::size_t>(system.index) - 1].colors = system.colors;
+            }
+        });
+        if (changed && !m_stripes->isChecked()) {
+            m_stripes->setChecked(true); // shows what has been found
+            showStripes();
+        }
     }
 
     void showPreview()
@@ -215,6 +265,8 @@ private:
     QDockWidget* m_weaveDock = nullptr;
     QDockWidget* m_jacquardDock = nullptr;
     QPointer<JacquardPreviewWindow> m_preview;
+    QAction* m_stripes = nullptr;
+    std::vector<QPointer<EdgeStripes>> m_strips;
     std::function<void()> m_pending; ///< waits for the plan
     std::string m_format = "lift.png"; ///< the one used last
 };

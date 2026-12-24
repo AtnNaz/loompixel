@@ -168,8 +168,17 @@ void ThreadSequenceEdit::showSequence(int row)
     const QSignalBlocker listBlocker(m_list);
     const QSignalBlocker countBlocker(m_count);
     m_list->clear();
-    for (const ThreadGroup& group : m_sequence)
+    // A sequence taken from a design can be as long as the design.
+    constexpr std::size_t kMaxListed = 500;
+    for (std::size_t i = 0; i < std::min(m_sequence.size(), kMaxListed); ++i) {
+        const ThreadGroup& group = m_sequence[i];
         new QListWidgetItem(swatch(group.color), tr("%1 × %2").arg(group.count).arg(hexOf(group.color)), m_list);
+    }
+    if (m_sequence.size() > kMaxListed) {
+        auto* more = new QListWidgetItem(tr("… and %1 more groups").arg(m_sequence.size() - kMaxListed), m_list);
+        more->setFlags(Qt::NoItemFlags);
+    }
+    row = std::min(row, static_cast<int>(kMaxListed) - 1);
     m_list->setCurrentRow(row);
     m_count->setValue(m_sequence[static_cast<std::size_t>(row)].count);
     m_remove->setEnabled(m_sequence.size() > 1);

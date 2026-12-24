@@ -11,6 +11,7 @@ loom_add_module(textile
         textile/PlanCheck.cpp textile/PlanCheck.h
         textile/PlanRenderer.cpp textile/PlanRenderer.h
         textile/TextileData.cpp textile/TextileData.h
+        textile/ThreadSelection.cpp textile/ThreadSelection.h
         textile/WeaveTools.cpp textile/WeaveTools.h
         textile/WifExporter.cpp textile/WifExporter.h
     DEPENDS loom::operations loom::rendering loom::pattern_fill loom::color_operations)

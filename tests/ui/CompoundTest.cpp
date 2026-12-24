@@ -22,6 +22,7 @@
 using namespace loom;
 using namespace loom::ui;
 using namespace Qt::StringLiterals;
+using loom::test::kInk;
 
 /// Cloths with several warp and weft systems in the user interface.
 class CompoundTest final : public test::UiTest {
@@ -182,6 +183,57 @@ private Q_SLOTS:
         find<QAction>("compoundDelete").trigger();
         QVERIFY(data().compounds.empty());
         QCOMPARE(data().groundWeave, std::string("plain"));
+    }
+
+    void threadColoursComeFromTheDesign()
+    {
+        // Rows 0 to 49 stay white, 50 to 99 are half ink.
+        DocumentState state = document().snapshot();
+        for (int y = 50; y < 100; ++y)
+            state.layers[0].pixels.fillSpan(y, 0, 60, kInk);
+        QVERIFY(document().apply(state, "Paint"));
+        withNextDialog([](QDialog& dialog) {
+            auto* ok = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            QTRY_VERIFY(ok->isEnabled());
+            auto* note = dialog.findChild<QLabel*>(u"yarnNote"_s);
+            QVERIFY(note->text().contains(u"50 times"_s)); // both colours in one row
+            // White is left to the warp instead.
+            auto* weft = dialog.findChild<QComboBox*>(u"yarnWeft0"_s);
+            auto* warp = dialog.findChild<QComboBox*>(u"yarnWarp0"_s);
+            weft->setCurrentIndex(0);
+            Q_EMIT weft->activated(0);
+            warp->setCurrentIndex(1);
+            Q_EMIT warp->activated(1);
+            QVERIFY(!ok->isEnabled());
+            QTRY_VERIFY(ok->isEnabled());
+            QVERIFY(note->text().contains(u"all the yarns"_s));
+            ok->click();
+        });
+        action("textile.yarns")->trigger();
+        TextileData found = data();
+        QCOMPARE(found.weft, (std::vector<ThreadGroup>{{kInk, 1}}));
+        QCOMPARE(found.warp, (std::vector<ThreadGroup>{{kWhite, 1}}));
+        QCOMPARE(found.yarnRules.size(), std::size_t{2});
+
+        // The strips appear; painting on them changes threads.
+        QVERIFY(action("textile.stripes")->isChecked());
+        auto& strip = find<QWidget>("weftStripes");
+        QVERIFY(strip.isVisible());
+        m_window->editor().setColor({0, 0, 255, 255});
+        const auto row = [this](int y) { return QPoint(5, at(0, y).y()); };
+        QTest::mousePress(&strip, Qt::LeftButton, {}, row(20));
+        QTest::mouseMove(&strip, row(24));
+        QTest::mouseRelease(&strip, Qt::LeftButton, {}, row(24));
+        QCOMPARE(data().weft, (std::vector<ThreadGroup>{{kInk, 20}, {{0, 0, 255, 255}, 5}, {kInk, 75}}));
+        QTest::mouseClick(&strip, Qt::RightButton, {}, row(70));
+        QCOMPARE(m_window->editor().color(), kInk);
+        const QImage picture = strip.grab().toImage();
+        QCOMPARE(picture.pixelColor(row(22) * picture.devicePixelRatio()), QColor(0, 0, 255));
+        action("edit.undo")->trigger();
+        action("edit.undo")->trigger();
+        QCOMPARE(data(), defaultTextileData(document().state()));
+        action("textile.stripes")->trigger();
+        QVERIFY(!m_window->findChild<QWidget*>(u"weftStripes"_s));
     }
 
     void cancellingChangesNothing()

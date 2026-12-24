@@ -286,7 +286,7 @@ RepeatFit fitRepeat(Size design, const TextileData& data, const WeaveUse& use)
 }
 
 std::vector<Finding> checkPlan(const DocumentState& state, const TextileData& data, const WovenPlan& woven,
-                               const PlanFloats& floats)
+                               const PlanFloats& floats, const std::vector<MissingYarn>& missing)
 {
     std::vector<Finding> list;
     const auto add = [&](Severity severity, std::string text, std::vector<std::string> values = {},
@@ -356,18 +356,44 @@ std::vector<Finding> checkPlan(const DocumentState& state, const TextileData& da
             {shortNumber(widthCm), shortNumber(heightCm), shortNumber(designWidth), shortNumber(designHeight)});
 
     // Colours.
-    const auto coloursOf = [](const std::vector<ThreadGroup>& first, const std::vector<ThreadSystem>& extra) {
-        std::vector<ThreadGroup> all = first;
-        for (const ThreadSystem& system : extra)
-            all.insert(all.end(), system.colors.begin(), system.colors.end());
-        return distinctColors(all);
+    // Every colour beyond the limit is shown where it comes in first.
+    const auto tooManyColors = [&](const std::vector<Rgba8>& threads, int limit, bool warp) {
+        std::vector<Rgba8> seen;
+        std::vector<int> places;
+        for (std::size_t i = 0; i < threads.size(); ++i) {
+            if (i > 0 && threads[i] == threads[i - 1])
+                continue;
+            if (std::find(seen.begin(), seen.end(), threads[i]) == seen.end()) {
+                seen.push_back(threads[i]);
+                places.push_back(static_cast<int>(i));
+            }
+        }
+        const int colors = static_cast<int>(seen.size());
+        if (limit <= 0 || colors <= limit)
+            return;
+        const auto placeOf = [&](int thread) { return warp ? Rect{thread, 0, 1, plan.picks()} : Rect{0, thread, plan.ends(), 1}; };
+        add(Severity::Error, warp ? "The warp has %1 colours, but the machine takes only %2."
+                                  : "The weft has %1 colours, but the machine takes only %2.",
+            {number(colors), number(limit)}, placeOf(places[static_cast<std::size_t>(limit)]));
+        constexpr int kMaxListedColors = 20;
+        for (int i = limit; i < std::min(colors, limit + kMaxListedColors); ++i) {
+            const auto at = static_cast<std::size_t>(i);
+            add(Severity::Error, warp ? "Colour %1 of the warp, %2, comes in at end %3 for the first time."
+                                      : "Colour %1 of the weft, %2, comes in at pick %3 for the first time.",
+                {number(i + 1), toHex(seen[at]), number(places[at] + 1)}, placeOf(places[at]));
+        }
     };
-    if (const int colors = coloursOf(data.warp, data.extraWarps); machine.maxWarpColors > 0 && colors > machine.maxWarpColors)
-        add(Severity::Error, "The warp has %1 colours, but the machine takes only %2.",
-            {number(colors), number(machine.maxWarpColors)});
-    if (const int colors = coloursOf(data.weft, data.extraWefts); machine.maxWeftColors > 0 && colors > machine.maxWeftColors)
-        add(Severity::Error, "The weft has %1 colours, but the machine takes only %2.",
-            {number(colors), number(machine.maxWeftColors)});
+    tooManyColors(warpThreadColors(data, plan.ends()), machine.maxWarpColors, true);
+    tooManyColors(weftThreadColors(data, plan.picks()), machine.maxWeftColors, false);
+    for (const MissingYarn& item : missing) {
+        const Point pixel = item.warp ? Point{item.line, item.first} : Point{item.first, item.line};
+        Rect place = threadsOf(pixel, data);
+        (item.warp ? place.width : place.height) *= item.lines;
+        add(Severity::Warning,
+            item.warp ? "The design needs the yarn %1 in columns %2 to %3, but no end of warp system %4 has it there."
+                      : "The design needs the yarn %1 in rows %2 to %3, but no pick of weft system %4 has it there.",
+            {toHex(item.yarn), number(item.line + 1), number(item.line + item.lines), number(item.system + 1)}, place);
+    }
     const auto addSequence = [&](const ThreadSystem& system, const SystemOrder& order, int index, int threads, const char* text,
                                  const char* named, const Rect& edge) {
         const int length = sequenceLength(system.colors);

@@ -116,7 +116,10 @@ std::optional<std::vector<ThreadGroup>> sequenceFromJson(const QJsonArray& list)
 /// weaves and separate limits for the back.
 bool needsVersion2(const TextileData& data)
 {
-    return data.isLayered() || data.warpOrder.size() > 1 || data.weftOrder.size() > 1 || !data.compounds.empty()
+    constexpr std::size_t kMaxGroupsBefore = 1024;
+    if (data.warp.size() > kMaxGroupsBefore || data.weft.size() > kMaxGroupsBefore)
+        return true;
+    return data.isLayered() || data.warpOrder.size() > 1 || data.weftOrder.size() > 1 || !data.compounds.empty() || !data.yarnRules.empty()
         || !data.warpName.empty() || !data.weftName.empty() || data.machine.maxWarpFloatBack > 0
         || data.machine.maxWeftFloatBack > 0;
 }
@@ -296,6 +299,11 @@ std::string writeTextileData(const TextileData& data)
         root.insert(u"warpOrder"_s, orderToJson(data.warpOrder));
         root.insert(u"weftOrder"_s, orderToJson(data.weftOrder));
         root.insert(u"compounds"_s, compounds);
+        QJsonArray rules;
+        for (const YarnRule& rule : data.yarnRules)
+            rules.append(QJsonObject{{u"color"_s, text(toHex(rule.design))}, {u"warp"_s, rule.warp}, {u"system"_s, rule.system},
+                                     {u"yarn"_s, text(toHex(rule.yarn))}});
+        root.insert(u"yarnRules"_s, rules);
     }
     return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }
@@ -356,6 +364,26 @@ Result<TextileData> readTextileData(const std::string& json)
             if (!compoundFromJson(value.toObject(), item))
                 return corrupt();
             data.compounds.push_back(std::move(item));
+        }
+        const QJsonArray rules = root.array("yarnRules"_L1);
+        if (rules.size() > static_cast<qsizetype>(TextileData::kMaxYarnRules))
+            return corrupt();
+        for (const QJsonValue& value : rules) {
+            Reader reader(value.toObject());
+            YarnRule rule;
+            std::string design;
+            std::string yarn;
+            reader.read("color"_L1, design);
+            reader.read("warp"_L1, rule.warp);
+            reader.read("system"_L1, rule.system);
+            reader.read("yarn"_L1, yarn);
+            const std::optional<Rgba8> parsedDesign = colorFromHex(design);
+            const std::optional<Rgba8> parsedYarn = colorFromHex(yarn);
+            if (!reader.isValid() || !parsedDesign || !parsedYarn)
+                return corrupt();
+            rule.design = *parsedDesign;
+            rule.yarn = *parsedYarn;
+            data.yarnRules.push_back(rule);
         }
     }
 

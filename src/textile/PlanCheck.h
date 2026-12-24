@@ -7,6 +7,7 @@
 #include "textile/LiftPlan.h"
 #include "textile/LiftPlanBuilder.h"
 #include "textile/TextileData.h"
+#include "textile/ThreadSelection.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -106,6 +107,6 @@ struct RepeatFit {
 
 /// Compares a plan with its data and the machine profile. Errors come first.
 [[nodiscard]] std::vector<Finding> checkPlan(const DocumentState& state, const TextileData& data, const WovenPlan& woven,
-                                             const PlanFloats& floats);
+                                             const PlanFloats& floats, const std::vector<MissingYarn>& missing = {});
 
 } // namespace loom
