@@ -51,6 +51,7 @@ private Q_SLOTS:
         Palette palette;
         palette.entries = {{{28, 43, 79, 255}, "Lacivert"}, {{1, 2, 3, 255}, "#010203"}, {{255, 255, 255, 255}, "White"}};
         QCOMPARE(colorLabel(palette, {28, 43, 79, 255}), u"Lacivert (#1C2B4F)"_s);
+        QCOMPARE(colorLabel(palette, {28, 43, 79, 128}), u"Lacivert (#1C2B4F80)"_s);
         QCOMPARE(colorLabel(palette, {1, 2, 3, 255}), u"#010203"_s);
         QCOMPARE(colorLabel(palette, {9, 9, 9, 255}), u"#090909"_s);
         QCOMPARE(colorLabel(palette, kWhite), u"Beyaz (#FFFFFF)"_s);

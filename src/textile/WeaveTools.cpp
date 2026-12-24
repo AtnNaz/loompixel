@@ -198,7 +198,12 @@ Result<Weave> weaveFrom(const WeaveFormula& formula)
     if (ends < 2 || !up || ends > TextileData::kMaxWeaveThreads)
         return Error{ErrorCode::InvalidArgument, "Write numbers of ends above and below in turn, such as 3/1 1/3."};
     const int step = ((formula.step % ends) + ends) % ends;
-    if (step == 0)
+    // Also a step that is a whole repeat within the first pick.
+    const auto moved = [&](int end) { return line[static_cast<std::size_t>((end - step + ends) % ends)]; };
+    bool isAlike = true;
+    for (int end = 0; end < ends && isAlike; ++end)
+        isAlike = moved(end) == line[static_cast<std::size_t>(end)];
+    if (isAlike)
         return Error{ErrorCode::InvalidArgument, "With this step all picks are alike, so the weft binds nothing."};
     const int picks = ends / std::gcd(ends, step);
     // Back again without doubling the first and the last thread.

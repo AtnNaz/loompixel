@@ -203,8 +203,11 @@ TEST(Pile, WarnsOfYarnsThatLookAlike)
     EXPECT_TRUE(finds(carpet, plan, "The yarns #1C2752 and #1C2A4F look almost alike"));
     const std::vector<Finding> findings = checkPile(carpet, plan);
     EXPECT_EQ(std::count_if(findings.begin(), findings.end(), [](const Finding& f) { return f.text.find("alike") != std::string::npos; }), 1);
-    // Joined, the rarer one is woven with the yarn of the other; gold stays.
+    // Joined, the rarer one is woven with the yarn of the other; gold stays. What was set
+    // since the plan was made is kept, but not a frame that has the other yarn.
+    carpet.setRule({{28, 42, 79, 255}, Rgba8{28, 42, 79, 255}, 1, PileKind::Loop, 7.5});
     carpet = withJoinedYarns(carpet, plan);
+    EXPECT_EQ(*carpet.findRule({28, 42, 79, 255}), (PileRule{{28, 42, 79, 255}, Rgba8{28, 39, 82, 255}, -1, PileKind::Loop, 7.5}));
     EXPECT_EQ(carpet.rules.size(), 1U);
     EXPECT_EQ(carpet.ruleFor({28, 42, 79, 255}).yarn, (Rgba8{28, 39, 82, 255}));
     carpet.frames = framesForDesign(state, carpet, 3).value();

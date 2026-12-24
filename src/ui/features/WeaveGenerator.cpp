@@ -64,8 +64,12 @@ WeaveGenerator::WeaveGenerator(QWidget* parent)
 QString WeaveGenerator::name() const
 {
     QString text = tr("%1, step %2").arg(m_firstPick->text().simplified()).arg(m_step->value());
-    if (m_pointedEnds->isChecked() || m_pointedPicks->isChecked())
-        text += u", "_s + tr("pointed");
+    if (m_pointedEnds->isChecked() && m_pointedPicks->isChecked())
+        text += u", "_s + tr("pointed both ways");
+    else if (m_pointedEnds->isChecked())
+        text += u", "_s + tr("pointed across");
+    else if (m_pointedPicks->isChecked())
+        text += u", "_s + tr("pointed along");
     return text;
 }
 

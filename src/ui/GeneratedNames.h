@@ -15,7 +15,7 @@ namespace loom::ui {
 [[nodiscard]] QString shownName(const std::string& name);
 
 /// A colour with the name it has in a palette, such as "Indigo (#223A66)"; the code
-/// alone if it has none. Opacity makes no difference.
+/// alone if it has none. The name is that of the opaque colour.
 [[nodiscard]] QString colorLabel(const Palette& palette, Rgba8 color);
 
 } // namespace loom::ui

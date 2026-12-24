@@ -45,9 +45,8 @@ QString shownName(const std::string& name)
 QString colorLabel(const Palette& palette, Rgba8 color)
 {
     using namespace Qt::StringLiterals;
-    color.a = 255;
-    const QString code = QString::fromStdString(toHex(color));
-    const auto index = palette.indexOf(color);
+    const QString code = QString::fromStdString(toHex(color)); // with the opacity if it is not full
+    const auto index = palette.indexOf({color.r, color.g, color.b, 255});
     const QString name = index ? engineText(palette.entries[*index].name).simplified() : QString();
     return name.isEmpty() || name == code ? code : u"%1 (%2)"_s.arg(name, code);
 }

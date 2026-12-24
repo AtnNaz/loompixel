@@ -401,15 +401,17 @@ PileCarpet withJoinedYarns(PileCarpet carpet, const PilePlan& plan)
 {
     std::vector<Rgba8> kept;
     for (const PilePlan::DesignColor& color : plan.colors()) { // most used first
-        if (!color.rule.yarn)
+        // The plan may be older than the carpet, so only its order counts.
+        PileRule rule = carpet.ruleFor(color.rule.design);
+        if (!rule.yarn)
             continue;
-        const Lab own = toLab(*color.rule.yarn);
+        const Lab own = toLab(*rule.yarn);
         const auto alike = std::find_if(kept.begin(), kept.end(), [&](Rgba8 yarn) { return deltaE2000(toLab(yarn), own) < kAlikeYarns; });
         if (alike == kept.end()) {
-            kept.push_back(*color.rule.yarn);
-        } else if (!(*alike == *color.rule.yarn)) {
-            PileRule rule = color.rule;
+            kept.push_back(*rule.yarn);
+        } else if (!(*alike == *rule.yarn)) {
             rule.yarn = *alike;
+            rule.frame = -1; // the one it was fixed to has the other yarn
             carpet.setRule(rule);
         }
     }

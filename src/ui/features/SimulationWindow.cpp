@@ -422,6 +422,7 @@ void SimulationWindow::showDesign()
     m_outdated = false;
     m_changed.reset();
     m_refreshNow->setEnabled(false);
+    m_exportResult.clear(); // was about the picture before
     m_view->setDesign(std::make_shared<const SimulationDesign>(m_session->document().snapshot(), m_repeats->isChecked(), std::move(mappings),
                                                                chosenStructure()),
                       onlyPixels ? changed : std::nullopt);
@@ -587,10 +588,10 @@ void SimulationWindow::updateProgress()
         m_message->setText(m_view->failure());
     else if (m_outdated && !m_live->isChecked())
         m_message->setText(tr("The design has changed since."));
-    else if (const std::uint64_t missing = m_view->design() ? m_view->design()->missingTufts() : 0; missing > 0)
-        m_message->setText(tr("%L1 tufts are left out because no frame has their yarn there. See “Pile Carpet with Frames”.").arg(missing));
     else if (!m_exportResult.isEmpty())
         m_message->setText(m_exportResult);
+    else if (const std::uint64_t missing = m_view->design() ? m_view->design()->missingTufts() : 0; missing > 0)
+        m_message->setText(tr("%L1 tufts are left out because no frame has their yarn there. See “Pile Carpet with Frames”.").arg(missing));
     else
         m_message->setText(tr("Drag to move, turn the wheel to zoom."));
 }

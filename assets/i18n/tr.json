@@ -2915,5 +2915,8 @@
  "Colours that hardly differ, as a scan leaves them, get the yarn of the most frequent one. Then take the frames from the design again.": "Taramadan kalan, neredeyse aynı renkler en çok kullanılanın ipliğini alır. Sonra tarakları desenden yeniden alın.",
  "Clearly different colours, for yarns": "Belirgin biçimde farklı renkler, iplikler için",
  "Large areas with noise stay one colour; small areas of another colour keep theirs": "Gürültülü geniş alanlar tek renk kalır; başka renkteki küçük alanlar rengini korur",
- "%L1 tufts are left out because no frame has their yarn there. See “Pile Carpet with Frames”.": "%L1 ilme çizilmedi, çünkü orada hiçbir tarakta iplikleri yok. “Taraklı Havlı Halı” penceresine bakın."
+ "%L1 tufts are left out because no frame has their yarn there. See “Pile Carpet with Frames”.": "%L1 ilme çizilmedi, çünkü orada hiçbir tarakta iplikleri yok. “Taraklı Havlı Halı” penceresine bakın.",
+ "pointed both ways": "iki yönde sivri",
+ "pointed across": "eninde sivri",
+ "pointed along": "boyunda sivri"
 }

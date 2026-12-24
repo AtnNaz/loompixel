@@ -128,7 +128,7 @@ QWidget* ColorReductionDialog::createOptions()
     m_method->addItem(tr("Smallest visible difference"), u"kMeans"_s);
     m_method->addItem(tr("Even spread of colours"), u"medianCut"_s);
     m_method->addItem(tr("Palette of the design"), u"palette"_s);
-    m_method->setItemData(0, tr("k-means clustering in Lab"), Qt::ToolTipRole);
+    m_method->setItemData(m_method->findData(u"kMeans"_s), tr("k-means clustering in Lab"), Qt::ToolTipRole);
     m_method->setItemData(m_method->findData(u"distinct"_s), tr("Large areas with noise stay one colour; small areas of another colour keep theirs"), Qt::ToolTipRole);
     m_method->setItemData(m_method->findData(u"medianCut"_s), tr("Median cut: keeps rare but distinct colours better"), Qt::ToolTipRole);
     m_preset = new QComboBox;

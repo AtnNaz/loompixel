@@ -38,6 +38,13 @@ QIcon swatch(Rgba8 color)
     return pixmap;
 }
 
+/// The weave that a colour of the design gets.
+std::string weaveOf(const TextileData& data, Rgba8 color)
+{
+    const WeaveAssignment* assignment = data.findAssignment(color);
+    return assignment ? assignment->weave : data.groundWeave;
+}
+
 } // namespace
 
 YarnColorsDialog::YarnColorsDialog(TextileWorkspace& workspace, DocumentState design, QWidget* parent)
@@ -78,16 +85,34 @@ YarnColorsDialog::YarnColorsDialog(TextileWorkspace& workspace, DocumentState de
 void YarnColorsDialog::countColors()
 {
     m_note->setText(tr("Counting the colours…"));
-    m_count.start<ColorCounts>(
-        [design = m_design](const OperationContext& context) { return loom::countColors(design, CountedPixels::Design, context); },
-        [this](Result<ColorCounts> counts) {
-            if (!counts) {
-                m_note->setText(engineText(counts.error().message));
+    struct Counted {
+        ColorCounts counts;
+        std::map<std::string, FaceSystem> faces; ///< by weave; only if there are no rules yet
+    };
+    m_count.start<Counted>(
+        [design = m_design, data = m_workspace.data(), suggests = m_rules.empty()](const OperationContext& context) -> Result<Counted> {
+            Result<ColorCounts> counts = loom::countColors(design, CountedPixels::Design, context);
+            if (!counts)
+                return counts.error();
+            Counted result{std::move(counts).value(), {}};
+            for (std::size_t i = 0; suggests && i < std::min(result.counts.colors.size(), kMaxColors + 1); ++i) {
+                if (context.isCancelled())
+                    return cancelledError();
+                const std::string weave = weaveOf(data, result.counts.colors[i].color);
+                if (const auto [face, isNew] = result.faces.try_emplace(weave); isNew)
+                    face->second = systemOnFace(data, weave).value_or(FaceSystem{});
+            }
+            return result;
+        },
+        [this](Result<Counted> counted) {
+            if (!counted) {
+                m_note->setText(engineText(counted.error().message));
                 return;
             }
-            const double total = static_cast<double>(std::max<std::uint64_t>(1, counts.value().total()));
+            const ColorCounts& counts = counted.value().counts;
+            const double total = static_cast<double>(std::max<std::uint64_t>(1, counts.total()));
             std::size_t skipped = 0;
-            for (const ColorCount& entry : counts.value().colors) {
+            for (const ColorCount& entry : counts.colors) {
                 if (entry.color.a == 0)
                     continue;
                 if (m_colors.size() >= kMaxColors) {
@@ -100,22 +125,17 @@ void YarnColorsDialog::countColors()
             if (skipped > 0)
                 m_skipped = tr("The design has %1 colours; only the most frequent ones are listed. Reduce the colours first "
                                "(Colours menu).")
-                                .arg(counts.value().colors.size());
+                                .arg(counts.colors.size());
             if (m_rules.empty()) {
                 // To begin with, the system that one sees most in the weave of a colour shows it
                 // in a yarn of the same colour.
-                const TextileData& data = m_workspace.data();
-                std::map<std::string, FaceSystem> known;
+                const std::map<std::string, FaceSystem>& faces = counted.value().faces;
                 for (Rgba8 color : m_colors) {
-                    const auto assigned = std::find_if(data.assignments.begin(), data.assignments.end(),
-                                                       [&](const WeaveAssignment& item) { return item.color == color; });
-                    const std::string weave = assigned == data.assignments.end() ? data.groundWeave : assigned->weave;
-                    const auto found = known.try_emplace(weave);
-                    if (found.second)
-                        found.first->second = systemOnFace(data, weave).value_or(FaceSystem{});
+                    const auto known = faces.find(weaveOf(m_workspace.data(), color));
+                    const FaceSystem face = known == faces.end() ? FaceSystem{} : known->second;
                     const Rgba8 design = color;
                     color.a = 255;
-                    m_rules.push_back({design, found.first->second.warp, found.first->second.system, color});
+                    m_rules.push_back({design, face.warp, face.system, color});
                 }
             }
             showRules();

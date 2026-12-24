@@ -685,6 +685,9 @@ TEST(WeaveFormula, TheUsualNotation)
     for (const char* bad : {"", "3", "3/1/2", "a", "0/3", "3/1 x", "200/200", "99999999999/1"})
         EXPECT_FALSE(parseFirstPick(bad).ok()) << bad;
     EXPECT_FALSE(weaveFrom({{2, 2}, 4, false, false}).ok()) << "all picks alike";
+    EXPECT_FALSE(weaveFrom({{1, 1, 1, 1}, 2, false, false}).ok()) << "the first pick repeats after two ends";
+    EXPECT_FALSE(weaveFrom({{2, 1, 2, 1}, -3, false, false}).ok());
+    EXPECT_TRUE(weaveFrom({{2, 1, 2, 1}, 1, false, false}).ok());
     EXPECT_FALSE(weaveFrom({{100, 100}, 1, true, false}).ok()) << "398 ends";
     EXPECT_FALSE(weaveFrom({{2, 2, 1}, 1, false, false}).ok());
 }
