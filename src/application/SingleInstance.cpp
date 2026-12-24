@@ -6,17 +6,22 @@
 #include <QDir>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QLockFile>
+#include <QThread>
 
 namespace loom {
 namespace {
 
 constexpr int kTimeoutMs = 2000;
+/// The other instance answers from its event loop, after building its window.
+constexpr int kAnswerTimeoutMs = 15000;
 constexpr qint64 kMaxMessage = 1024 * 1024;
 constexpr quint32 kMagic = 0x4C504958; // "LPIX"
 
 } // namespace
 
 SingleInstance::SingleInstance(QString name, QObject* parent) : QObject(parent), m_name(std::move(name)) {}
+SingleInstance::~SingleInstance() = default;
 
 QString SingleInstance::defaultName()
 {
@@ -39,7 +44,24 @@ bool SingleInstance::sendToRunning(const QStringList& paths)
     if (!socket.waitForBytesWritten(kTimeoutMs))
         return false;
     // The answer proves that the other side is alive and has understood.
-    return socket.waitForReadyRead(kTimeoutMs) && socket.readAll() == "ok";
+    return socket.waitForReadyRead(kAnswerTimeoutMs) && socket.readAll() == "ok";
+}
+
+bool SingleInstance::claim(const QStringList& paths)
+{
+    auto lock = std::make_unique<QLockFile>(QDir::temp().filePath(m_name + QStringLiteral(".lock")));
+    lock->setStaleLockTime(0); // only a dead owner makes it stale
+    for (int attempt = 0; attempt < 50; ++attempt) {
+        if (lock->tryLock(0)) {
+            m_lock = std::move(lock);
+            listen();
+            return true;
+        }
+        if (sendToRunning(paths))
+            return false;
+        QThread::msleep(100); // the owner of the lock is about to listen
+    }
+    return true; // something is wrong with the other one: work on its own
 }
 
 bool SingleInstance::listen()

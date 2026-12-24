@@ -297,7 +297,7 @@ Document::~Document() = default;
 std::unique_ptr<PixelEdit> Document::beginPixelEdit(LayerId id, std::string name)
 {
     Layer* layer = m_state.findLayer(id);
-    if (isEditing() || !layer || !m_state.isVisible(*layer) || m_state.isLocked(*layer))
+    if (!canChange() || !layer || !m_state.isVisible(*layer) || m_state.isLocked(*layer))
         return nullptr;
     clearPreview();
     return std::unique_ptr<PixelEdit>(new PixelEdit(*this, *layer, std::move(name)));
@@ -306,7 +306,7 @@ std::unique_ptr<PixelEdit> Document::beginPixelEdit(LayerId id, std::string name
 template <typename T>
 bool Document::setField(T DocumentState::*field, bool DocumentChange::*flag, T value, std::string undoName)
 {
-    if (isEditing() || m_state.*field == value)
+    if (!canChange() || m_state.*field == value)
         return false;
     clearPreview();
     auto command = std::make_unique<FieldCommand<T>>(std::move(undoName), field, flag, m_state.*field, std::move(value));
@@ -378,7 +378,7 @@ bool isValidState(const DocumentState& state)
 
 bool Document::apply(DocumentState next, std::string undoName)
 {
-    if (isEditing() || !isValidState(next))
+    if (!canChange() || !isValidState(next))
         return false;
     DocumentChange change = compareStates(m_state, next);
     if (change.isEmpty())
@@ -414,7 +414,7 @@ void Document::clearPreview()
 
 bool Document::setActiveLayer(LayerId layer)
 {
-    if (isEditing() || layer == m_state.activeLayer || !m_state.findLayer(layer))
+    if (!canChange() || layer == m_state.activeLayer || !m_state.findLayer(layer))
         return false;
     clearPreview();
     m_state.activeLayer = layer;
@@ -426,7 +426,7 @@ bool Document::setActiveLayer(LayerId layer)
 
 bool Document::setRapport(const RapportSettings& settings)
 {
-    if (isEditing() || settings == m_state.rapport)
+    if (!canChange() || settings == m_state.rapport)
         return false;
     if (settings.withViewOf(m_state.rapport) != m_state.rapport) {
         DocumentState next = m_state;

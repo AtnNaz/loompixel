@@ -25,6 +25,7 @@ void DocumentSession::setBusy(bool busy)
     if (busy == m_busy)
         return;
     m_busy = busy;
+    m_document.setLocked(busy);
     Q_EMIT busyChanged(busy);
 }
 

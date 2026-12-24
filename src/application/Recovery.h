@@ -11,7 +11,9 @@
 #include <QThreadPool>
 #include <QTimer>
 
+#include <atomic>
 #include <memory>
+#include <vector>
 
 namespace loom {
 
@@ -55,12 +57,16 @@ public:
     /// moments; normally the timer does it. Returns before they are written.
     void saveCopies();
     void waitForWrites() { m_pool.waitForDone(); }
+    /// Whether every modified design has a complete copy of its present content.
+    [[nodiscard]] bool allCopiesWritten() const;
 
 private:
+    enum class Outcome { Running, Written, Failed };
     struct Entry {
         QString base; ///< file name without extension
-        UndoStack::StateId copied = 0;
-        bool hasCopy = false;
+        UndoStack::StateId copied = 0; ///< content of the last copy that was started
+        bool hasCopy = false;          ///< files may exist
+        std::shared_ptr<std::atomic<Outcome>> outcome; ///< of that copy
     };
     void removeCopy(const QString& base);
 

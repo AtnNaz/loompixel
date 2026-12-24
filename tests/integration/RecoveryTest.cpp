@@ -78,6 +78,27 @@ TEST(Recovery, RestoresUnsavedWorkAfterACrash)
     EXPECT_FALSE(QFile::exists(found[0].copyPath));
 }
 
+TEST(Recovery, AFailedCopyIsTriedAgainAndNotCountedAsWritten)
+{
+    const QTemporaryDir directory;
+    Recovery recovery(directory.path());
+    DocumentSession session(DocumentState::create({20, 20}, kWhite), u"A"_s);
+    recovery.watch(&session);
+    EXPECT_TRUE(recovery.allCopiesWritten()) << "nothing to copy";
+    draw(session, 1);
+    EXPECT_FALSE(recovery.allCopiesWritten());
+    // The folder is gone, as on a full or disconnected drive.
+    const QString folder = QDir(directory.path()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot).constFirst().filePath();
+    ASSERT_TRUE(QDir().rename(folder, folder + u"-away"_s));
+    recovery.saveCopies();
+    recovery.waitForWrites();
+    EXPECT_FALSE(recovery.allCopiesWritten());
+    ASSERT_TRUE(QDir().rename(folder + u"-away"_s, folder));
+    recovery.saveCopies();
+    recovery.waitForWrites();
+    EXPECT_TRUE(recovery.allCopiesWritten()) << "tried again although the design did not change";
+}
+
 TEST(Recovery, SavingOrClosingRemovesTheCopy)
 {
     const QTemporaryDir directory;
@@ -115,6 +136,25 @@ TEST(ProjectFile, KeepsThePreviousVersionAsBackup)
     QFile backup(path + u".bak"_s);
     ASSERT_TRUE(backup.open(QIODevice::ReadOnly));
     EXPECT_EQ(project::read(backup).value().state.size, (Size{20, 20}));
+}
+
+TEST(SingleInstance, OnlyOneOfTwoSimultaneousStartsWins)
+{
+    const QString name = u"loompixel-race-%1"_s.arg(QCoreApplication::applicationPid());
+    SingleInstance first(name);
+    ASSERT_TRUE(first.claim({u"/a"_s}));
+    QStringList received;
+    QObject::connect(&first, &SingleInstance::received, [&](const QStringList& paths) { received = paths; });
+    std::atomic<int> claimed{-1};
+    const std::unique_ptr<QThread> thread(QThread::create([&] { claimed = SingleInstance(name).claim({u"/b"_s}) ? 1 : 0; }));
+    thread->start();
+    QElapsedTimer timer;
+    timer.start();
+    while (claimed < 0 && timer.elapsed() < 20000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    thread->wait();
+    EXPECT_EQ(claimed, 0);
+    EXPECT_EQ(received, QStringList{u"/b"_s});
 }
 
 TEST(SingleInstance, HandsFilesToTheRunningOne)

@@ -115,6 +115,30 @@ private Q_SLOTS:
     }
     void cleanup() { closeWindow(); }
 
+    void notesStayWithTheirDesign()
+    {
+        openPage(1);
+        auto* notes = panel().findChild<QPlainTextEdit*>(u"production.notes"_s);
+        DocumentSession* first = &session();
+        m_window->activateWindow();
+        notes->setFocus();
+        QTRY_COMPARE(QApplication::focusWidget(), notes);
+        QTest::keyClicks(notes, u"notes of A"_s);
+
+        // Another design with notes of its own opens while the cursor is there.
+        DocumentState other = DocumentState::create({20, 20}, kWhite);
+        ProductionData data;
+        data.notes = "notes of B";
+        setProductionData(other, data);
+        DocumentSession* second = m_window->addDocument(other, u"B"_s, QString());
+        QCOMPARE(productionData(first->document().state()).value().notes, std::string("notes of A"));
+        QTRY_COMPARE(notes->toPlainText(), u"notes of B"_s);
+        notes->setFocus();
+        notes->clearFocus();
+        QCOMPARE(productionData(second->document().state()).value().notes, std::string("notes of B"));
+        QVERIFY(!second->document().isModified());
+    }
+
     void nothingIsInventedForANewDesign()
     {
         openPage(2);

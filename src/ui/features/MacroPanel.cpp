@@ -813,12 +813,24 @@ void MacroPanel::runOn(QList<QPointer<DocumentSession>> sessions, const Macro& m
         return;
     }
     const QPointer<DocumentSession> session = sessions.takeFirst();
+    // If this design is closed while the macro works on it, `done` is not called;
+    // the others still have their turn, as soon as the runner is free.
+    const auto closed = std::make_shared<QMetaObject::Connection>();
+    *closed = connect(session, &QObject::destroyed, this, [this, sessions, macro, several, problems] {
+        const auto next = [this, sessions, macro, several, problems] { runOn(sessions, macro, several, problems); };
+        if (m_host.operations().isRunning())
+            connect(&m_host.operations(), &OperationRunner::activityChanged, this, next,
+                    Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
+        else
+            QMetaObject::invokeMethod(this, next, Qt::QueuedConnection);
+    });
     m_host.operations().runWork(
         *session, tr("Macro “%1”").arg(macro.name).toStdString(),
         [this, macro](DocumentState state, const OperationContext& context) {
             return runMacro(registry(), macro, std::move(state), context);
         },
-        [this, session, sessions, macro, problems, several](const Status& status) {
+        [this, session, sessions, macro, problems, several, closed](const Status& status) {
+            disconnect(*closed);
             if (status.ok()) {
                 if (session == m_recorder.session())
                     m_recorder.macroApplied(macro);

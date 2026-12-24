@@ -103,8 +103,19 @@ private:
             && QMessageBox::question(this, windowTitle(), tr("“%1” is installed already. Replace it?").arg(plugin.name))
                 != QMessageBox::Yes)
             return;
-        // Windows keeps a loaded library locked; removing it then fails.
-        if (!QDir().mkpath(directory) || (QFile::exists(target) && !QFile::remove(target)) || !QFile::copy(source, target)) {
+        if (QFileInfo(source) == QFileInfo(target)) {
+            refresh(enabled());
+            return; // chosen from the plug-in folder itself
+        }
+        // Copied under another name first, so that a failure cannot cost the
+        // installed version. Windows keeps a loaded library locked; removing it
+        // then fails.
+        const QString fresh = target + u".new"_s;
+        QFile::remove(fresh);
+        const bool copied = QDir().mkpath(directory) && QFile::copy(source, fresh)
+            && (!QFile::exists(target) || QFile::remove(target)) && QFile::rename(fresh, target);
+        QFile::remove(fresh);
+        if (!copied) {
             m_host.showError(tr("“%1” could not be installed.").arg(plugin.name),
                              tr("The file could not be written. If the plug-in is in use, disable it and restart LoomPixel first."));
             return;

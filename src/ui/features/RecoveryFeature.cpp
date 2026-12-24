@@ -4,12 +4,15 @@
 #include "ui/features/Features.h"
 
 #include <QAction>
+#include <QFileInfo>
 #include <QApplication>
 #include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
+
+#include <algorithm>
 
 namespace loom::ui {
 namespace {
@@ -52,14 +55,25 @@ void offerRecovery(FeatureHost& host, Recovery& recovery)
                            QString::fromStdString(loaded.error().message));
             continue;
         }
-        DocumentSession* session = host.addDocument(std::move(loaded).value().state, document.name);
-        session->setFilePath(document.originalPath);
+        // Saving must not replace something newer than the copy: the original was
+        // perhaps worked on since the crash, or is open already.
+        const QFileInfo original(document.originalPath);
+        const bool inUse = std::ranges::any_of(host.sessions(), [&](const DocumentSession* other) {
+            return !other->filePath().isEmpty() && QFileInfo(other->filePath()) == original;
+        });
+        const bool newer = original.exists() && original.lastModified() > document.savedAt.addSecs(1);
+        const bool keepsPath = !document.originalPath.isEmpty() && !inUse && !newer;
+        DocumentSession* session
+            = host.addDocument(std::move(loaded).value().state,
+                               document.originalPath.isEmpty() ? document.name : text("%1 (restored)").arg(original.completeBaseName()));
+        if (keepsPath)
+            session->setFilePath(document.originalPath);
         session->document().markUnsaved();
     }
     // The open documents get copies of their own before the old ones go.
     recovery.saveCopies();
     recovery.waitForWrites();
-    if (allRestored)
+    if (allRestored && recovery.allCopiesWritten())
         recovery.discardRecoverable();
 }
 

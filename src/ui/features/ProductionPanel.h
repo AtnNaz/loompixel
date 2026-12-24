@@ -127,7 +127,7 @@ private:
     QTimer m_refreshSoon; ///< widgets cannot be replaced inside their own signals
     QTimer m_countSoon;
     ColorTask m_count;
-    ColorTask m_write;
+    bool m_exporting = false;
     ColorTask m_files;
 };
 

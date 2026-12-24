@@ -282,7 +282,6 @@ ColorStatisticsPanel::ColorStatisticsPanel(FeatureHost& host, ColorPanelActions 
     , m_replace(new QAction(tr("Replace…"), this))
     , m_select(new QAction(tr("Select in Design"), this))
     , m_count(this)
-    , m_write(this)
 {
     m_source->setObjectName(u"colorStatistics.source"_s);
     m_source->addItem(tr("Whole design"), static_cast<int>(CountedPixels::Design));
@@ -441,7 +440,7 @@ void ColorStatisticsPanel::show(std::shared_ptr<const ColorStatistics> statistic
             m_table->resizeColumnToContents(column);
         showHistogram();
     }
-    m_export->setEnabled(m_shown && !m_write.isRunning());
+    m_export->setEnabled(m_shown && !m_exporting);
     if (!m_shown) {
         m_summary->setText(m_host.currentSession() ? QString() : tr("No document"));
         return;
@@ -490,11 +489,13 @@ void ColorStatisticsPanel::askForCsvFile()
 void ColorStatisticsPanel::exportCsv(const QString& path)
 {
     const DocumentSession* session = m_host.currentSession();
-    if (!m_shown || !session || m_write.isRunning())
+    if (!m_shown || !session || m_exporting)
         return;
     m_export->setEnabled(false);
-    m_write.start<std::monostate>(
-        [statistics = m_shown, properties = session->document().state().properties, path](const OperationContext&) -> Status {
+    m_exporting = true;
+    m_host.fileTasks().runTask( // quitting waits for file tasks
+        tr("Exporting %1").arg(QFileInfo(path).fileName()), this,
+        [statistics = m_shown, properties = session->document().state().properties, path]() -> Status {
             QSaveFile file(path);
             if (!file.open(QIODevice::WriteOnly) || file.write(statisticsCsv(statistics->counts, properties)) < 0
                 || !file.commit())
@@ -502,6 +503,7 @@ void ColorStatisticsPanel::exportCsv(const QString& path)
             return okStatus();
         },
         [this, path](const Status& status) {
+            m_exporting = false;
             m_export->setEnabled(m_shown != nullptr);
             const QString name = QFileInfo(path).fileName();
             if (status)

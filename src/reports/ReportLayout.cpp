@@ -175,7 +175,8 @@ private:
                 open = close;
             }
         }
-        return result + QStringView(text).mid(from);
+        result += QStringView(text).mid(from); // "+" needs Qt 6.9
+        return result;
     }
 
     void headerLine(ReportPage& target, const QString (&parts)[3], double baseline, const QRectF& inside, qsizetype index)

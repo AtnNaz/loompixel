@@ -93,7 +93,7 @@ void prepareTable(QTableWidget& table, const QStringList& titles)
 } // namespace
 
 ProductionPanel::ProductionPanel(FeatureHost& host, QWidget* parent)
-    : QWidget(parent), m_host(host), m_count(this), m_write(this), m_files(this)
+    : QWidget(parent), m_host(host), m_count(this), m_files(this)
 {
     m_profileButton = new QToolButton;
     m_profileButton->setObjectName(u"production.profiles"_s);
@@ -376,6 +376,11 @@ void ProductionPanel::edit(const std::string& undoName, const std::function<void
 {
     if (m_loading || !m_session)
         return;
+    if (m_session->isBusy()) {
+        m_host.showStatus(tr("Wait until the running operation has finished."));
+        m_refreshSoon.start();
+        return;
+    }
     Document& document = m_session->document();
     const Result<ProductionData> before = productionData(document.state());
     if (!before)
@@ -678,7 +683,7 @@ void ProductionPanel::showResults()
     const QSignalBlocker block(m_results);
     m_results->clear();
     m_result = {};
-    m_export->setEnabled(m_session && m_problem->isHidden() && !m_write.isRunning());
+    m_export->setEnabled(m_session && m_problem->isHidden() && !m_exporting);
     if (!m_measurement || !m_session) {
         m_warnings->setText(m_session ? tr("Counting colours…") : QString());
         m_formula->clear();
@@ -829,15 +834,18 @@ void ProductionPanel::askForCsvFile()
 
 void ProductionPanel::exportCsv(const QString& path)
 {
-    if (!m_session || m_write.isRunning())
+    if (!m_session || m_exporting)
         return;
-    // Counts again: the panel may be hidden and its results out of date.
-    m_write.start<std::monostate>(
-        [state = m_session->document().snapshot(), path](const OperationContext& context) -> Status {
+    m_exporting = true;
+    // Counts again: the panel may be hidden and its results out of date. A file
+    // task, because quitting waits for those.
+    m_host.fileTasks().runTask(
+        tr("Exporting %1").arg(QFileInfo(path).fileName()), this,
+        [state = m_session->document().snapshot(), path]() -> Status {
             const Result<ProductionData> data = productionData(state);
             if (!data)
                 return data.error();
-            const Result<Measurement> design = measureDesign(state, context);
+            const Result<Measurement> design = measureDesign(state, {});
             if (!design)
                 return design.error();
             const std::string csv = productionCsv(design.value(), data.value(), analyzeProduction(design.value(), data.value()));
@@ -847,6 +855,7 @@ void ProductionPanel::exportCsv(const QString& path)
             return okStatus();
         },
         [this, path](const Status& status) {
+            m_exporting = false;
             m_export->setEnabled(m_session && m_problem->isHidden());
             const QString name = QFileInfo(path).fileName();
             if (status)

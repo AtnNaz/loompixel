@@ -28,21 +28,21 @@ std::unique_ptr<QLockFile> lockDirectory(const QString& directory)
     return lock->tryLock(0) ? std::move(lock) : nullptr;
 }
 
-void writeCopy(const DocumentState& state, const QString& base, const QString& originalPath, const QString& name)
+bool writeCopy(const DocumentState& state, const QString& base, const QString& originalPath, const QString& name)
 {
     if (const Status saved = project::save(state, base + u".loompixel"_s); !saved) {
         log::warning("recovery", "could not write a recovery copy: " + saved.error().message);
-        return;
+        return false;
     }
     // Written last: a copy without this file is incomplete and is ignored.
     QSaveFile info(base + u".json"_s);
-    if (info.open(QIODevice::WriteOnly)) {
-        info.write(QJsonDocument(QJsonObject{{u"originalPath"_s, originalPath},
+    if (!info.open(QIODevice::WriteOnly))
+        return false;
+    info.write(QJsonDocument(QJsonObject{{u"originalPath"_s, originalPath},
                                              {u"name"_s, name},
                                              {u"savedAt"_s, QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}})
-                       .toJson(QJsonDocument::Compact));
-        info.commit();
-    }
+                   .toJson(QJsonDocument::Compact));
+    return info.commit();
 }
 
 } // namespace
@@ -84,7 +84,7 @@ void Recovery::watch(DocumentSession* session)
 {
     if (!m_lock || m_entries.contains(session))
         return;
-    m_entries.insert(session, {QUuid::createUuid().toString(QUuid::WithoutBraces), session->document().stateId(), false});
+    m_entries.insert(session, {QUuid::createUuid().toString(QUuid::WithoutBraces), session->document().stateId(), false, nullptr});
     connect(session, &DocumentSession::titleChanged, this, [this, session] {
         // Saved: the copy is not needed any more.
         Entry& entry = m_entries[session];
@@ -108,19 +108,34 @@ void Recovery::saveCopies()
         const Document& document = it.key()->document();
         Entry& entry = it.value();
         // Not in the middle of a stroke; the next round gets it.
-        if (!document.isModified() || document.isEditing() || (entry.hasCopy && entry.copied == document.stateId()))
+        const bool upToDate = entry.hasCopy && entry.copied == document.stateId() && *entry.outcome != Outcome::Failed;
+        if (!document.isModified() || document.isEditing() || upToDate)
             continue;
         entry.copied = document.stateId();
         entry.hasCopy = true;
-        m_pool.start([state = document.snapshot(), base = QDir(m_directory).filePath(entry.base),
+        entry.outcome = std::make_shared<std::atomic<Outcome>>(Outcome::Running);
+        m_pool.start([outcome = entry.outcome, state = document.snapshot(), base = QDir(m_directory).filePath(entry.base),
                       path = it.key()->filePath(), name = it.key()->displayName()] {
             try {
-                writeCopy(state, base, path, name);
+                *outcome = writeCopy(state, base, path, name) ? Outcome::Written : Outcome::Failed;
             } catch (const std::exception& e) {
+                *outcome = Outcome::Failed;
                 log::warning("recovery", std::string("could not write a recovery copy: ") + e.what());
             }
         });
     }
+}
+
+bool Recovery::allCopiesWritten() const
+{
+    for (auto it = m_entries.begin(); it != m_entries.end(); ++it) {
+        const Document& document = it.key()->document();
+        const Entry& entry = it.value();
+        if (document.isModified()
+            && (!entry.outcome || entry.copied != document.stateId() || *entry.outcome != Outcome::Written))
+            return false;
+    }
+    return true;
 }
 
 void Recovery::removeCopy(const QString& base)

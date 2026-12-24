@@ -237,7 +237,7 @@ private:
             const bool none = color.yarn == production::kNoYarn;
             put(s, row, Length, color.length, none ? QString() : at(row, Area) + u'*' + onSummary(m_perArea), kOne);
             put(s, row, Mass, color.mass, none ? QString() : at(row, Length) + u'*' + m_yarns.reference(yarnRow(color.yarn), Tex) + u"/1000"_s, kOne);
-            s.setText(row, ColorSource, m_c.kindText(color.mass.kind));
+            s.setText(row, ColorSource, sources(color.length, color.mass, reportText("Length: %1; mass: %2")));
             s.setText(row, ColorRemark, remark(color.mass), wrapping());
             ++row;
         }
@@ -330,7 +330,8 @@ private:
             if (yarn.pricePerKg)
                 s.setNumber(row, Price, *yarn.pricePerKg, u"#,##0.00"_s);
             put(s, row, Cost, result.cost, u"%1*%2"_s.arg(at(row, OrderMass), at(row, Price)), u"#,##0.00"_s);
-            s.setText(row, YarnSource, m_c.kindText(result.orderMass.kind));
+            s.setText(row, YarnSource, sources(result.mass.available() ? result.mass : result.length, result.orderMass,
+                                               reportText("Per piece: %1; order: %2")));
             s.setText(row, YarnRemark, remark(result.cost), wrapping());
             ++row;
         }
@@ -378,6 +379,13 @@ private:
         section(reportText("Please check"), texts);
         if (const QString text = QString::fromStdString(m_d.notes).trimmed(); !text.isEmpty())
             section(reportText("Production notes"), {text});
+    }
+
+    /// Says where each of two values comes from, in one cell.
+    [[nodiscard]] QString sources(const Quantity& first, const Quantity& second, const QString& both) const
+    {
+        return first.kind == second.kind ? m_c.kindText(first.kind)
+                                         : both.arg(m_c.kindText(first.kind), m_c.kindText(second.kind));
     }
 
     const ReportContent& m_c;

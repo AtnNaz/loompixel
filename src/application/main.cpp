@@ -71,7 +71,7 @@ int main(int argc, char* argv[])
         files << QFileInfo(file).absoluteFilePath();
     loom::SingleInstance instance(loom::SingleInstance::defaultName());
     const bool alone = qEnvironmentVariableIsSet("LOOMPIXEL_NEW_INSTANCE");
-    if (!alone && instance.sendToRunning(files))
+    if (!alone && !instance.claim(files))
         return 0;
 
     loom::installApplicationLog();
@@ -90,8 +90,6 @@ int main(int argc, char* argv[])
         window.activateWindow();
         window.openPaths(paths);
     });
-    if (!alone)
-        instance.listen();
     const int code = QApplication::exec();
     loom::log::info("app", "exit");
     return code;

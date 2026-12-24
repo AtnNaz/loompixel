@@ -115,6 +115,8 @@ private:
     void abortQuit();
     /// Ends strokes and applies typed values before the document is used.
     void commitPendingInput(DocumentSession* session);
+    /// A text field in a panel applies its content when it loses the focus.
+    static void commitFocusedField(bool keepFocus);
     void exportDesign();
     void editCanvasSize();
     void editGrid();
@@ -132,6 +134,7 @@ private:
     void updateViewStatus();
     void updateHover(std::optional<Point> pixel);
     [[nodiscard]] int tabOf(const DocumentSession* session) const;
+    [[nodiscard]] int tabOfFile(const QString& path) const;
 
     EditorState m_editor;
     FileTasks m_tasks;

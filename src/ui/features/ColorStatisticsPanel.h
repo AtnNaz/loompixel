@@ -159,7 +159,7 @@ private:
     std::map<CountedPixels, CacheEntry> m_cache; ///< of the current document
     QTimer m_delay;
     ColorTask m_count;
-    ColorTask m_write;
+    bool m_exporting = false;
 };
 
 /// All colours as comma-separated values with a header line.

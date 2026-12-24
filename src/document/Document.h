@@ -90,6 +90,11 @@ public:
     /// edit is open. The document must outlive the returned edit.
     [[nodiscard]] std::unique_ptr<PixelEdit> beginPixelEdit(LayerId layer, std::string name);
     [[nodiscard]] bool isEditing() const { return m_edit != nullptr; }
+    /// While locked, every modification is refused as during a pixel edit. Used
+    /// while an operation works on a snapshot, whose result a change would make
+    /// worthless. Saving and previews stay possible.
+    void setLocked(bool locked) { m_locked = locked; }
+    [[nodiscard]] bool isLocked() const { return m_locked; }
 
     /// Replaces the whole state as one undo step. Build `next` from snapshot():
     /// unchanged tiles then stay shared, and only differences cost memory.
@@ -116,8 +121,8 @@ public:
     /// An undo step only if the repeat itself changes, not for viewing options.
     bool setRapport(const RapportSettings& settings);
 
-    [[nodiscard]] bool canUndo() const { return !isEditing() && m_history.canUndo(); }
-    [[nodiscard]] bool canRedo() const { return !isEditing() && m_history.canRedo(); }
+    [[nodiscard]] bool canUndo() const { return canChange() && m_history.canUndo(); }
+    [[nodiscard]] bool canRedo() const { return canChange() && m_history.canRedo(); }
     [[nodiscard]] std::string undoName() const { return m_history.undoName(); }
     [[nodiscard]] std::string redoName() const { return m_history.redoName(); }
     bool undo();
@@ -136,6 +141,7 @@ public:
 
 private:
     friend class PixelEdit;
+    [[nodiscard]] bool canChange() const { return !m_edit && !m_locked; }
     void push(std::unique_ptr<Command> command, DocumentChange change);
     void notify(const DocumentChange& change);
     template <typename T>
@@ -145,6 +151,7 @@ private:
     UndoStack m_history;
     UndoStack::StateId m_savedState = 0;
     PixelEdit* m_edit = nullptr;
+    bool m_locked = false;
     std::unique_ptr<DocumentState> m_preview;
     std::vector<DocumentObserver*> m_observers;
 };

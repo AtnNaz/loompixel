@@ -63,7 +63,11 @@ Status exportPdf(const ReportDocument& document, const QString& path, const Oper
 void preparePrinter(QPrinter& printer, const ReportDocument& document)
 {
     printer.setFullPage(true);
-    printer.setPageLayout(document.pageLayout);
+    // In standard mode Qt refuses margins smaller than the unprintable edge of a
+    // real printer, and with them the page size and the orientation.
+    QPageLayout layout = document.pageLayout;
+    layout.setMode(QPageLayout::FullPageMode);
+    printer.setPageLayout(layout);
     printer.setFullPage(true); // the layout brings its own mode
     printer.setDocName(document.title);
     printer.setCreator(document.content->info.application);

@@ -580,6 +580,14 @@ DocumentSession* MainWindow::addDocument(DocumentState state, const QString& unt
     return session;
 }
 
+int MainWindow::tabOfFile(const QString& path) const
+{
+    const auto it = std::find_if(m_documents.begin(), m_documents.end(), [&](const Tab& tab) {
+        return !tab.session->filePath().isEmpty() && QFileInfo(tab.session->filePath()) == QFileInfo(path);
+    });
+    return it == m_documents.end() ? -1 : static_cast<int>(it - m_documents.begin());
+}
+
 int MainWindow::tabOf(const DocumentSession* session) const
 {
     const auto it = std::find_if(m_documents.begin(), m_documents.end(),
@@ -621,11 +629,8 @@ void MainWindow::openPaths(const QStringList& paths)
     for (const QString& path : paths) {
         const QString absolute = QFileInfo(path).absoluteFilePath();
         rememberDirectory(absolute);
-        const auto open = std::find_if(m_documents.begin(), m_documents.end(), [&](const Tab& tab) {
-            return !tab.session->filePath().isEmpty() && QFileInfo(tab.session->filePath()) == QFileInfo(absolute);
-        });
-        if (open != m_documents.end()) {
-            m_tabs->setCurrentIndex(static_cast<int>(open - m_documents.begin()));
+        if (const int existing = tabOfFile(absolute); existing >= 0) {
+            m_tabs->setCurrentIndex(existing);
             continue;
         }
         if (m_opening.contains(absolute))
@@ -634,6 +639,11 @@ void MainWindow::openPaths(const QStringList& paths)
         m_tasks.open(absolute, this, [this, absolute](Result<project::Loaded> result) {
             m_opening.remove(absolute);
             const QString name = QFileInfo(absolute).fileName();
+            // Restoring after a crash may have opened it in the meantime.
+            if (const int existing = tabOfFile(absolute); existing >= 0) {
+                m_tabs->setCurrentIndex(existing);
+                return;
+            }
             if (!result) {
                 showError(tr("“%1” could not be opened.").arg(name), message(result.error()));
                 return;
@@ -829,11 +839,15 @@ void MainWindow::commitPendingInput(DocumentSession* session)
     if (const int index = tabOf(session); index >= 0)
         m_documents[static_cast<std::size_t>(index)].view->viewport().finishInteraction();
     m_designPanel->commitPendingEdits();
-    // Text fields in the panels apply their content when they lose the focus.
+    commitFocusedField(true);
+}
+
+void MainWindow::commitFocusedField(bool keepFocus)
+{
     if (const QPointer<QWidget> editor = QApplication::focusWidget();
         qobject_cast<QLineEdit*>(editor) || qobject_cast<QPlainTextEdit*>(editor)) {
         editor->clearFocus();
-        if (editor && editor->isVisible())
+        if (keepFocus && editor && editor->isVisible())
             editor->setFocus();
     }
 }
@@ -1104,6 +1118,9 @@ void MainWindow::rememberDirectory(const QString& path)
 
 void MainWindow::onCurrentTabChanged()
 {
+    // Before the panels turn to the other design: what was typed belongs to the
+    // previous one. Without the focus, the field then shows the new design's text.
+    commitFocusedField(false);
     DocumentSession* session = currentSession();
     Q_EMIT currentSessionChanged(session);
     m_colorPanel->setSession(session);

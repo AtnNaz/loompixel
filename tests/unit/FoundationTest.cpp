@@ -126,6 +126,22 @@ TEST(Document, PreviewLeavesTheDocumentAlone)
     document.removeObserver(&recorder);
 }
 
+TEST(Document, LockedDocumentRefusesEveryChange)
+{
+    Document document(DocumentState::create({30, 30}, kWhite));
+    DocumentState next = document.snapshot();
+    next.layers[0].pixels.fill(kInk);
+    ASSERT_TRUE(document.apply(next, "Fill"));
+    document.setLocked(true);
+    EXPECT_FALSE(document.canUndo());
+    EXPECT_FALSE(document.undo());
+    EXPECT_FALSE(document.beginPixelEdit(1, "x"));
+    EXPECT_FALSE(document.setPalette({}, "x"));
+    EXPECT_FALSE(document.resizeCanvas({5, 5}, {}));
+    document.setLocked(false);
+    EXPECT_TRUE(document.undo());
+}
+
 TEST(Document, RapportViewIsNotHistoryButTheRepeatIs)
 {
     Document document(DocumentState::create({30, 30}, kWhite));
