@@ -2,6 +2,8 @@
 
 #include "color_operations/ColorCounting.h"
 #include "production/Json.h"
+#include "production/PileStorage.h"
+#include "textile/PileCarpet.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,7 +53,8 @@ bool allAvailable(std::initializer_list<const Quantity*> inputs)
 class Analysis {
 public:
     Analysis(const Measurement& design, const ProductionData& data, const std::string& decimalPoint)
-        : m_design(design), m_data(data), m_point(decimalPoint)
+        : m_design(design), m_data(data), m_point(decimalPoint),
+          m_pile(design.pile && data.construction != Construction::FlatWoven ? &*design.pile : nullptr)
     {
     }
 
@@ -117,6 +120,10 @@ private:
         const std::vector<std::string> noTufts{"a flat woven design has no tufts"};
         if (!pile) {
             r.tuftsPerArea = unavailable("per m²", noTufts);
+        } else if (m_pile) {
+            const double x = m_design.properties.pixelsPerInchX / 0.0254 * m_pile->tuftsPerPixelX;
+            const double y = m_design.properties.pixelsPerInchY / 0.0254 * m_pile->tuftsPerPixelY;
+            r.tuftsPerArea = calculated(x * y, "per m²", "from the frames: " + text(x) + " tufts/m × " + text(y) + " tufts/m");
         } else if (m_data.tuftSource == TuftSource::Pixels) {
             const double x = m_design.properties.pixelsPerInchX / 0.0254;
             const double y = m_design.properties.pixelsPerInchY / 0.0254;
@@ -208,24 +215,94 @@ private:
         color.share = total == 0 ? 0.0 : double(color.pixels) / double(total);
         const std::string share = text(color.share * 100.0) + " %";
         color.area = known(ValueKind::Measured, area.value * color.share, "m²", share + " × " + text(area));
+        const PileMeasurement::Color* pile = pileOf(color);
         if (color.yarn == kNoYarn) {
             color.length = calculated(0.0, "m", "no yarn");
             color.mass = calculated(0.0, "g", "no yarn");
         } else {
-            const Quantity& perArea = m_result.lengthPerArea;
+            Quantity perArea = m_result.lengthPerArea;
+            if (pile && pile->height && m_data.lengthMethod == LengthMethod::PileGeometry && perArea.available()) {
+                // Its own height; the rest is as for the whole carpet.
+                color.ownHeight = true;
+                perArea.value = m_result.tuftsPerArea.value * (2.0 * *pile->height + *m_data.backLength) / 1000.0;
+            }
             color.length = perArea.available()
                 ? calculated(area.value * color.share * perArea.value, "m",
                              share + " × " + text(area) + " × " + text(perArea))
                 : unavailable("m", perArea.missing);
-            if (const Yarn* yarn = m_data.findYarn(color.yarn)) {
-                color.mass = massOf(color.length, texOf(*yarn));
-            } else {
-                std::vector<std::string> missing{color.others ? "reduce the number of colours" : "assign a yarn to this colour"};
-                addMissing(missing, color.length.missing);
-                color.mass = unavailable("g", std::move(missing));
-            }
+            setMass(color);
         }
         m_result.colors.push_back(std::move(color));
+    }
+    void setMass(ColorResult& color) const
+    {
+        if (const Yarn* yarn = m_data.findYarn(color.yarn)) {
+            color.mass = massOf(color.length, texOf(*yarn));
+            return;
+        }
+        std::vector<std::string> missing{color.others ? "reduce the number of colours" : "assign a yarn to this colour"};
+        addMissing(missing, color.length.missing);
+        color.mass = unavailable("g", std::move(missing));
+    }
+
+    [[nodiscard]] const PileMeasurement::Color* pileOf(const ColorResult& color) const
+    {
+        if (!m_pile || color.others)
+            return nullptr;
+        const auto found = std::find_if(m_pile->colors.begin(), m_pile->colors.end(),
+                                        [&](const PileMeasurement::Color& entry) { return entry.design == color.color; });
+        return found == m_pile->colors.end() ? nullptr : &*found;
+    }
+    /// The yarn chosen for a colour of the design, or for the pile yarn that makes it.
+    [[nodiscard]] YarnId yarnOf(const ColorResult& color) const
+    {
+        const PileMeasurement::Color* pile = pileOf(color);
+        if (pile && !pile->yarn)
+            return kNoYarn; // the ground shows
+        if (const std::optional<YarnId> own = m_data.yarnFor(color.color))
+            return *own;
+        return pile ? m_data.yarnFor(*pile->yarn).value_or(kNoChoice) : kNoChoice;
+    }
+    /// The yarn of the threads of one colour in the frames.
+    [[nodiscard]] YarnId yarnOfThreads(Rgba8 yarn) const
+    {
+        if (const std::optional<YarnId> own = m_data.yarnFor(yarn))
+            return *own;
+        for (const PileMeasurement::Color& color : m_pile->colors) {
+            if (color.yarn == yarn) {
+                if (const std::optional<YarnId> used = m_data.yarnFor(color.design))
+                    return *used;
+            }
+        }
+        return kNoChoice;
+    }
+
+    void deadYarn()
+    {
+        const double height = pixelsToLength(m_design.size.height, m_design.properties.pixelsPerInchY, LengthUnit::Millimeter);
+        const double spacing = height / (double(m_design.size.height) * m_pile->tuftsPerPixelY);
+        const Quantity crimp = entered(m_pile->deadCrimp, "%", "enter the crimp of the dead yarn with the frames of the pile carpet");
+        for (const PileMeasurement::Dead& dead : m_pile->dead) {
+            if (dead.tufts == 0)
+                continue;
+            ColorResult result;
+            result.color = dead.yarn;
+            result.dead = true;
+            result.yarn = yarnOfThreads(dead.yarn);
+            result.area = known(ValueKind::Measured, 0.0, "m²", {});
+            if (result.yarn == kNoYarn) {
+                result.length = calculated(0.0, "m", "no yarn");
+                result.mass = calculated(0.0, "g", "no yarn");
+            } else {
+                result.length = crimp.available()
+                    ? calculated(double(dead.tufts) * spacing * (1.0 + crimp.value / 100.0) / (m_pile->faceToFace ? 2000.0 : 1000.0), "m",
+                                 text(double(dead.tufts)) + " dead tufts × " + text(spacing) + " mm × (1 + " + text(crimp) + ") ÷ 1000"
+                                     + (m_pile->faceToFace ? " ÷ 2 carpets" : ""))
+                    : unavailable("m", crimp.missing);
+                setMass(result);
+            }
+            m_result.colors.push_back(std::move(result));
+        }
     }
 
     void colors()
@@ -235,7 +312,7 @@ private:
             color.color = measured.color;
             color.name = measured.name;
             color.pixels = measured.pixels;
-            color.yarn = m_data.yarnFor(measured.color).value_or(kNoChoice);
+            color.yarn = yarnOf(color);
             addColor(std::move(color));
         }
         if (m_design.otherPixels > 0) {
@@ -244,6 +321,8 @@ private:
             others.pixels = m_design.otherPixels;
             addColor(std::move(others));
         }
+        if (m_pile)
+            deadYarn();
     }
 
     /// Sum of the available parts, or everything that is missing in the others.
@@ -351,8 +430,15 @@ private:
     {
         std::vector<Message>& list = m_result.warnings;
         const auto open = std::count_if(m_result.colors.begin(), m_result.colors.end(), [](const ColorResult& color) {
-            return color.yarn == kNoChoice && !color.others;
+            return color.yarn == kNoChoice && !color.others && !color.dead && color.pixels > 0;
         });
+        if (!m_design.pileProblem.empty())
+            list.push_back({m_design.pileProblem, {}});
+        if (m_pile && m_pile->missing > 0)
+            list.push_back({"%1 tufts stand where no frame has their yarn. They are counted all the same.", std::to_string(m_pile->missing)});
+        if (m_pile && m_pile->substituted > 0)
+            list.push_back({"%1 tufts are made with a similar yarn. They are counted with the yarn of their colour.",
+                            std::to_string(m_pile->substituted)});
         if (open > 0)
             list.push_back({"Colours without a yarn: %1.", std::to_string(open)});
         if (m_design.otherPixels > 0)
@@ -372,7 +458,7 @@ private:
         if ((m_data.weftDensity || m_data.weftCrimp) && m_data.weftYarn == kNoChoice)
             list.push_back({"No yarn is chosen for the weft, so the totals leave it out.", {}});
         for (const MeasuredColor& color : m_design.colors) {
-            if (color.pixels < 10)
+            if (color.pixels > 0 && color.pixels < 10)
                 list.push_back({"The colour %1 covers fewer than 10 pixels. It may be a leftover.", toHex(color.color)});
             if (list.size() >= 50)
                 break;
@@ -385,11 +471,17 @@ private:
         list.push_back("One piece is the whole design at its physical size.");
         list.push_back("A colour takes yarn in proportion to its share of the pixels.");
         if (m_data.construction != Construction::FlatWoven && m_data.lengthMethod != LengthMethod::PerArea) {
-            if (m_data.tuftSource == TuftSource::Pixels)
+            if (m_data.tuftSource == TuftSource::Pixels && !m_pile)
                 list.push_back("One pixel is one tuft or knot.");
             if (m_data.lengthMethod == LengthMethod::PileGeometry)
                 list.push_back("A tuft takes twice the pile height plus the yarn in the back. Shearing loss is not included "
                                "unless it is part of the waste.");
+        }
+        if (m_pile) {
+            list.push_back("The number of tufts and the dead yarn follow from the frames of the pile carpet.");
+            list.push_back("Dead yarn runs straight in the ground from tuft to tuft, longer by its crimp.");
+            if (m_pile->faceToFace)
+                list.push_back("Of two carpets woven face to face, each is one piece and contains half of the dead yarn.");
         }
         if (m_data.warpYarn != kNoChoice || m_data.weftYarn != kNoChoice)
             list.push_back("Crimp is the extra length of the yarn, as a percentage of the length of the fabric. Selvedges, "
@@ -401,6 +493,7 @@ private:
     const Measurement& m_design;
     const ProductionData& m_data;
     std::string m_point;
+    const PileMeasurement* m_pile;
     ProductionResult m_result;
 };
 
@@ -457,6 +550,47 @@ std::string shortNumber(double value, const std::string& decimalPoint)
     return text == "-0" ? "0" : text;
 }
 
+namespace {
+
+/// Adds what the frames of a pile carpet do. Problems with them do not keep the rest
+/// from being calculated.
+Status measurePile(const DocumentState& state, Measurement& result, const OperationContext& context)
+{
+    const Result<PileCarpet> carpet = pileCarpet(state);
+    if (carpet && carpet.value().frames.empty())
+        return okStatus();
+    const Result<PilePlan> plan = carpet ? PilePlan::build(state, carpet.value(), context) : Result<PilePlan>(carpet.error());
+    if (!plan) {
+        if (plan.error().code == ErrorCode::Cancelled)
+            return plan.error();
+        result.pileProblem = plan.error().message;
+        return okStatus();
+    }
+    PileMeasurement pile;
+    pile.tuftsPerPixelX = carpet.value().tuftsPerPixelX;
+    pile.tuftsPerPixelY = carpet.value().tuftsPerPixelY;
+    pile.faceToFace = carpet.value().faceToFace;
+    pile.deadCrimp = carpet.value().deadCrimp;
+    for (const PilePlan::DesignColor& color : plan.value().colors()) {
+        pile.colors.push_back({color.rule.design, color.rule.yarn, color.rule.height});
+        pile.missing += color.missing;
+        pile.substituted += color.substituted;
+    }
+    for (const PilePlan::ThreadUse& use : plan.value().threads()) {
+        auto dead = std::find_if(pile.dead.begin(), pile.dead.end(), [&](const PileMeasurement::Dead& entry) { return entry.yarn == use.color; });
+        if (dead == pile.dead.end())
+            dead = pile.dead.insert(pile.dead.end(), {use.color, 0});
+        dead->tufts += use.dead;
+        const bool known = std::any_of(result.colors.begin(), result.colors.end(), [&](const MeasuredColor& color) { return color.color == use.color; });
+        if (!known && result.colors.size() < kMaxProductionColors)
+            result.colors.push_back({use.color, {}, 0});
+    }
+    result.pile = std::move(pile);
+    return okStatus();
+}
+
+} // namespace
+
 Result<Measurement> measureDesign(const DocumentState& state, const OperationContext& context)
 {
     const Result<ColorCounts> counted = countColors(state, CountedPixels::Design, context);
@@ -491,6 +625,8 @@ Result<Measurement> measureDesign(const DocumentState& state, const OperationCon
         colors.resize(kMaxProductionColors);
         colors.shrink_to_fit();
     }
+    if (const Status status = measurePile(state, result, context); !status)
+        return status.error();
     for (MeasuredColor& color : colors) {
         if (const auto index = state.palette.indexOf(color.color))
             color.name = state.palette.entries[*index].name;
@@ -535,7 +671,8 @@ std::string productionCsv(const Measurement& design, const ProductionData& data,
     line("construction", {}, "warp length", result.warpLength);
     line("construction", {}, "weft length", result.weftLength);
     for (const ColorResult& color : result.colors) {
-        const std::string item = color.others ? std::string("other colours")
+        const std::string item = color.dead ? toHex(color.color) + " dead yarn"
+                               : color.others ? std::string("other colours")
                                               : toHex(color.color) + (color.name.empty() ? "" : " " + color.name);
         const Yarn* yarn = data.findYarn(color.yarn);
         Quantity share;

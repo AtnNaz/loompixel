@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,13 @@
 //   ground length     = threads per cm x 100 x piece area x (1 + crimp)
 //   mass              = length x linear density (tex = g per 1000 m)
 //   order quantity    = quantity x pieces x (1 + waste)
+//
+// With frames of a pile carpet (textile/PileCarpet.h) the tufts follow from the
+// pixels, and the yarn that lies dead in the ground is added:
+//
+//   dead length       = dead tufts x spacing of the tufts along the carpet x (1 + crimp)
+//                       ÷ 2 for two carpets face to face, which share the dead yarn
+//
 //   cost              = order mass x price per kg
 
 namespace loom::production {
@@ -53,6 +61,29 @@ struct MeasuredColor {
     friend bool operator==(const MeasuredColor&, const MeasuredColor&) = default;
 };
 
+/// The part of a pile carpet with frames that the analysis needs.
+struct PileMeasurement {
+    struct Color {
+        Rgba8 design;
+        std::optional<Rgba8> yarn;    ///< nothing: no pile
+        std::optional<double> height; ///< mm, if not that of the whole carpet
+        friend bool operator==(const Color&, const Color&) = default;
+    };
+    struct Dead {
+        Rgba8 yarn;
+        std::uint64_t tufts = 0; ///< places along its threads where another one makes the pile
+        friend bool operator==(const Dead&, const Dead&) = default;
+    };
+    int tuftsPerPixelX = 1;
+    int tuftsPerPixelY = 1;
+    bool faceToFace = false;
+    std::optional<double> deadCrimp; ///< percent
+    std::vector<Color> colors;
+    std::vector<Dead> dead;
+    std::uint64_t missing = 0;     ///< tufts for which no frame has the yarn
+    std::uint64_t substituted = 0; ///< tufts made with a similar yarn
+};
+
 /// All that the analysis needs to know about the design. Counting the colours is
 /// slow for large designs; everything after that is not.
 struct Measurement {
@@ -64,6 +95,10 @@ struct Measurement {
     std::uint64_t otherPixels = 0;       ///< of the colours not listed
     std::uint64_t transparent = 0;
     std::uint64_t semiTransparent = 0;   ///< counted with their colour as well
+    /// Of designs with frames. The colours then include the yarns of the frames that
+    /// the design does not use, with no pixels.
+    std::optional<PileMeasurement> pile;
+    std::string pileProblem; ///< why the frames could not be used
 
     [[nodiscard]] std::uint64_t totalPixels() const { return static_cast<std::uint64_t>(size.area()); }
 };
@@ -74,6 +109,8 @@ struct ColorResult {
     std::string name;
     std::uint64_t pixels = 0;
     bool others = false; ///< the colours beyond the limit, together
+    bool dead = false;   ///< yarn of this colour that lies in the ground
+    bool ownHeight = false; ///< its length does not follow from the yarn per area
     YarnId yarn = kNoChoice; ///< kNoYarn if the ground shows
     double share = 0.0;  ///< of all pixels, 0..1
     Quantity area;       ///< m²

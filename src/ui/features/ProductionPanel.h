@@ -94,6 +94,7 @@ private:
     std::optional<production::Measurement> m_measurement;
     production::ProductionResult m_result;
     bool m_stale = true;    ///< the pixels changed since the last count
+    std::string m_countedPile; ///< the frames that m_measurement is about
     bool m_loading = false; ///< widgets are being filled
     std::vector<production::Yarn> m_shownYarns;
     std::vector<production::MeasuredColor> m_shownColors;

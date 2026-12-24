@@ -17,6 +17,7 @@ void installFeatures(FeatureHost& host)
     installMotifsFeature(host);
     installMacrosFeature(host);
     installTextileFeature(host);
+    installPileFeature(host);
     installProductionFeature(host);
     installReportsFeature(host);
     installSimulationFeature(host);

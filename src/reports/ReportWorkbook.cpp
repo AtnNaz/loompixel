@@ -232,10 +232,12 @@ private:
                 s.setText(row, Code, QString::fromStdString(toHex(color.color)));
                 s.setText(row, ColorName, QString::fromStdString(color.name));
             }
+            if (color.dead)
+                s.setText(row, ColorName, reportText("Dead yarn"));
             measured(row, color.pixels);
             s.setText(row, ColorYarn, m_c.yarnName(color.yarn));
             const bool none = color.yarn == production::kNoYarn;
-            put(s, row, Length, color.length, none ? QString() : at(row, Area) + u'*' + onSummary(m_perArea), kOne);
+            put(s, row, Length, color.length, none || color.dead || color.ownHeight ? QString() : at(row, Area) + u'*' + onSummary(m_perArea), kOne);
             put(s, row, Mass, color.mass, none ? QString() : at(row, Length) + u'*' + m_yarns.reference(yarnRow(color.yarn), Tex) + u"/1000"_s, kOne);
             s.setText(row, ColorSource, sources(color.length, color.mass, reportText("Length: %1; mass: %2")));
             s.setText(row, ColorRemark, remark(color.mass), wrapping());

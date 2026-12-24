@@ -816,7 +816,8 @@ private:
         QList<Row> rows;
         for (const production::ColorResult& color : r.colors) {
             Row row{color.others ? Cell{reportText("Other colours")} : Cell{QString::fromStdString(toHex(color.color)), color.color},
-                    Cell{m_c.yarnName(color.yarn)}, Cell{m_c.number(color.share * 100.0, 2) + u" %"_s},
+                    Cell{m_c.yarnName(color.yarn)},
+                    Cell{color.dead ? reportText("Dead yarn") : m_c.number(color.share * 100.0, 2) + u" %"_s},
                     Cell{m_c.valueText(color.length)}, Cell{m_c.valueText(color.mass)}};
             if (block.formulas)
                 row << Cell{QString::fromStdString(color.length.formula)

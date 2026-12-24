@@ -11,6 +11,7 @@ loom_add_module(textile
         textile/JacquardJob.cpp textile/JacquardJob.h
         textile/LiftPlan.cpp textile/LiftPlan.h
         textile/LiftPlanBuilder.cpp textile/LiftPlanBuilder.h
+        textile/PileCarpet.cpp textile/PileCarpet.h
         textile/PlanCheck.cpp textile/PlanCheck.h
         textile/PlanRenderer.cpp textile/PlanRenderer.h
         textile/TextileData.cpp textile/TextileData.h
@@ -22,6 +23,7 @@ loom_add_module(textile
 loom_add_module(textile_files QT
     SOURCES
         textile/JacquardFiles.cpp textile/JacquardFiles.h
+        textile/PileFiles.cpp textile/PileFiles.h
         textile/TextileJson.cpp textile/TextileJson.h
         textile/TextileLibrary.cpp textile/TextileLibrary.h
     DEPENDS loom::textile loom::database Qt6::Core Qt6::Gui)

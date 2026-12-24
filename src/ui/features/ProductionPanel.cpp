@@ -1,6 +1,7 @@
 #include "ui/features/ProductionPanel.h"
 
 #include "files/SaveFile.h"
+#include "production/PileStorage.h"
 #include "reports/ReportContent.h"
 #include "ui/ColorPanel.h"
 #include "ui/EngineText.h"
@@ -90,6 +91,13 @@ void prepareTable(QTableWidget& table, const QStringList& titles)
     table.setWordWrap(false);
 }
 
+/// The frames of a pile carpet as they are stored, or nothing.
+std::string storedPile(const DocumentState& state)
+{
+    const auto found = state.extensions.find(kPileExtension);
+    return found == state.extensions.end() ? std::string() : found->second;
+}
+
 } // namespace
 
 ProductionPanel::ProductionPanel(FeatureHost& host, QWidget* parent)
@@ -139,6 +147,10 @@ ProductionPanel::ProductionPanel(FeatureHost& host, QWidget* parent)
     m_host.onDocumentChanged(this, [this](DocumentSession&, const DocumentChange& change) {
         if (!change.pixels.isEmpty() || change.canvasSize || change.layers || change.palette)
             m_stale = true;
+        if (change.extensions && m_session && storedPile(m_session->document().state()) != m_countedPile) {
+            m_stale = true; // the frames decide about tufts and dead yarn
+            m_countSoon.start();
+        }
         if (m_stale && (!change.pixels.isEmpty() || change.canvasSize || change.layers || change.palette || change.history))
             m_countSoon.start();
         if (change.extensions || change.properties)
@@ -435,6 +447,7 @@ void ProductionPanel::count()
         return; // comes back when shown, or when the stroke ends
     m_countSoon.stop();
     m_stale = false;
+    m_countedPile = storedPile(m_session->document().state());
     m_count.start<Measurement>(
         [state = m_session->document().snapshot()](const OperationContext& context) { return measureDesign(state, context); },
         [this](Result<Measurement> result) {
@@ -503,8 +516,10 @@ void ProductionPanel::showInputs()
         m_currency->setText(QString::fromStdString(m_data.currency));
 
     const bool pile = m_data.construction != Construction::FlatWoven;
-    m_form->setRowVisible(m_tuftSource, pile);
-    m_form->setRowVisible(m_tuftRow, pile && m_data.tuftSource == TuftSource::Entered);
+    // With frames the tufts follow from the design.
+    const bool framed = pile && m_measurement && m_measurement->pile;
+    m_form->setRowVisible(m_tuftSource, pile && !framed);
+    m_form->setRowVisible(m_tuftRow, pile && !framed && m_data.tuftSource == TuftSource::Entered);
     m_form->setRowVisible(m_numbers["pileHeight"], pile && m_data.lengthMethod == LengthMethod::PileGeometry);
     m_form->setRowVisible(m_numbers["backLength"], pile && m_data.lengthMethod == LengthMethod::PileGeometry);
     m_form->setRowVisible(m_numbers["lengthPerTuft"], pile && m_data.lengthMethod == LengthMethod::PerTuft);
@@ -751,6 +766,8 @@ void ProductionPanel::showResults()
 
     QTreeWidgetItem* colors = group(u"colors"_s, tr("Colours"));
     for (const ColorResult& color : r.colors) {
+        if (color.dead)
+            continue; // below, on its own
         const QString hex = QString::fromStdString(toHex(color.color));
         Quantity share = measured(color.share * 100.0, "%");
         share.formula = color.area.formula;
@@ -765,6 +782,18 @@ void ProductionPanel::showResults()
         add(item, u"area"_s, tr("Area"), color.area);
         add(item, u"length"_s, tr("Length per piece"), color.length);
         add(item, u"mass"_s, tr("Mass per piece"), color.mass);
+    }
+
+    if (std::any_of(r.colors.begin(), r.colors.end(), [](const ColorResult& color) { return color.dead; })) {
+        QTreeWidgetItem* dead = group(u"dead"_s, tr("Dead yarn"));
+        for (const ColorResult& color : r.colors) {
+            if (!color.dead)
+                continue;
+            const QString hex = QString::fromStdString(toHex(color.color));
+            QTreeWidgetItem* item = add(dead, hex, hex, color.length);
+            item->setIcon(0, colorIcon(color.color));
+            add(item, u"mass"_s, tr("Mass per piece"), color.mass);
+        }
     }
 
     QTreeWidgetItem* yarns = group(u"yarns"_s, tr("Yarns"));
