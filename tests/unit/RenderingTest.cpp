@@ -4,6 +4,7 @@
 #include "rendering/SoftwareRenderer.h"
 #include "rendering/TilePyramid.h"
 #include "rendering/ViewTransform.h"
+#include "rendering/VisibleTiles.h"
 
 #include <gtest/gtest.h>
 
@@ -28,13 +29,19 @@ std::vector<RenderTileKey> allTiles(const TilePyramid& pyramid, int level)
     return keys;
 }
 
+std::vector<RenderTileKey> tilesFor(const ViewTransform& view, const RapportLayout& layout)
+{
+    return distinctTiles(visibleInstances(view, layout));
+}
+
 std::vector<Rgba8> renderFrame(const DocumentState& state, const ViewTransform& view, const ViewStyle& style)
 {
+    const RapportLayout layout(state.rapport, state.size);
     TilePyramid pyramid;
     pyramid.setSource(&state);
-    EXPECT_TRUE(pyramid.prepare(view.visibleTiles(), kNoDeadline));
+    EXPECT_TRUE(pyramid.prepare(tilesFor(view, layout), kNoDeadline));
     std::vector<Rgba8> frame(static_cast<std::size_t>(view.viewport().area()));
-    renderViewport(pyramid, view, style, Rect::fromSize(view.viewport()), frame.data(), view.viewport().width);
+    renderViewport(pyramid, view, layout, style, Rect::fromSize(view.viewport()), frame.data(), view.viewport().width);
     return frame;
 }
 
@@ -218,9 +225,9 @@ TEST(ViewTransform, CanvasCannotLeaveTheViewport)
 {
     ViewTransform view = viewOf({500, 500}, {800, 600}, 1.0, {0, 0});
     view.panBy(1e6, -1e6);
-    EXPECT_FALSE(view.visibleCanvasRect().isEmpty());
+    EXPECT_FALSE(view.visibleRect().isEmpty());
     view.panBy(-1e7, 1e7);
-    EXPECT_FALSE(view.visibleCanvasRect().isEmpty());
+    EXPECT_FALSE(view.visibleRect().isEmpty());
 }
 
 TEST(ViewTransform, ZoomStepsAreMonotonicAndBounded)
@@ -243,7 +250,7 @@ TEST(ViewTransform, FitShowsTheWholeCanvas)
     view.setViewport({800, 600});
     view.setCanvas({5000, 1000});
     view.fit(20);
-    EXPECT_EQ(view.visibleCanvasRect(), (Rect{0, 0, 5000, 1000}));
+    EXPECT_EQ(view.visibleRect(), (Rect{0, 0, 5000, 1000}));
     view.setCanvas({10, 10});
     view.fit(20);
     EXPECT_EQ(view.zoom(), std::floor(view.zoom()));
@@ -314,11 +321,12 @@ TEST(SoftwareRenderer, PartialRedrawEqualsFullRedraw)
         ViewTransform view = viewOf(document.size(), {400, 300}, zoom, {-20, -10});
         ViewStyle style;
         style.pixelGrid.visible = true;
+        const RapportLayout layout = RapportLayout::single(document.size());
         TilePyramid pyramid;
         pyramid.setSource(&document.state());
-        pyramid.prepare(view.visibleTiles(), kNoDeadline);
+        pyramid.prepare(tilesFor(view, layout), kNoDeadline);
         std::vector<Rgba8> frame(400 * 300);
-        renderViewport(pyramid, view, style, {0, 0, 400, 300}, frame.data(), 400);
+        renderViewport(pyramid, view, layout, style, {0, 0, 400, 300}, frame.data(), 400);
 
         const Rect dirty{20, 15, 9, 6};
         const auto edit = document.beginPixelEdit(2, "edit");
@@ -326,8 +334,8 @@ TEST(SoftwareRenderer, PartialRedrawEqualsFullRedraw)
             edit->fillSpan(y, dirty.left(), dirty.right(), {255, 0, static_cast<std::uint8_t>(zoom * 10), 255});
         edit->commit();
         pyramid.invalidate(dirty);
-        pyramid.prepare(view.visibleTiles(), kNoDeadline);
-        renderViewport(pyramid, view, style, view.deviceRegion(dirty), frame.data(), 400);
+        pyramid.prepare(tilesFor(view, layout), kNoDeadline);
+        renderViewport(pyramid, view, layout, style, view.deviceRegion(dirty), frame.data(), 400);
         EXPECT_TRUE(frame == renderFrame(document.state(), view, style)) << "zoom " << zoom;
     }
 }

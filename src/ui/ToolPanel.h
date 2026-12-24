@@ -8,9 +8,10 @@ class QButtonGroup;
 class QLabel;
 class QSlider;
 class QSpinBox;
-class QStackedWidget;
 
 namespace loom::ui {
+
+class ParamForm;
 
 /// Settings of the current tool.
 class ToolPanel final : public QWidget {
@@ -20,18 +21,17 @@ public:
     explicit ToolPanel(EditorState& editor, QWidget* parent = nullptr);
 
 private:
-    void showTool(ToolId tool);
+    void showTool();
     void showTip(BrushTip tip);
 
     EditorState& m_editor;
     QLabel* m_title;
-    QStackedWidget* m_pages;
+    QWidget* m_tipBox;
+    ParamForm* m_options;
     QLabel* m_hint;
     QSpinBox* m_size;
     QSlider* m_slider;
     QButtonGroup* m_shape;
 };
-
-[[nodiscard]] QString toolName(ToolId tool);
 
 } // namespace loom::ui

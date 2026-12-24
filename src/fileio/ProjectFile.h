@@ -15,7 +15,7 @@ namespace loom {
 namespace project {
 
 inline constexpr int kFormatMajor = 1;
-inline constexpr int kFormatMinor = 0;
+inline constexpr int kFormatMinor = 1;
 
 struct Loaded {
     DocumentState state;

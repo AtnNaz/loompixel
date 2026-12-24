@@ -7,6 +7,7 @@
 #include "fileio/ImageFile.h"
 #include "fileio/ProjectFile.h"
 #include "rendering/SoftwareRenderer.h"
+#include "rendering/VisibleTiles.h"
 #include "tools/Tool.h"
 
 #include <QBuffer>
@@ -64,6 +65,9 @@ int main()
     report("Snapshot of the document for saving", nothing, [&] { copy = document.snapshot(); });
     copy = {};
 
+    const RapportLayout layout = RapportLayout::single(large);
+    ToolRegistry tools;
+    registerBasicTools(tools);
     TilePyramid pyramid(4096);
     std::vector<Rgba8> frame(3840 * 2160);
     const ViewStyle style;
@@ -71,30 +75,30 @@ int main()
         const ViewTransform view = viewOf(large, zoom);
         report((std::string("Prepare all visible tiles, empty cache, ") + label).c_str(),
                [&] { pyramid.setSource(&document.state()); },
-               [&] { pyramid.prepare(view.visibleTiles(), kNoDeadline); });
+               [&] { pyramid.prepare(distinctTiles(visibleInstances(view, layout)), kNoDeadline); });
         report((std::string("CPU frame, tiles cached, ") + label).c_str(), nothing, [&] {
-            renderViewport(pyramid, view, style, {0, 0, 3840, 2160}, frame.data(), 3840);
+            renderViewport(pyramid, view, layout, style, {0, 0, 3840, 2160}, frame.data(), 3840);
         });
     }
 
     for (const auto& [zoom, label] : {std::pair{1.0, "100 %"}, {1.0 / 8, "12.5 %"}}) {
         const ViewTransform view = viewOf(large, zoom);
         pyramid.setSource(&document.state());
-        pyramid.prepare(view.visibleTiles(), kNoDeadline);
+        pyramid.prepare(distinctTiles(visibleInstances(view, layout)), kNoDeadline);
         std::unique_ptr<ToolInteraction> stroke;
         int step = 0;
         report((std::string("One pencil move of 40 px, 9 px round, incl. redraw, ") + label).c_str(),
                [&] {
                    if (!stroke)
-                       stroke = beginInteraction(ToolId::Pencil, {document, {kBlack, {9, BrushShape::Round}}, {}, {}},
-                                                 {8000, 8000});
+                       stroke = tools.find("pencil")->begin({.document = document, .tip = {9, BrushShape::Round}},
+                                                              {.position = {8000, 8000}});
                },
                [&] {
                    const Rect dirty{8000 + step * 40 - 5, 8000 - 5, 51, 11};
-                   stroke->moveTo({8000 + ++step * 40, 8000});
+                   stroke->dragged({.position = {8000.0 + ++step * 40, 8000}});
                    pyramid.invalidate(dirty);
-                   pyramid.prepare(view.visibleTiles(), kNoDeadline);
-                   renderViewport(pyramid, view, style, view.deviceRegion(dirty), frame.data(), 3840);
+                   pyramid.prepare(distinctTiles(visibleInstances(view, layout)), kNoDeadline);
+                   renderViewport(pyramid, view, layout, style, view.deviceRegion(dirty), frame.data(), 3840);
                });
         stroke->cancel();
     }

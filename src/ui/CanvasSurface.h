@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/Geometry.h"
+#include "rapport/Rapport.h"
 #include "rendering/TilePyramid.h"
 #include "rendering/ViewStyle.h"
 #include "rendering/ViewTransform.h"
@@ -19,6 +20,7 @@ namespace loom::ui {
 struct CanvasScene {
     TilePyramid pyramid;
     ViewTransform view;
+    RapportLayout layout;
     ViewStyle style;
 };
 

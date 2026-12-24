@@ -1,6 +1,8 @@
 #include "tools/Tool.h"
 
-#include <cstdlib>
+#include <algorithm>
+#include <cassert>
+#include <cmath>
 
 namespace loom {
 namespace {
@@ -16,33 +18,13 @@ public:
         m_edit->flush();
     }
 
-    void moveTo(Point target) override
+    void dragged(const PointerSample& sample) override
     {
-        if (target == m_last)
-            return;
-        // Bresenham, skipping the start pixel, which is already stamped.
-        const int dx = std::abs(target.x - m_last.x);
-        const int dy = -std::abs(target.y - m_last.y);
-        const int stepX = m_last.x < target.x ? 1 : -1;
-        const int stepY = m_last.y < target.y ? 1 : -1;
-        int error = dx + dy;
-        Point p = m_last;
-        while (p != target) {
-            const int doubled = 2 * error;
-            if (doubled >= dy) {
-                error += dy;
-                p.x += stepX;
-            }
-            if (doubled <= dx) {
-                error += dx;
-                p.y += stepY;
-            }
-            stampAt(p);
-        }
+        const Point target = sample.pixel();
+        traceLine(m_last, target, [this](Point p) { stampAt(p); });
         m_last = target;
         m_edit->flush();
     }
-
     void finish() override { m_edit->commit(); }
     void cancel() override { m_edit->cancel(); }
 
@@ -61,10 +43,10 @@ private:
 
 class PickerInteraction final : public ToolInteraction {
 public:
-    PickerInteraction(ToolContext context, Point start) : m_context(std::move(context)) { moveTo(start); }
-    void moveTo(Point pixel) override
+    PickerInteraction(ToolContext context, const PointerSample& start) : m_context(std::move(context)) { dragged(start); }
+    void dragged(const PointerSample& sample) override
     {
-        const std::optional<Rgba8> color = pickColor(m_context.document.state(), pixel);
+        const std::optional<Rgba8> color = pickColor(m_context.document.state(), sample.pixel());
         if (color && m_context.colorPicked)
             m_context.colorPicked(*color);
     }
@@ -75,38 +57,96 @@ private:
     ToolContext m_context;
 };
 
-std::unique_ptr<ToolInteraction> beginStroke(const ToolContext& context, Point pixel, Rgba8 ink, const char* name)
+} // namespace
+
+Point PointerSample::pixel() const
 {
+    const auto toInt = [](double v) { return static_cast<int>(std::floor(std::clamp(v, -1e9, 1e9))); };
+    return {toInt(position.x), toInt(position.y)};
+}
+
+void ToolRegistry::add(ToolDescriptor tool)
+{
+    assert(!find(tool.id));
+    m_tools.push_back(std::move(tool));
+}
+
+const ToolDescriptor* ToolRegistry::find(const std::string& id) const
+{
+    const auto it = std::find_if(m_tools.begin(), m_tools.end(), [&](const ToolDescriptor& t) { return t.id == id; });
+    return it == m_tools.end() ? nullptr : &*it;
+}
+
+std::unique_ptr<PixelEdit> beginLayerEdit(const ToolContext& context, const std::string& undoName)
+{
+    const DocumentState& state = context.document.state();
     const Layer* layer = context.document.activeLayer();
     std::optional<ToolRefusal> refusal;
     if (!layer)
         refusal = ToolRefusal::NoLayer;
-    else if (!layer->visible)
+    else if (!state.isVisible(*layer))
         refusal = ToolRefusal::LayerHidden;
-    else if (layer->locked)
+    else if (state.isLocked(*layer))
         refusal = ToolRefusal::LayerLocked;
     if (refusal) {
         if (context.refused)
             context.refused(*refusal);
         return nullptr;
     }
-    std::unique_ptr<PixelEdit> edit = context.document.beginPixelEdit(layer->id, name);
-    if (!edit)
-        return nullptr;
-    return std::make_unique<FreehandInteraction>(std::move(edit), context.settings.tip, ink, pixel);
+    return context.document.beginPixelEdit(layer->id, undoName);
 }
 
-} // namespace
-
-std::unique_ptr<ToolInteraction> beginInteraction(ToolId tool, ToolContext context, Point pixel)
+void registerBasicTools(ToolRegistry& registry)
 {
-    switch (tool) {
-    case ToolId::Pencil: return beginStroke(context, pixel, context.settings.color, "Pencil");
-    case ToolId::Eraser: return beginStroke(context, pixel, kTransparent, "Eraser");
-    case ToolId::ColorPicker: return std::make_unique<PickerInteraction>(std::move(context), pixel);
-    case ToolId::Hand: return nullptr;
-    }
-    return nullptr;
+    const auto stroke = [](const char* name, bool erase) {
+        return [name, erase](const ToolContext& context, const PointerSample& start) -> std::unique_ptr<ToolInteraction> {
+            std::unique_ptr<PixelEdit> edit = beginLayerEdit(context, name);
+            if (!edit)
+                return nullptr;
+            return std::make_unique<FreehandInteraction>(std::move(edit), context.tip,
+                                                         erase ? kTransparent : context.color, start.pixel());
+        };
+    };
+    ToolDescriptor pencil;
+    pencil.id = "pencil";
+    pencil.label = "Pencil";
+    pencil.icon = "pencil";
+    pencil.shortcut = "B";
+    pencil.hint = "Drag to draw hard-edged pixels in the drawing colour.";
+    pencil.usesTip = true;
+    pencil.begin = stroke("Pencil", false);
+    registry.add(std::move(pencil));
+
+    ToolDescriptor eraser;
+    eraser.id = "eraser";
+    eraser.label = "Eraser";
+    eraser.icon = "eraser";
+    eraser.shortcut = "E";
+    eraser.hint = "Drag to make pixels of the current layer transparent.";
+    eraser.usesTip = true;
+    eraser.begin = stroke("Eraser", true);
+    registry.add(std::move(eraser));
+
+    ToolDescriptor picker;
+    picker.id = "picker";
+    picker.label = "Colour Picker";
+    picker.icon = "picker";
+    picker.shortcut = "I";
+    picker.hint = "Click or drag on the design to take a colour from it.";
+    picker.group = 90;
+    picker.begin = [](ToolContext context, const PointerSample& start) -> std::unique_ptr<ToolInteraction> {
+        return std::make_unique<PickerInteraction>(std::move(context), start);
+    };
+    registry.add(std::move(picker));
+
+    ToolDescriptor hand;
+    hand.id = "hand";
+    hand.label = "Hand";
+    hand.icon = "hand";
+    hand.shortcut = "H";
+    hand.hint = "Drag to move the view. With any tool, hold Space or use the middle mouse button.";
+    hand.group = 99;
+    registry.add(std::move(hand));
 }
 
 std::optional<Rgba8> pickColor(const DocumentState& state, Point pixel)
@@ -114,7 +154,7 @@ std::optional<Rgba8> pickColor(const DocumentState& state, Point pixel)
     if (!Rect::fromSize(state.size).contains(pixel))
         return std::nullopt;
     for (auto layer = state.layers.rbegin(); layer != state.layers.rend(); ++layer) {
-        if (!layer->visible || layer->opacity <= 0.0F)
+        if (!state.isVisible(*layer) || state.effectiveOpacity(*layer) <= 0.0F)
             continue;
         const Rgba8 color = layer->pixels.pixel(pixel.x, pixel.y);
         if (color.a != 0)

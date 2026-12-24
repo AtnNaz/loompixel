@@ -23,7 +23,16 @@ public:
     PixelEdit(const PixelEdit&) = delete;
     PixelEdit& operator=(const PixelEdit&) = delete;
 
+    /// Sets pixels [x0, x1) of row y. Where the selection covers a pixel only
+    /// partly, the colour is mixed in accordingly. If the document's rapport
+    /// asks for it, spans beyond the canvas continue on the opposite edge.
     void fillSpan(int y, int x0, int x1, Rgba8 color);
+    /// The same for a row of individual pixels.
+    void writeSpan(int y, int x0, const Rgba8* pixels, int count);
+    /// The layer's pixel as it was before this edit, at a position that may lie
+    /// beyond the canvas when drawing across the repeat. Soft brushes need it:
+    /// they blend a whole stroke, not each dab, with what was there.
+    [[nodiscard]] Rgba8 original(int x, int y) const;
     /// Tells observers about the pixels touched since the previous flush.
     void flush();
     /// Returns false when nothing changed; no undo step is created then.
@@ -39,16 +48,27 @@ private:
         TileCoord coord;
         TilePtr before;
     };
+    template <typename Source>
+    void mapSpan(int y, int x0, int x1, const Source& source);
+    template <typename Source>
+    void writeLocal(int y, int x0, int x1, const Source& source);
+    void capture(int y, int x0, int x1);
 
     Document* m_document;
     TileGrid* m_grid;
     LayerId m_layer;
     std::string m_name;
-    std::vector<bool> m_captured;
+    std::shared_ptr<const MaskGrid> m_selection;
+    RapportLayout m_layout;
+    bool m_wraps = false;
+    std::vector<std::int32_t> m_captured; ///< index into m_saved + 1, or 0, per tile
     std::vector<SavedTile> m_saved;
     Rect m_touched;
     Rect m_unflushed;
 };
+
+/// Whether a state is consistent: sizes match, ids are unique, limits are kept.
+[[nodiscard]] bool isValidState(const DocumentState& state);
 
 /// Owns a DocumentState and its history. Knows nothing about rendering, files
 /// or widgets. Belongs to one thread; hand snapshots to others.
@@ -62,12 +82,26 @@ public:
     [[nodiscard]] const DocumentState& state() const { return m_state; }
     [[nodiscard]] DocumentState snapshot() const { return m_state; }
     [[nodiscard]] Size size() const { return m_state.size; }
+    /// What the canvas shows: state(), or the preview while there is one.
+    [[nodiscard]] const DocumentState& displayState() const { return m_preview ? *m_preview : m_state; }
     [[nodiscard]] const Layer* activeLayer() const { return m_state.findLayer(m_state.activeLayer); }
 
     /// Null when the layer does not exist, is hidden or locked, or when another
     /// edit is open. The document must outlive the returned edit.
     [[nodiscard]] std::unique_ptr<PixelEdit> beginPixelEdit(LayerId layer, std::string name);
     [[nodiscard]] bool isEditing() const { return m_edit != nullptr; }
+
+    /// Replaces the whole state as one undo step. Build `next` from snapshot():
+    /// unchanged tiles then stay shared, and only differences cost memory.
+    /// Returns false when a pixel edit is open, `next` is not valid, or nothing
+    /// differs. Ends a preview.
+    bool apply(DocumentState next, std::string undoName);
+
+    /// Shows `state` on the canvas without changing the document. Any change to
+    /// the document ends the preview.
+    void setPreview(DocumentState state);
+    void clearPreview();
+    [[nodiscard]] bool hasPreview() const { return m_preview != nullptr; }
 
     // Each of these is one undo step. They return false, and change nothing,
     // when the value is unchanged or invalid or a pixel edit is open.
@@ -77,6 +111,10 @@ public:
     /// Resizes the canvas and places the old content at `offset`. Content that
     /// falls outside is cropped (undo restores it); new area is transparent.
     bool resizeCanvas(Size size, Point offset);
+    /// Not an undo step: changes which layer is edited, not the design.
+    bool setActiveLayer(LayerId layer);
+    /// An undo step only if the repeat itself changes, not for viewing options.
+    bool setRapport(const RapportSettings& settings);
 
     [[nodiscard]] bool canUndo() const { return !isEditing() && m_history.canUndo(); }
     [[nodiscard]] bool canRedo() const { return !isEditing() && m_history.canRedo(); }
@@ -105,6 +143,7 @@ private:
     UndoStack m_history;
     UndoStack::StateId m_savedState = 0;
     PixelEdit* m_edit = nullptr;
+    std::unique_ptr<DocumentState> m_preview;
     std::vector<DocumentObserver*> m_observers;
 };
 

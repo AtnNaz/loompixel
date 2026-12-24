@@ -216,7 +216,7 @@ void ColorPanel::setSession(DocumentSession* session)
 
 void ColorPanel::updateColor()
 {
-    const Rgba8 color = m_editor.toolSettings().color;
+    const Rgba8 color = m_editor.color();
     QPixmap swatch(32, 20);
     swatch.fill(toQColor({color.r, color.g, color.b, 255}));
     m_colorButton->setIcon(swatch);
@@ -244,7 +244,7 @@ void ColorPanel::updatePalette()
 
 void ColorPanel::chooseColor()
 {
-    const QColor chosen = QColorDialog::getColor(toQColor(m_editor.toolSettings().color), window(), tr("Drawing Colour"),
+    const QColor chosen = QColorDialog::getColor(toQColor(m_editor.color()), window(), tr("Drawing Colour"),
                                                  QColorDialog::ShowAlphaChannel);
     if (chosen.isValid())
         m_editor.setColor(fromQColor(chosen));
@@ -254,7 +254,7 @@ void ColorPanel::addCurrentColor()
 {
     if (!m_session)
         return;
-    const Rgba8 color = m_editor.toolSettings().color;
+    const Rgba8 color = m_editor.color();
     Palette palette = m_session->document().state().palette;
     if (!palette.indexOf(color)) {
         palette.entries.push_back({color, toHex(color)});

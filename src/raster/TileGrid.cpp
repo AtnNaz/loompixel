@@ -9,14 +9,16 @@ namespace {
 
 int tilesFor(int pixels) { return (pixels + kTileSize - 1) / kTileSize; }
 
-bool isTransparent(const Tile& tile)
+template <typename Pixel>
+bool isBlank(const BasicTile<Pixel>& tile)
 {
-    return std::all_of(tile.pixels.begin(), tile.pixels.end(), [](Rgba8 c) { return c == kTransparent; });
+    return std::all_of(tile.pixels.begin(), tile.pixels.end(), [](Pixel p) { return p == Pixel{}; });
 }
 
 } // namespace
 
-TileGrid::TileGrid(Size size)
+template <typename Pixel>
+BasicTileGrid<Pixel>::BasicTileGrid(Size size)
     : m_size(size.isEmpty() ? Size{} : size)
     , m_columns(tilesFor(m_size.width))
     , m_rows(tilesFor(m_size.height))
@@ -24,20 +26,24 @@ TileGrid::TileGrid(Size size)
 {
 }
 
-TilePtr TileGrid::tile(TileCoord c) const { return containsTile(c) ? m_tiles[tileIndex(c)] : nullptr; }
+template <typename Pixel>
+typename BasicTileGrid<Pixel>::TilePtr BasicTileGrid<Pixel>::tile(TileCoord c) const { return containsTile(c) ? m_tiles[tileIndex(c)] : nullptr; }
 
-const Tile* TileGrid::tileData(TileCoord c) const
+template <typename Pixel>
+const typename BasicTileGrid<Pixel>::Tile* BasicTileGrid<Pixel>::tileData(TileCoord c) const
 {
     return containsTile(c) ? m_tiles[tileIndex(c)].get() : nullptr;
 }
 
-void TileGrid::setTile(TileCoord c, TilePtr tile)
+template <typename Pixel>
+void BasicTileGrid<Pixel>::setTile(TileCoord c, TilePtr tile)
 {
     if (containsTile(c))
         m_tiles[tileIndex(c)] = std::move(tile);
 }
 
-Tile& TileGrid::writableTile(TileCoord c)
+template <typename Pixel>
+typename BasicTileGrid<Pixel>::Tile& BasicTileGrid<Pixel>::writableTile(TileCoord c)
 {
     TilePtr& slot = m_tiles[tileIndex(c)];
     if (!slot) {
@@ -54,15 +60,17 @@ Tile& TileGrid::writableTile(TileCoord c)
     return const_cast<Tile&>(*slot);
 }
 
-Rgba8 TileGrid::pixel(int x, int y) const
+template <typename Pixel>
+Pixel BasicTileGrid<Pixel>::pixel(int x, int y) const
 {
     if (!bounds().contains(Point{x, y}))
-        return kTransparent;
+        return Pixel{};
     const Tile* data = tileData({x / kTileSize, y / kTileSize});
-    return data ? data->row(y % kTileSize)[x % kTileSize] : kTransparent;
+    return data ? data->row(y % kTileSize)[x % kTileSize] : Pixel{};
 }
 
-void TileGrid::fillSpan(int y, int x0, int x1, Rgba8 color)
+template <typename Pixel>
+void BasicTileGrid<Pixel>::fillSpan(int y, int x0, int x1, Pixel color)
 {
     x0 = std::max(x0, 0);
     x1 = std::min(x1, m_size.width);
@@ -80,24 +88,25 @@ void TileGrid::fillSpan(int y, int x0, int x1, Rgba8 color)
 
         bool changes = false;
         if (current) {
-            const Rgba8* row = current->row(localY);
+            const Pixel* row = current->row(localY);
             changes = std::any_of(row + (x - tileLeft), row + (end - tileLeft),
-                                  [color](Rgba8 c) { return c != color; });
+                                  [color](Pixel c) { return c != color; });
         } else {
-            changes = color != kTransparent;
+            changes = color != Pixel{};
         }
         if (changes) {
-            Rgba8* row = writableTile(coord).row(localY);
+            Pixel* row = writableTile(coord).row(localY);
             std::fill(row + (x - tileLeft), row + (end - tileLeft), color);
         }
         x = end;
     }
 }
 
-void TileGrid::fill(Rgba8 color)
+template <typename Pixel>
+void BasicTileGrid<Pixel>::fill(Pixel color)
 {
     TilePtr shared;
-    if (color != kTransparent) {
+    if (color != Pixel{}) {
         auto solid = std::make_shared<Tile>();
         solid->pixels.fill(color);
         shared = std::move(solid);
@@ -105,15 +114,16 @@ void TileGrid::fill(Rgba8 color)
     std::fill(m_tiles.begin(), m_tiles.end(), shared);
 }
 
-void TileGrid::readRect(const Rect& rect, Rgba8* dst, std::ptrdiff_t stride) const
+template <typename Pixel>
+void BasicTileGrid<Pixel>::readRect(const Rect& rect, Pixel* dst, std::ptrdiff_t stride) const
 {
     const Rect inside = rect.intersected(bounds());
     if (inside != rect) {
         for (int y = 0; y < rect.height; ++y)
-            std::fill_n(dst + y * stride, std::max(rect.width, 0), kTransparent);
+            std::fill_n(dst + y * stride, std::max(rect.width, 0), Pixel{});
     }
     for (int y = inside.top(); y < inside.bottom(); ++y) {
-        Rgba8* out = dst + (y - rect.y) * stride;
+        Pixel* out = dst + (y - rect.y) * stride;
         for (int x = inside.left(); x < inside.right();) {
             const int tx = x / kTileSize;
             const int tileLeft = tx * kTileSize;
@@ -121,13 +131,14 @@ void TileGrid::readRect(const Rect& rect, Rgba8* dst, std::ptrdiff_t stride) con
             if (const Tile* data = tileData({tx, y / kTileSize}))
                 std::copy_n(data->row(y % kTileSize) + (x - tileLeft), end - x, out + (x - rect.x));
             else
-                std::fill_n(out + (x - rect.x), end - x, kTransparent);
+                std::fill_n(out + (x - rect.x), end - x, Pixel{});
             x = end;
         }
     }
 }
 
-void TileGrid::writeRect(const Rect& rect, const Rgba8* src, std::ptrdiff_t stride)
+template <typename Pixel>
+void BasicTileGrid<Pixel>::writeRect(const Rect& rect, const Pixel* src, std::ptrdiff_t stride)
 {
     const Rect inside = rect.intersected(bounds());
     if (inside.isEmpty())
@@ -141,8 +152,8 @@ void TileGrid::writeRect(const Rect& rect, const Rgba8* src, std::ptrdiff_t stri
             if (!m_tiles[tileIndex({tx, ty})]) {
                 bool blank = true;
                 for (int y = part.top(); y < part.bottom() && blank; ++y) {
-                    const Rgba8* row = sourceRow(y);
-                    blank = std::all_of(row, row + part.width, [](Rgba8 c) { return c == kTransparent; });
+                    const Pixel* row = sourceRow(y);
+                    blank = std::all_of(row, row + part.width, [](Pixel c) { return c == Pixel{}; });
                 }
                 if (blank)
                     continue; // keep the grid sparse
@@ -154,9 +165,10 @@ void TileGrid::writeRect(const Rect& rect, const Rgba8* src, std::ptrdiff_t stri
     }
 }
 
-TileGrid TileGrid::resized(Size newSize, Point offset) const
+template <typename Pixel>
+BasicTileGrid<Pixel> BasicTileGrid<Pixel>::resized(Size newSize, Point offset) const
 {
-    TileGrid result(newSize);
+    BasicTileGrid result(newSize);
     const Rect moved = bounds().translated(offset.x, offset.y);
     const bool aligned = offset.x % kTileSize == 0 && offset.y % kTileSize == 0;
 
@@ -179,14 +191,15 @@ TileGrid TileGrid::resized(Size newSize, Point offset) const
             }
             auto copy = std::make_shared<Tile>();
             readRect(tileRect.translated(-offset.x, -offset.y), copy->pixels.data(), kTileSize);
-            if (!isTransparent(*copy))
+            if (!isBlank(*copy))
                 slot = std::move(copy);
         }
     }
     return result;
 }
 
-std::size_t TileGrid::uniqueBytes() const
+template <typename Pixel>
+std::size_t BasicTileGrid<Pixel>::uniqueBytes() const
 {
     std::unordered_set<const Tile*> distinct;
     for (const TilePtr& tile : m_tiles) {
@@ -195,5 +208,8 @@ std::size_t TileGrid::uniqueBytes() const
     }
     return distinct.size() * kTileBytes;
 }
+
+template class BasicTileGrid<Rgba8>;
+template class BasicTileGrid<std::uint8_t>;
 
 } // namespace loom

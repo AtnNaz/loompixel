@@ -7,8 +7,11 @@
 #include "ui/CanvasView.h"
 #include "ui/ColorPanel.h"
 #include "ui/DesignPanel.h"
+#include "ui/EngineText.h"
+#include "ui/OperationDialog.h"
 #include "ui/ShortcutDialog.h"
 #include "ui/ToolPanel.h"
+#include "ui/features/Features.h"
 
 #include <QActionGroup>
 #include <QApplication>
@@ -36,9 +39,11 @@
 #include <QTabWidget>
 #include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QUrl>
 
 #include <algorithm>
+#include <memory>
 #include <utility>
 
 namespace loom::ui {
@@ -47,9 +52,9 @@ namespace {
 using namespace Qt::StringLiterals;
 
 constexpr int kMaxRecentFiles = 10;
-constexpr int kLayoutVersion = 1; // raise when docks or tool bars change
+constexpr int kLayoutVersion = 2; // raise when docks or tool bars change
 
-QString message(const Error& error) { return QString::fromStdString(error.message); }
+QString message(const Error& error) { return engineText(error.message); }
 
 QStringList availableImagePatterns()
 {
@@ -73,9 +78,12 @@ MainWindow::MainWindow(QWidget* parent)
     // Leaves room for the window frame on small laptop screens.
     resize(QSize(1360, 860).boundedTo(screen()->availableSize() - QSize(16, 48)));
 
+    createMenuBar();
     createActions();
     createPanels();
     createMenus();
+    installFeatures(*this);
+    createToolActions();
     createToolBars();
     createStatusBar();
     m_defaultLayout = saveState(kLayoutVersion);
@@ -197,20 +205,6 @@ void MainWindow::createActions()
     on(m_actions->add(u"colors.addToPalette"_s, tr("&Add Colour to Palette")),
        [this] { m_colorPanel->addCurrentColor(); });
 
-    auto* tools = new QActionGroup(this);
-    const auto addTool = [&](const QString& id, ToolId tool, Qt::Key shortcut, const QString& icon) {
-        QAction* action = m_actions->add(id, toolName(tool), key(shortcut), icon);
-        action->setCheckable(true);
-        action->setChecked(tool == m_editor.tool());
-        tools->addAction(action);
-        on(action, [this, tool] { m_editor.setTool(tool); });
-        connect(&m_editor, &EditorState::toolChanged, action,
-                [action, tool](ToolId current) { action->setChecked(current == tool); });
-    };
-    addTool(u"tools.pencil"_s, ToolId::Pencil, Qt::Key_B, u"pencil"_s);
-    addTool(u"tools.eraser"_s, ToolId::Eraser, Qt::Key_E, u"eraser"_s);
-    addTool(u"tools.picker"_s, ToolId::ColorPicker, Qt::Key_I, u"picker"_s);
-    addTool(u"tools.hand"_s, ToolId::Hand, Qt::Key_H, u"hand"_s);
     // Comma and period are unmodified keys on Turkish and most other layouts;
     // the usual brackets are not.
     on(m_actions->add(u"tools.smaller"_s, tr("&Smaller Brush"), key(Qt::Key_Comma)), [this] { changeBrushSize(-1); });
@@ -238,18 +232,55 @@ void MainWindow::createPanels()
     m_toolPanel = new ToolPanel(m_editor);
     m_colorPanel = new ColorPanel(m_editor);
     m_designPanel = new DesignPanel;
-    const auto addPanel = [this](const QString& name, const QString& title, QWidget* content) {
-        auto* dock = new QDockWidget(title, this);
-        dock->setObjectName(name);
-        dock->setWidget(content);
-        addDockWidget(Qt::RightDockWidgetArea, dock);
-        return dock;
-    };
-    QDockWidget* tool = addPanel(u"panel.tool"_s, tr("Tool Properties"), m_toolPanel);
-    QDockWidget* color = addPanel(u"panel.color"_s, tr("Colours"), m_colorPanel);
-    QDockWidget* design = addPanel(u"panel.design"_s, tr("Design Properties"), m_designPanel);
-    resizeDocks({tool, color, design}, {120, 340, 240}, Qt::Vertical);
-    resizeDocks({tool}, {290}, Qt::Horizontal);
+    addPanel(u"panel.tool"_s, tr("Tool Properties"), m_toolPanel, true, {});
+    addPanel(u"panel.color"_s, tr("Colours"), m_colorPanel, true, u"colors"_s);
+    addPanel(u"panel.design"_s, tr("Design Properties"), m_designPanel, true, u"design"_s);
+}
+
+QDockWidget* MainWindow::addPanel(const QString& id, const QString& title, QWidget* content, bool visibleByDefault,
+                                  const QString& tabGroup)
+{
+    auto* dock = new QDockWidget(title, this);
+    dock->setObjectName(id);
+    dock->setWidget(content);
+    addDockWidget(Qt::RightDockWidgetArea, dock);
+    if (!tabGroup.isEmpty()) {
+        if (QDockWidget* first = m_tabGroups.value(tabGroup)) {
+            tabifyDockWidget(first, dock);
+            first->raise();
+        } else {
+            m_tabGroups.insert(tabGroup, dock);
+        }
+    }
+    dock->setVisible(visibleByDefault);
+    menu(MenuId::Window)->addAction(dock->toggleViewAction());
+    return dock;
+}
+
+void MainWindow::createMenuBar()
+{
+    // In the order of MenuId. Hidden while empty, so there is never a menu
+    // without working commands.
+    const QString titles[] = {tr("&File"),    tr("&Edit"),   tr("&View"),    tr("&Image"),      tr("&Design"),
+                              tr("&Colours"), tr("&Rapport"), tr("&Motifs"), tr("&Tools"),      tr("Te&xtile"),
+                              tr("&Production"), tr("&Window"), tr("&Help")};
+    int id = 0;
+    for (const QString& title : titles) {
+        QMenu* top = menuBar()->addMenu(title);
+        top->menuAction()->setVisible(false);
+        m_menus.insert(id++, top);
+    }
+}
+
+QMenu* MainWindow::menu(MenuId id)
+{
+    QMenu*& entry = m_menus[static_cast<int>(id)];
+    if (!entry) {
+        entry = id == MenuId::Select ? menu(MenuId::Edit)->addMenu(tr("&Select"))
+                                     : menu(MenuId::Design)->addMenu(tr("&Layers"));
+    }
+    entry->menuAction()->setVisible(true);
+    return entry;
 }
 
 void MainWindow::createMenus()
@@ -262,15 +293,13 @@ void MainWindow::createMenus()
                 menu->addAction(findChild<QAction*>(QLatin1StringView(id), Qt::FindDirectChildrenOnly));
         }
     };
-    // Menus appear once they have working commands: Design, Rapport, Motifs,
-    // Textile and Production arrive with their modules.
-    QMenu* file = menuBar()->addMenu(tr("&File"));
+    QMenu* file = menu(MenuId::File);
     fill(file, {"file.new", "file.open"});
     m_recentMenu = file->addMenu(tr("Open &Recent"));
     fill(file, {"", "file.close", "file.save", "file.saveAs", "", "file.export", "", "file.quit"});
-    fill(menuBar()->addMenu(tr("&Edit")), {"edit.undo", "edit.redo", "", "edit.shortcuts"});
+    fill(menu(MenuId::Edit), {"edit.undo", "edit.redo", "", "edit.shortcuts"});
 
-    QMenu* view = menuBar()->addMenu(tr("&View"));
+    QMenu* view = menu(MenuId::View);
     fill(view, {"view.zoomIn", "view.zoomOut", "view.zoomFit", "view.zoom100", "", "view.pixelGrid",
                 "view.designGrid", "view.gridSettings", ""});
     QMenu* themes = view->addMenu(tr("&Theme"));
@@ -289,15 +318,11 @@ void MainWindow::createMenus()
     });
     fill(view, {"view.gpu"});
 
-    fill(menuBar()->addMenu(tr("&Image")), {"image.canvasSize"});
-    fill(menuBar()->addMenu(tr("&Colours")), {"colors.choose", "colors.addToPalette"});
-    fill(menuBar()->addMenu(tr("&Tools")), {"tools.pencil", "tools.eraser", "tools.picker", "tools.hand", "",
-                                            "tools.smaller", "tools.larger"});
-    QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
-    for (const QDockWidget* dock : findChildren<QDockWidget*>())
-        windowMenu->addAction(dock->toggleViewAction());
-    fill(windowMenu, {"", "window.resetLayout", "", "window.next", "window.previous"});
-    fill(menuBar()->addMenu(tr("&Help")), {"help.log", "help.about"});
+    fill(menu(MenuId::Image), {"image.canvasSize"});
+    fill(menu(MenuId::Colors), {"colors.choose", "colors.addToPalette"});
+    // Panels have added themselves to the Window menu already.
+    fill(menu(MenuId::Window), {"", "window.resetLayout", "", "window.next", "window.previous", ""});
+    fill(menu(MenuId::Help), {"help.log", "help.about"});
 }
 
 void MainWindow::createToolBars()
@@ -314,12 +339,51 @@ void MainWindow::createToolBars()
     main->addSeparator();
     main->addActions({action("view.zoomIn"), action("view.zoomOut"), action("view.zoomFit"), action("view.zoom100"),
                       action("view.pixelGrid")});
+}
 
-    auto* tools = new QToolBar(tr("Tools"));
-    tools->setObjectName(u"toolbar.tools"_s);
-    tools->setIconSize({24, 24});
-    addToolBar(Qt::LeftToolBarArea, tools);
-    tools->addActions({action("tools.pencil"), action("tools.eraser"), action("tools.picker"), action("tools.hand")});
+void MainWindow::createToolActions()
+{
+    auto* bar = new QToolBar(tr("Tools"));
+    bar->setObjectName(u"toolbar.tools"_s);
+    bar->setIconSize({24, 24});
+    addToolBar(Qt::LeftToolBarArea, bar);
+
+    std::vector<const ToolDescriptor*> tools;
+    for (const ToolDescriptor& tool : m_editor.tools().all())
+        tools.push_back(&tool);
+    std::stable_sort(tools.begin(), tools.end(),
+                     [](const ToolDescriptor* a, const ToolDescriptor* b) { return a->group < b->group; });
+    auto* group = new QActionGroup(this);
+    int previousGroup = tools.empty() ? 0 : tools.front()->group;
+    for (const ToolDescriptor* tool : tools) {
+        QList<QKeySequence> shortcuts;
+        if (!tool->shortcut.empty())
+            shortcuts << QKeySequence::fromString(QString::fromStdString(tool->shortcut), QKeySequence::PortableText);
+        QAction* action = m_actions->add(u"tools."_s + QString::fromStdString(tool->id), engineText(tool->label),
+                                         shortcuts, QString::fromStdString(tool->icon));
+        action->setStatusTip(engineText(tool->hint));
+        action->setCheckable(true);
+        action->setChecked(tool->id == m_editor.tool().id);
+        group->addAction(action);
+        connect(action, &QAction::triggered, this, [this, id = tool->id] {
+            // Choosing the tool again starts it again (free transform).
+            if (id == m_editor.tool().id && currentViewport())
+                currentViewport()->activateTool();
+            m_editor.setTool(id);
+        });
+        connect(&m_editor, &EditorState::toolChanged, action,
+                [this, action, id = tool->id] { action->setChecked(m_editor.tool().id == id); });
+        if (tool->group != previousGroup) {
+            bar->addSeparator();
+            menu(MenuId::Tools)->addSeparator();
+            previousGroup = tool->group;
+        }
+        bar->addAction(action);
+        menu(MenuId::Tools)->addAction(action);
+    }
+    menu(MenuId::Tools)->addSeparator();
+    for (const char* id : {"tools.smaller", "tools.larger"})
+        menu(MenuId::Tools)->addAction(findChild<QAction*>(QLatin1StringView(id), Qt::FindDirectChildrenOnly));
 }
 
 void MainWindow::createStatusBar()
@@ -338,6 +402,11 @@ void MainWindow::createStatusBar()
     m_statusBusy->setTextVisible(false);
     m_statusBusy->hide();
     statusBar()->addWidget(m_statusBusy);
+    m_statusCancel = new QToolButton;
+    m_statusCancel->setText(tr("Cancel"));
+    m_statusCancel->hide();
+    connect(m_statusCancel, &QToolButton::clicked, &m_operations, &OperationRunner::cancel);
+    statusBar()->addWidget(m_statusCancel);
     m_statusTool = add(14);
     m_statusColor = add(11);
     m_statusPosition = add(16);
@@ -346,15 +415,25 @@ void MainWindow::createStatusBar()
     m_statusBackend = add(8);
     m_statusBackend->setToolTip(tr("What draws the canvas"));
 
-    const auto showTool = [this] { m_statusTool->setText(toolName(m_editor.tool())); };
+    const auto showTool = [this] { m_statusTool->setText(engineText(m_editor.tool().label)); };
     const auto showColor
-        = [this] { m_statusColor->setText(QString::fromStdString(toHex(m_editor.toolSettings().color))); };
+        = [this] { m_statusColor->setText(QString::fromStdString(toHex(m_editor.color()))); };
     connect(&m_editor, &EditorState::toolChanged, this, showTool);
     connect(&m_editor, &EditorState::colorChanged, this, showColor);
-    connect(&m_tasks, &FileTasks::activityChanged, this, [this] {
-        const QStringList tasks = m_tasks.activeTasks();
+    const auto showActivity = [this] {
+        QStringList tasks = m_tasks.activeTasks();
+        if (m_operations.isRunning())
+            tasks << engineText(m_operations.runningLabel().toStdString());
+        m_statusBusy->setRange(0, 0);
         m_statusTask->setText(tasks.isEmpty() ? QString() : tasks.join(u", "_s) + u'…');
         m_statusBusy->setVisible(!tasks.isEmpty());
+        m_statusCancel->setVisible(m_operations.isRunning());
+    };
+    connect(&m_tasks, &FileTasks::activityChanged, this, showActivity);
+    connect(&m_operations, &OperationRunner::activityChanged, this, showActivity);
+    connect(&m_operations, &OperationRunner::progressChanged, this, [this](double fraction) {
+        m_statusBusy->setRange(0, 100);
+        m_statusBusy->setValue(static_cast<int>(fraction * 100.0));
     });
     showTool();
     showColor();
@@ -386,7 +465,6 @@ void MainWindow::loadSettings()
         const QSignalBlocker blocker(gpu);
         gpu->setChecked(m_editor.gpuEnabled());
     }
-    m_editor.setTool(ToolId::Pencil);
     rebuildRecentMenu();
 }
 
@@ -446,11 +524,19 @@ DocumentSession* MainWindow::addDocument(DocumentState state, const QString& unt
     connect(&viewport, &CanvasViewport::backendChanged, this, &MainWindow::updateViewStatus);
     connect(&viewport, &CanvasViewport::hoveredPixelChanged, this, &MainWindow::updateHover);
     connect(&viewport, &CanvasViewport::toolRefused, this, [this](ToolRefusal reason) {
-        const QString text = reason == ToolRefusal::LayerHidden ? tr("The current layer is hidden.")
-            : reason == ToolRefusal::LayerLocked                ? tr("The current layer is locked.")
-                                                                : tr("The design has no layer to draw on.");
-        statusBar()->showMessage(text, 4000);
+        QString text;
+        switch (reason) {
+        case ToolRefusal::LayerHidden: text = tr("The current layer is hidden."); break;
+        case ToolRefusal::LayerLocked: text = tr("The current layer is locked."); break;
+        case ToolRefusal::NoLayer: text = tr("The design has no layer to draw on."); break;
+        case ToolRefusal::NothingSelected: text = tr("There is nothing to work on here."); break;
+        case ToolRefusal::NoMotif: text = tr("Choose a motif in the Motifs panel first."); break;
+        case ToolRefusal::NoPattern: text = tr("Define a pattern first."); break;
+        }
+        showStatus(text);
     });
+    connect(&viewport, &CanvasViewport::busyRefused, this,
+            [this] { showStatus(tr("Wait until the running operation has finished.")); });
 
     const int index = m_tabs->addTab(view, session->displayName());
     updateTitles();
@@ -466,7 +552,7 @@ int MainWindow::tabOf(const DocumentSession* session) const
     return it == m_documents.end() ? -1 : static_cast<int>(it - m_documents.begin());
 }
 
-DocumentSession* MainWindow::currentSession() const
+DocumentSession* MainWindow::currentSession()
 {
     const int index = m_tabs->currentIndex();
     return index < 0 || index >= static_cast<int>(m_documents.size()) ? nullptr
@@ -771,6 +857,113 @@ void MainWindow::exportDesign()
     });
 }
 
+// ------------------------------------------------------------- feature host
+
+CanvasViewport* MainWindow::currentViewport()
+{
+    CanvasView* view = currentView();
+    return view ? &view->viewport() : nullptr;
+}
+
+QList<DocumentSession*> MainWindow::sessions()
+{
+    QList<DocumentSession*> list;
+    for (const Tab& tab : m_documents)
+        list << tab.session;
+    return list;
+}
+
+void MainWindow::onSessionChanged(QObject* context, std::function<void(DocumentSession*)> callback)
+{
+    callback(currentSession());
+    connect(this, &MainWindow::currentSessionChanged, context, std::move(callback));
+}
+
+void MainWindow::onDocumentChanged(QObject* context,
+                                   std::function<void(DocumentSession&, const DocumentChange&)> callback)
+{
+    // One connection at a time, moved along with the current document.
+    const auto connection = std::make_shared<QMetaObject::Connection>();
+    onSessionChanged(context, [context, connection, callback = std::move(callback)](DocumentSession* session) {
+        QObject::disconnect(*connection);
+        if (session) {
+            *connection = QObject::connect(session, &DocumentSession::changed, context,
+                                           [session, callback](const DocumentChange& change) { callback(*session, change); });
+        }
+    });
+}
+
+QAction* MainWindow::addAction(MenuId menuId, const QString& id, const QString& text, std::function<void()> handler,
+                               const QList<QKeySequence>& shortcuts, const QString& icon, bool needsDocument)
+{
+    QAction* action = m_actions->add(id, text, shortcuts, icon);
+    connect(action, &QAction::triggered, this, [handler = std::move(handler)] { handler(); });
+    menu(menuId)->addAction(action);
+    if (needsDocument) {
+        action->setEnabled(false);
+        m_documentActions << action;
+    }
+    return action;
+}
+
+QAction* MainWindow::addOperationAction(MenuId menuId, const std::string& id, const QList<QKeySequence>& shortcuts,
+                                        const QString& icon)
+{
+    const Operation* operation = m_operations.registry().find(id);
+    Q_ASSERT(operation);
+    const QString text = engineText(operation->label) + (operation->parameters.empty() ? u""_s : u"…"_s);
+    return addAction(menuId, QString::fromStdString(id), text, [this, id] { askAndRunOperation(id); }, shortcuts, icon,
+                     true);
+}
+
+void MainWindow::askAndRunOperation(const std::string& id)
+{
+    const QPointer<DocumentSession> session = currentSession();
+    const Operation* operation = m_operations.registry().find(id);
+    if (!session || !operation)
+        return;
+    commitPendingInput(session);
+    if (operation->unavailable) {
+        if (const auto reason = operation->unavailable(session->document().state())) {
+            showStatus(engineText(*reason));
+            return;
+        }
+    }
+    ParamSet values = defaultParameters(operation->parameters);
+    if (const auto last = m_lastParameters.find(id); last != m_lastParameters.end())
+        values = last->second;
+    if (operation->suggest)
+        operation->suggest(session->document().state(), values);
+    if (!operation->parameters.empty()) {
+        OperationDialog dialog(m_operations, *session, *operation, values, this);
+        if (dialog.exec() != QDialog::Accepted || !session)
+            return;
+        values = dialog.values();
+        m_lastParameters[id] = values;
+    }
+    if (session == currentSession())
+        runOperation(id, values);
+}
+
+void MainWindow::runOperation(const std::string& id, const ParamSet& parameters)
+{
+    DocumentSession* session = currentSession();
+    const Operation* operation = m_operations.registry().find(id);
+    if (!session || !operation)
+        return;
+    commitPendingInput(session);
+    m_operations.run(*session, id, parameters, [this, name = engineText(operation->label)](const Status& status) {
+        if (status.ok())
+            return;
+        if (status.error().code == ErrorCode::Cancelled)
+            showStatus(tr("%1 was cancelled.").arg(name));
+        else
+            showError(tr("“%1” did not work.").arg(name), message(status.error()));
+    });
+}
+
+void MainWindow::showStatus(const QString& text) { statusBar()->showMessage(text, 4000); }
+
 // ----------------------------------------------------------------- commands
 
 void MainWindow::editCanvasSize()
@@ -812,7 +1005,7 @@ void MainWindow::showAbout()
 
 void MainWindow::changeBrushSize(int direction)
 {
-    BrushTip tip = m_editor.toolSettings().tip;
+    BrushTip tip = m_editor.brushTip();
     tip.size += direction * std::max(1, tip.size / 10);
     m_editor.setBrushTip(tip);
 }
@@ -869,8 +1062,11 @@ void MainWindow::rememberDirectory(const QString& path)
 void MainWindow::onCurrentTabChanged()
 {
     DocumentSession* session = currentSession();
+    Q_EMIT currentSessionChanged(session);
     m_colorPanel->setSession(session);
     m_designPanel->setSession(session);
+    if (CanvasViewport* viewport = currentViewport())
+        viewport->activateTool();
     updateHover(std::nullopt);
     updateTitles();
     updateActions();
@@ -880,6 +1076,8 @@ void MainWindow::onCurrentTabChanged()
 void MainWindow::updateActions()
 {
     const DocumentSession* session = currentSession();
+    for (QAction* entry : std::as_const(m_documentActions))
+        entry->setEnabled(session != nullptr);
     const auto action = [this](const char* id) {
         return findChild<QAction*>(QLatin1StringView(id), Qt::FindDirectChildrenOnly);
     };
@@ -895,9 +1093,9 @@ void MainWindow::updateActions()
     // stroke sends no history change that would enable the actions again.
     undo->setEnabled(session && !session->document().undoName().empty());
     redo->setEnabled(session && !session->document().redoName().empty());
-    undo->setText(undo->isEnabled() ? tr("&Undo %1").arg(QString::fromStdString(session->document().undoName()))
+    undo->setText(undo->isEnabled() ? tr("&Undo %1").arg(engineText(session->document().undoName()))
                                     : tr("&Undo"));
-    redo->setText(redo->isEnabled() ? tr("&Redo %1").arg(QString::fromStdString(session->document().redoName()))
+    redo->setText(redo->isEnabled() ? tr("&Redo %1").arg(engineText(session->document().redoName()))
                                     : tr("&Redo"));
 }
 

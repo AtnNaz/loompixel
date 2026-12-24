@@ -50,6 +50,9 @@ public:
 
     /// The state must outlive the pyramid or be replaced before it goes away.
     void setSource(const DocumentState* state);
+    /// Continues with another state that differs from the current one only in
+    /// regions the caller invalidates.
+    void replaceSource(const DocumentState* state) { m_state = state; }
     [[nodiscard]] const DocumentState* source() const { return m_state; }
 
     void invalidate(const Rect& canvasRegion);

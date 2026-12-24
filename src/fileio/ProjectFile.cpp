@@ -1,6 +1,7 @@
 #include "fileio/ProjectFile.h"
 
 #include "core/Parallel.h"
+#include "document/Document.h"
 #include "fileio/Crc32.h"
 
 #include <QByteArray>
@@ -106,6 +107,18 @@ QByteArray encodeTile(LayerId layer, TileCoord coord, const Tile& tile)
     return out;
 }
 
+QString shiftName(RapportShift shift)
+{
+    switch (shift) {
+    case RapportShift::None: return u"none"_s;
+    case RapportShift::Columns: return u"columns"_s;
+    case RapportShift::Rows: return u"rows"_s;
+    case RapportShift::HalfDrop: return u"halfDrop"_s;
+    case RapportShift::Brick: return u"brick"_s;
+    }
+    return u"none"_s;
+}
+
 QJsonObject manifestFor(const DocumentState& state)
 {
     QJsonArray layers;
@@ -116,6 +129,7 @@ QJsonObject manifestFor(const DocumentState& state)
         layers.append(QJsonObject{
             {u"id"_s, QString::number(layer.id)}, // 64-bit: a JSON number would lose precision
             {u"name"_s, text(layer.name)},
+            {u"group"_s, QString::number(layer.group)},
             {u"visible"_s, layer.visible},
             {u"locked"_s, layer.locked},
             {u"opacity"_s, static_cast<double>(layer.opacity)},
@@ -123,6 +137,37 @@ QJsonObject manifestFor(const DocumentState& state)
             {u"metadata"_s, metadata},
         });
     }
+    QJsonArray groups;
+    for (const LayerGroup& group : state.groups) {
+        groups.append(QJsonObject{{u"id"_s, QString::number(group.id)},
+                                  {u"name"_s, text(group.name)},
+                                  {u"visible"_s, group.visible},
+                                  {u"locked"_s, group.locked},
+                                  {u"opacity"_s, static_cast<double>(group.opacity)}});
+    }
+    const RapportSettings& r = state.rapport;
+    const QJsonObject rapport{{u"preview"_s, r.preview},          {u"drawAcross"_s, r.drawAcross},
+                              {u"boundaries"_s, r.showBoundaries}, {u"shiftMode"_s, shiftName(r.shiftMode)},
+                              {u"shift"_s, r.shift},              {u"mirrorX"_s, r.mirrorX},
+                              {u"mirrorY"_s, r.mirrorY},          {u"repeatsX"_s, r.repeatsX},
+                              {u"repeatsY"_s, r.repeatsY}};
+    QJsonArray colorways;
+    for (const Colorway& colorway : state.colorways) {
+        QJsonArray mappings;
+        for (const ColorMapping& mapping : colorway.mappings)
+            mappings.append(QJsonArray{text(toHex(mapping.from)), text(toHex(mapping.to))});
+        colorways.append(QJsonObject{{u"id"_s, QString::number(colorway.id)},
+                                     {u"name"_s, text(colorway.name)},
+                                     {u"notes"_s, text(colorway.notes)},
+                                     {u"mappings"_s, mappings}});
+    }
+    QJsonArray motifs;
+    for (const MotifReference& motif : state.motifs)
+        motifs.append(QJsonObject{{u"id"_s, text(motif.id)}, {u"name"_s, text(motif.name)}});
+    QJsonObject extensions;
+    for (const auto& [module, json] : state.extensions)
+        extensions.insert(text(module), text(json));
+
     QJsonArray entries;
     for (const PaletteEntry& entry : state.palette.entries)
         entries.append(QJsonObject{{u"color"_s, text(toHex(entry.color))}, {u"name"_s, text(entry.name)}});
@@ -133,6 +178,11 @@ QJsonObject manifestFor(const DocumentState& state)
         {u"canvas"_s, QJsonObject{{u"width"_s, state.size.width}, {u"height"_s, state.size.height}}},
         {u"tileSize"_s, kTileSize},
         {u"layers"_s, layers},
+        {u"groups"_s, groups},
+        {u"rapport"_s, rapport},
+        {u"colorways"_s, colorways},
+        {u"motifs"_s, motifs},
+        {u"extensions"_s, extensions},
         {u"activeLayer"_s, QString::number(state.activeLayer)},
         {u"properties"_s,
          QJsonObject{{u"pixelsPerInchX"_s, state.properties.pixelsPerInchX},
@@ -232,6 +282,7 @@ Result<DocumentState> parseManifest(const QByteArray& json, QStringList& warning
         if (!idOk || layer.id == 0 || !ids.insert(layer.id).second)
             return corrupt(u"a layer has no unique id"_s);
         layer.name = object[u"name"_s].toString().toStdString();
+        layer.group = object[u"group"_s].toString().toULongLong();
         layer.visible = object[u"visible"_s].toBool(true);
         layer.locked = object[u"locked"_s].toBool(false);
         layer.opacity = static_cast<float>(std::clamp(object[u"opacity"_s].toDouble(1.0), 0.0, 1.0));
@@ -245,6 +296,53 @@ Result<DocumentState> parseManifest(const QByteArray& json, QStringList& warning
         layer.pixels = TileGrid(state.size);
         state.layers.push_back(std::move(layer));
     }
+    // Added in format 1.1; all of it is absent from older files.
+    for (const QJsonValue& value : root[u"groups"_s].toArray()) {
+        LayerGroup group;
+        group.id = value[u"id"_s].toString().toULongLong();
+        group.name = value[u"name"_s].toString().toStdString();
+        group.visible = value[u"visible"_s].toBool(true);
+        group.locked = value[u"locked"_s].toBool(false);
+        group.opacity = static_cast<float>(std::clamp(value[u"opacity"_s].toDouble(1.0), 0.0, 1.0));
+        state.groups.push_back(std::move(group));
+    }
+    const QJsonObject rapport = root[u"rapport"_s].toObject();
+    const auto bounded = [&rapport](const QString& key, int fallback, int low, int high) {
+        return std::clamp(rapport[key].toInt(fallback), low, high);
+    };
+    state.rapport.preview = rapport[u"preview"_s].toBool(false);
+    state.rapport.drawAcross = rapport[u"drawAcross"_s].toBool(false);
+    state.rapport.showBoundaries = rapport[u"boundaries"_s].toBool(true);
+    for (const RapportShift shift : {RapportShift::Columns, RapportShift::Rows, RapportShift::HalfDrop, RapportShift::Brick}) {
+        if (rapport[u"shiftMode"_s].toString() == shiftName(shift))
+            state.rapport.shiftMode = shift;
+    }
+    state.rapport.shift = bounded(u"shift"_s, 0, -kMaxCanvasDimension, kMaxCanvasDimension);
+    state.rapport.mirrorX = rapport[u"mirrorX"_s].toBool(false);
+    state.rapport.mirrorY = rapport[u"mirrorY"_s].toBool(false);
+    state.rapport.repeatsX = bounded(u"repeatsX"_s, 3, 1, RapportSettings::kMaxRepeats);
+    state.rapport.repeatsY = bounded(u"repeatsY"_s, 3, 1, RapportSettings::kMaxRepeats);
+    for (const QJsonValue& value : root[u"colorways"_s].toArray()) {
+        Colorway colorway;
+        colorway.id = value[u"id"_s].toString().toULongLong();
+        colorway.name = value[u"name"_s].toString().toStdString();
+        colorway.notes = value[u"notes"_s].toString().toStdString();
+        for (const QJsonValue& pair : value[u"mappings"_s].toArray()) {
+            const auto from = colorFromHex(pair[0].toString().toStdString());
+            const auto to = colorFromHex(pair[1].toString().toStdString());
+            if (from && to)
+                colorway.mappings.push_back({*from, *to});
+            else
+                warnings << u"A colour of the colourway \"%1\" is not valid and was skipped."_s.arg(text(colorway.name));
+        }
+        state.colorways.push_back(std::move(colorway));
+    }
+    for (const QJsonValue& value : root[u"motifs"_s].toArray())
+        state.motifs.push_back({value[u"id"_s].toString().toStdString(), value[u"name"_s].toString().toStdString()});
+    const QJsonObject extensions = root[u"extensions"_s].toObject();
+    for (auto it = extensions.begin(); it != extensions.end(); ++it)
+        state.extensions.emplace(it.key().toStdString(), it.value().toString().toStdString());
+
     state.activeLayer = root[u"activeLayer"_s].toString().toULongLong();
     if (!state.findLayer(state.activeLayer))
         state.activeLayer = state.layers.back().id;
@@ -276,6 +374,8 @@ Result<DocumentState> parseManifest(const QByteArray& json, QStringList& warning
     state.metadata = {metadata[u"title"_s].toString().toStdString(), metadata[u"author"_s].toString().toStdString(),
                       metadata[u"notes"_s].toString().toStdString(),
                       metadata[u"createdUtc"_s].toString().toStdString()};
+    if (!isValidState(state))
+        return corrupt(u"its layers or groups contradict each other"_s);
     return state;
 }
 

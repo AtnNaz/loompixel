@@ -20,6 +20,14 @@ void DocumentSession::setFilePath(const QString& path)
     Q_EMIT titleChanged();
 }
 
+void DocumentSession::setBusy(bool busy)
+{
+    if (busy == m_busy)
+        return;
+    m_busy = busy;
+    Q_EMIT busyChanged(busy);
+}
+
 QString DocumentSession::displayName() const
 {
     return m_filePath.isEmpty() ? m_untitledName : QFileInfo(m_filePath).fileName();

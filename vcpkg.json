@@ -2,5 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "loompixel",
   "version-string": "0.1.0",
-  "dependencies": ["tiff"]
+  "dependencies": [
+    "tiff",
+    { "name": "opencv4", "default-features": false, "features": ["thread"] }
+  ]
 }

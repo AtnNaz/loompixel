@@ -41,4 +41,23 @@ inline constexpr Rgba8 kBlack{0, 0, 0, 255};
     return {mul255(c.r, c.a), mul255(c.g, c.a), mul255(c.b, c.a), c.a};
 }
 
+/// Moves `from` towards `to` by coverage/255. Interpolates premultiplied values,
+/// so a transparent colour does not bleed in. Exact at coverage 0 and 255.
+[[nodiscard]] constexpr Rgba8 mixColors(Rgba8 from, Rgba8 to, std::uint8_t coverage)
+{
+    if (coverage == 0 || from == to)
+        return from;
+    if (coverage == 255)
+        return to;
+    const unsigned toWeight = unsigned{to.a} * coverage;
+    const unsigned fromWeight = unsigned{from.a} * (255u - coverage);
+    const unsigned total = toWeight + fromWeight; // alpha scaled by 255
+    if (total == 0)
+        return {};
+    const auto mix = [&](unsigned a, unsigned b) {
+        return static_cast<std::uint8_t>((a * fromWeight + b * toWeight + total / 2) / total);
+    };
+    return {mix(from.r, to.r), mix(from.g, to.g), mix(from.b, to.b), static_cast<std::uint8_t>((total + 127) / 255)};
+}
+
 } // namespace loom

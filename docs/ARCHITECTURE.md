@@ -5,18 +5,20 @@
 Each directory in `src` is a static library that may use only those below it.
 
 ```
-ui             main window, canvas widgets, panels, dialogs            Qt Widgets
-application    sessions, background file tasks, shared editor state    Qt Core/Gui
+ui             main window, canvas widgets, dialogs; ui/features        Qt Widgets
+feature modules  one directory each: selection, motifs, macros, ...    mostly no Qt
+application    sessions, background files and operations, editor state  Qt Core/Gui
 gpu            viewport on QRhi          fileio   projects, images     Qt Gui
 rendering      layer blending, tile pyramid, view maths, CPU viewport  no Qt
-tools          pointer input to edits                                  no Qt
+tools          tool framework, basic tools                             no Qt
+operations     described, parameterised commands on whole designs      no Qt
 document       state, commands, undo, observers                        no Qt
+rapport        geometry of repeats                                     no Qt
 raster         tiled copy-on-write pixels                              no Qt
 colors   core  colours, palettes, geometry, units, threads, logging    no Qt
 ```
 
-Directories for later phases (`selection`, `transforms`, `rapport`, `motifs`,
-`simulation` and so on) are created with their first working code, not before.
+[EXTENDING.md](EXTENDING.md) explains how to add a feature module.
 
 ## From pointer to screen
 
@@ -40,6 +42,17 @@ value gives a consistent snapshot that a worker thread can save while the user g
 on drawing. `Document` adds history and notifications and is the only way to change
 it. A saved snapshot remembers its history state, so edits made during a save remain
 marked as unsaved.
+
+**Menu commands are operations: state in, state out.** An operation gets a snapshot
+and returns the next state. The runner executes it on a worker thread and applies the
+result as one undo step, but only if the design has not changed meanwhile. Previews
+use the same path and end in `Document::setPreview()`. Macros store operation ids and
+parameters.
+
+**The repeat preview draws the same tiles several times.** `RapportLayout` computes
+where copies lie. Both viewports place the cached tiles there, so any number of
+repeats costs no pixel memory. Only one direction may shift, because shifting both
+would make copies overlap.
 
 **Undo keeps tiles, bounded by memory** (512 MB) instead of a number of steps.
 

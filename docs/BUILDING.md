@@ -11,8 +11,8 @@
 | libtiff | 4.x | optional, see "TIFF" |
 | GoogleTest | 1.14+ | downloaded by CMake if it is not installed |
 
-OpenCV, libvips and SQLite are part of the plan but not used yet. They become
-dependencies with the first feature that needs them.
+| OpenCV | 4.x | core, imgproc and photo; vcpkg builds a small static version |
+libvips is not used: tiled storage and the own reducer cover what it would do.
 
 ## Windows
 

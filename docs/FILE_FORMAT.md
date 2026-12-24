@@ -1,4 +1,4 @@
-# The .loompixel project format, version 1.0
+# The .loompixel project format, version 1.1
 
 A project is one binary file: a header followed by chunks. All integers are
 little-endian. Reader and writer: `src/fileio/ProjectFile.cpp`.
@@ -9,7 +9,7 @@ little-endian. Reader and writer: `src/fileio/ProjectFile.cpp`.
 |---|---|---|
 | 0 | 8 | Signature `89 4C 50 58 0D 0A 1A 0A` (`\x89LPX\r\n\x1A\n`) |
 | 8 | 2 | Major version, 1 |
-| 10 | 2 | Minor version, 0 |
+| 10 | 2 | Minor version, 1 |
 | 12 | 4 | Reserved, 0 |
 
 ## Chunks
@@ -22,7 +22,7 @@ little-endian. Reader and writer: `src/fileio/ProjectFile.cpp`.
 | n | Payload |
 | 4 | CRC-32 (as in zlib and PNG) of type, flags, length and payload |
 
-Version 1.0 defines three chunks, all critical. `META` comes first and occurs
+There are three chunks, all critical. `META` comes first and occurs
 once, any number of `TILE` chunks follow, and `DONE`, which is empty, ends the
 file. A file without `DONE` is truncated and must be rejected.
 
@@ -40,6 +40,17 @@ UTF-8 JSON:
 | `properties` | `pixelsPerInchX`, `pixelsPerInchY` and `unit` (`mm`, `cm`, `m` or `in`) |
 | `palette` | `name` and `entries`, each with `color` (`#RRGGBB` or `#RRGGBBAA`) and `name` |
 | `metadata` | `title`, `author`, `notes` and `createdUtc` (ISO 8601) |
+
+Added in version 1.1, all optional:
+
+| Key | Content |
+|---|---|
+| `layers[].group` | Group id as a string, `0` for none. Members of a group are adjacent |
+| `groups` | Each has `id`, `name`, `visible`, `locked` and `opacity`, which multiplies that of its layers |
+| `rapport` | `shiftMode` (`none`, `columns`, `rows`, `halfDrop`, `brick`), `shift` in pixels, `mirrorX`, `mirrorY`, and for viewing `preview`, `drawAcross`, `boundaries`, `repeatsX`, `repeatsY` |
+| `colorways` | Each has `id`, `name`, `notes` and `mappings`, a list of `[from, to]` colours |
+| `motifs` | Library motifs that were used: `id` and `name` |
+| `extensions` | One JSON text per module, for example `production`. Modules define their content |
 
 Physical size is not stored: it follows from pixels and density.
 
@@ -71,5 +82,5 @@ the canvas have no meaning and must be ignored.
 - Unknown chunks are skipped unless they are critical; then the file is refused.
 - A change that old readers would misinterpret needs a new major version, and
   LoomPixel must keep reading the previous ones.
-- `tests/data/format-1.0.loompixel` is a reference file that every future version
-  has to open. Never regenerate it. Add another file when the format changes.
+- `tests/data/format-1.0.loompixel` and `format-1.1.loompixel` are reference files
+  that every future version has to open. Never regenerate them. Add another file when the format changes.

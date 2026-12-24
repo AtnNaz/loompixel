@@ -3,13 +3,19 @@
 #include "application/DocumentSession.h"
 #include "application/EditorState.h"
 #include "application/FileTasks.h"
+#include "application/OperationRunner.h"
+#include "ui/FeatureHost.h"
 #include "ui/Theme.h"
 
 #include <QHash>
+#include <QList>
 #include <QMainWindow>
+#include <QMap>
 #include <QSet>
 
 #include <functional>
+#include <map>
+#include <string>
 #include <optional>
 #include <vector>
 
@@ -17,6 +23,7 @@ class QLabel;
 class QMenu;
 class QProgressBar;
 class QTabWidget;
+class QToolButton;
 
 namespace loom::ui {
 
@@ -26,7 +33,7 @@ class ColorPanel;
 class DesignPanel;
 class ToolPanel;
 
-class MainWindow final : public QMainWindow {
+class MainWindow final : public QMainWindow, private FeatureHost {
     Q_OBJECT
 
 public:
@@ -35,12 +42,17 @@ public:
 
     /// Opens projects and images; a project that is already open is shown.
     void openPaths(const QStringList& paths);
-    DocumentSession* addDocument(DocumentState state, const QString& untitledName, const QString& projectPath = {});
+    DocumentSession* addDocument(DocumentState state, const QString& untitledName, const QString& projectPath);
 
-    [[nodiscard]] DocumentSession* currentSession() const;
+    [[nodiscard]] DocumentSession* currentSession() override;
     [[nodiscard]] CanvasView* currentView() const;
-    [[nodiscard]] EditorState& editor() { return m_editor; }
+    [[nodiscard]] EditorState& editor() override { return m_editor; }
+    [[nodiscard]] OperationRunner& operations() override { return m_operations; }
+    void runOperation(const std::string& operation, const ParamSet& parameters) override;
     [[nodiscard]] ActionRegistry& actionRegistry() { return *m_actions; }
+
+Q_SIGNALS:
+    void currentSessionChanged(loom::DocumentSession* session);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -49,6 +61,31 @@ protected:
     void changeEvent(QEvent* event) override;
 
 private:
+    // FeatureHost
+    QWidget* window() override { return this; }
+    FileTasks& fileTasks() override { return m_tasks; }
+    CanvasViewport* currentViewport() override;
+    QList<DocumentSession*> sessions() override;
+    DocumentSession* addDocument(DocumentState state, const QString& untitledName) override
+    {
+        return addDocument(std::move(state), untitledName, QString());
+    }
+    void onSessionChanged(QObject* context, std::function<void(DocumentSession*)> callback) override;
+    void onDocumentChanged(QObject* context,
+                           std::function<void(DocumentSession&, const DocumentChange&)> callback) override;
+    QMenu* menu(MenuId id) override;
+    QAction* addAction(MenuId menu, const QString& id, const QString& text, std::function<void()> handler,
+                       const QList<QKeySequence>& shortcuts, const QString& icon, bool needsDocument) override;
+    QAction* addOperationAction(MenuId menu, const std::string& operation, const QList<QKeySequence>& shortcuts,
+                                const QString& icon) override;
+    void askAndRunOperation(const std::string& operation) override;
+    QDockWidget* addPanel(const QString& id, const QString& title, QWidget* content, bool visibleByDefault,
+                          const QString& tabGroup) override;
+    void showStatus(const QString& text) override;
+    void showError(const QString& title, const QString& text) override;
+    QString lastDirectory() const override;
+    void rememberDirectory(const QString& path) override;
+
     struct Tab {
         CanvasView* view = nullptr;
         DocumentSession* session = nullptr;
@@ -57,6 +94,8 @@ private:
     void createActions();
     void createMenus();
     void createToolBars();
+    void createToolActions();
+    void createMenuBar();
     void createPanels();
     void createStatusBar();
     void loadSettings();
@@ -92,13 +131,11 @@ private:
     void updateTitles();
     void updateViewStatus();
     void updateHover(std::optional<Point> pixel);
-    void showError(const QString& title, const QString& message);
     [[nodiscard]] int tabOf(const DocumentSession* session) const;
-    [[nodiscard]] QString lastDirectory() const;
-    void rememberDirectory(const QString& path);
 
     EditorState m_editor;
     FileTasks m_tasks;
+    OperationRunner m_operations;
     ActionRegistry* m_actions;
     QTabWidget* m_tabs;
     std::vector<Tab> m_documents; ///< in tab order
@@ -106,6 +143,11 @@ private:
     ToolPanel* m_toolPanel = nullptr;
     DesignPanel* m_designPanel = nullptr;
     QMenu* m_recentMenu = nullptr;
+    QMap<int, QMenu*> m_menus;
+    QList<QAction*> m_documentActions; ///< need an open document
+    QHash<QAction*, std::string> m_operationActions;
+    QHash<QString, QDockWidget*> m_tabGroups;
+    std::map<std::string, ParamSet> m_lastParameters; ///< per operation, this session
     QByteArray m_defaultLayout;
     Theme m_theme = Theme::Dark;
     QSet<QString> m_opening; ///< paths being loaded
@@ -123,6 +165,7 @@ private:
     QLabel* m_statusBackend = nullptr;
     QLabel* m_statusTask = nullptr;
     QProgressBar* m_statusBusy = nullptr;
+    QToolButton* m_statusCancel = nullptr;
 };
 
 } // namespace loom::ui

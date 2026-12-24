@@ -68,9 +68,10 @@ protected:
 
     std::vector<Rgba8> render(TilePyramid& pyramid, const ViewTransform& view, const ViewStyle& style)
     {
+        const RapportLayout layout(pyramid.source()->rapport, pyramid.source()->size);
         QRhiCommandBuffer* commands = nullptr;
         EXPECT_EQ(m_rhi->beginOffscreenFrame(&commands), QRhi::FrameOpSuccess);
-        EXPECT_EQ(m_renderer.render(commands, m_target.get(), pyramid, view, style, kNoDeadline),
+        EXPECT_EQ(m_renderer.render(commands, m_target.get(), pyramid, view, layout, style, kNoDeadline),
                   GpuCanvasRenderer::FrameResult::Complete);
         QRhiReadbackResult readback;
         QRhiResourceUpdateBatch* updates = m_rhi->nextResourceUpdateBatch();
@@ -132,8 +133,41 @@ TEST_F(GpuRenderer, MatchesTheSoftwareRenderer)
 
         const std::vector<Rgba8> gpu = render(pyramid, view, style);
         std::vector<Rgba8> cpu(gpu.size());
-        renderViewport(pyramid, view, style, {0, 0, kWidth, kHeight}, cpu.data(), kWidth);
+        renderViewport(pyramid, view, RapportLayout::single(state.size), style, {0, 0, kWidth, kHeight}, cpu.data(), kWidth);
         expectSimilar(gpu, cpu, 3, zoom == std::floor(zoom) ? 0.0 : 0.02, "zoom " + std::to_string(zoom));
+    }
+}
+
+TEST_F(GpuRenderer, RepeatsMatchTheSoftwareRenderer)
+{
+    DocumentState state = test::noisyDesign({301, 223});
+    state.rapport.preview = true;
+    state.rapport.repeatsX = 5;
+    state.rapport.repeatsY = 4;
+    for (const RapportShift shift : {RapportShift::None, RapportShift::HalfDrop, RapportShift::Brick, RapportShift::Columns}) {
+        for (const bool mirror : {false, true}) {
+            state.rapport.shiftMode = shift;
+            state.rapport.shift = 47;
+            state.rapport.mirrorX = mirror;
+            state.rapport.mirrorY = mirror;
+            for (const double zoom : {0.4, 1.0, 3.0}) {
+                const RapportLayout layout(state.rapport, state.size);
+                ViewTransform view;
+                view.setViewport({kWidth, kHeight});
+                view.setCanvas(state.size);
+                view.setWorld(layout.extent());
+                view.setZoom(zoom, {0, 0});
+                view.setOrigin({zoom < 1.0 ? 250.0 : 100.0, 90.0});
+                TilePyramid pyramid;
+                pyramid.setSource(&state);
+                const std::vector<Rgba8> gpu = render(pyramid, view, {});
+                std::vector<Rgba8> cpu(gpu.size());
+                renderViewport(pyramid, view, layout, {}, {0, 0, kWidth, kHeight}, cpu.data(), kWidth);
+                expectSimilar(gpu, cpu, 3, zoom < 1.0 ? 0.02 : 0.0,
+                              "shift " + std::to_string(int(shift)) + " mirror " + std::to_string(mirror) + " zoom "
+                                  + std::to_string(zoom));
+            }
+        }
     }
 }
 

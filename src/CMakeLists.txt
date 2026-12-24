@@ -14,8 +14,12 @@ loom_add_module(colors
         colors/Palette.cpp colors/Palette.h)
 
 loom_add_module(raster
-    SOURCES raster/TileGrid.cpp raster/TileGrid.h
+    SOURCES raster/PixelImage.h raster/TileGrid.cpp raster/TileGrid.h
     DEPENDS loom::core loom::colors)
+
+loom_add_module(rapport
+    SOURCES rapport/Rapport.cpp rapport/Rapport.h
+    DEPENDS loom::core)
 
 loom_add_module(document
     SOURCES
@@ -23,21 +27,29 @@ loom_add_module(document
         document/DocumentChange.h
         document/DocumentState.cpp document/DocumentState.h
         document/UndoStack.cpp document/UndoStack.h
-    DEPENDS loom::core loom::colors loom::raster)
+    DEPENDS loom::core loom::colors loom::raster loom::rapport)
+
+loom_add_module(operations
+    SOURCES
+        operations/Operation.cpp operations/Operation.h
+        operations/Parameters.cpp operations/Parameters.h
+    DEPENDS loom::document)
 
 loom_add_module(tools
     SOURCES
         tools/BrushStamp.cpp tools/BrushStamp.h
         tools/Tool.cpp tools/Tool.h
-    DEPENDS loom::document)
+    DEPENDS loom::document loom::operations)
 
 loom_add_module(rendering
     SOURCES
         rendering/Compositor.cpp rendering/Compositor.h
+        rendering/SelectionOutline.cpp rendering/SelectionOutline.h
         rendering/SoftwareRenderer.cpp rendering/SoftwareRenderer.h
         rendering/TilePyramid.cpp rendering/TilePyramid.h
         rendering/ViewStyle.h
         rendering/ViewTransform.cpp rendering/ViewTransform.h
+        rendering/VisibleTiles.cpp rendering/VisibleTiles.h
     DEPENDS loom::document)
 
 # Qt modules.
@@ -72,8 +84,25 @@ loom_add_module(application QT
         application/DocumentSession.cpp application/DocumentSession.h
         application/EditorState.cpp application/EditorState.h
         application/FileTasks.cpp application/FileTasks.h
-    DEPENDS loom::fileio loom::tools Qt6::Core Qt6::Gui Qt6::Concurrent)
+        application/OperationRunner.cpp application/OperationRunner.h
+    DEPENDS loom::fileio loom::operations loom::tools Qt6::Core Qt6::Gui Qt6::Concurrent)
 
+# Feature modules. Each directory that has a CMakeLists.txt adds the library
+# loom_<directory>, and the user interface links all of them.
+set(LOOM_FEATURE_MODULES
+    layers selection transforms curves brushes pattern_fill
+    image_processing colorways
+    database motifs macros textile production reports simulation plugins)
+set(feature_libraries "")
+foreach(module IN LISTS LOOM_FEATURE_MODULES)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${module}/CMakeLists.txt")
+        add_subdirectory(${module})
+        list(APPEND feature_libraries loom::${module})
+    endif()
+endforeach()
+
+file(GLOB LOOM_UI_FEATURES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/ui/features/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/ui/features/*.h")
 loom_add_module(ui QT
     SOURCES
         ui/ActionRegistry.cpp ui/ActionRegistry.h
@@ -82,12 +111,17 @@ loom_add_module(ui QT
         ui/CanvasView.cpp ui/CanvasView.h
         ui/ColorPanel.cpp ui/ColorPanel.h
         ui/DesignPanel.cpp ui/DesignPanel.h
+        ui/EngineText.h
+        ui/FeatureHost.h
         ui/Icons.cpp ui/Icons.h
         ui/MainWindow.cpp ui/MainWindow.h
+        ui/OperationDialog.cpp ui/OperationDialog.h
+        ui/ParamForm.cpp ui/ParamForm.h
         ui/ShortcutDialog.cpp ui/ShortcutDialog.h
         ui/Theme.cpp ui/Theme.h
         ui/ToolPanel.cpp ui/ToolPanel.h
-    DEPENDS loom::application loom::gpu loom::rendering Qt6::Widgets Qt6::Svg)
+        ${LOOM_UI_FEATURES}
+    DEPENDS ${feature_libraries} loom::application loom::gpu loom::rendering Qt6::Widgets Qt6::Svg)
 target_link_libraries(loom_ui PRIVATE Qt6::GuiPrivate)
 target_compile_definitions(loom_ui PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
 file(GLOB LOOM_ICONS RELATIVE "${PROJECT_SOURCE_DIR}/assets" CONFIGURE_DEPENDS

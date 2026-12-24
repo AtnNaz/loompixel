@@ -32,7 +32,12 @@ public:
     /// Must not be called while isSaving(). On success the session adopts `path`.
     void save(FileTasks& tasks, const QString& path, std::function<void(Status)> done);
 
+    /// True while an operation runs; the canvas takes no strokes then.
+    [[nodiscard]] bool isBusy() const { return m_busy; }
+    void setBusy(bool busy);
+
 Q_SIGNALS:
+    void busyChanged(bool busy);
     void changed(const loom::DocumentChange& change);
     /// The name, the path or the modified state changed.
     void titleChanged();
@@ -44,6 +49,7 @@ private:
     QString m_untitledName;
     QString m_filePath;
     bool m_saving = false;
+    bool m_busy = false;
 };
 
 } // namespace loom

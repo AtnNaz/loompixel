@@ -16,8 +16,9 @@ class QScrollBar;
 
 namespace loom::ui {
 
-/// Draws the brush outline above the surface, repainting only around it.
-class BrushOutline;
+/// Draws guides above the surface: brush outline, selection, tool guides and
+/// repeat boundaries.
+class CanvasOverlay;
 
 /// The area that shows the design and receives pointer input.
 class CanvasViewport final : public QWidget {
@@ -40,6 +41,10 @@ public:
     /// Ends a running stroke and keeps it. Call before saving or closing.
     void finishInteraction();
     void cancelInteraction();
+    /// Starts a tool that works without a first press, if the current one does.
+    /// Called when a tool is chosen, and by features after preparing content for
+    /// it (pasting starts a free transform).
+    void activateTool();
 
 Q_SIGNALS:
     void viewChanged();
@@ -47,6 +52,8 @@ Q_SIGNALS:
     void hoveredPixelChanged(std::optional<loom::Point> pixel);
     void toolRefused(loom::ToolRefusal reason);
     void backendChanged();
+    /// The canvas ignored input because an operation is running.
+    void busyRefused();
 
 protected:
     bool event(QEvent* event) override;
@@ -60,6 +67,7 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void keyReleaseEvent(QKeyEvent* event) override;
+    void tabletEvent(QTabletEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
 
 private:
@@ -73,16 +81,25 @@ private:
     void clearHover();
     void endPan();
     void updateOutline();
+    void updateGuides();
+    void updateSelectionOutline();
+    void updateWorld();
+    [[nodiscard]] PointerSample sample(QPointF position, Qt::KeyboardModifiers modifiers, int clicks = 1) const;
+    [[nodiscard]] ToolContext toolContext();
+    void startInteraction(std::unique_ptr<ToolInteraction> interaction);
     bool handleGesture(QNativeGestureEvent* event);
     [[nodiscard]] PointF toDevice(QPointF logical) const;
-    [[nodiscard]] bool panRequested() const { return m_spaceHeld || m_editor.tool() == ToolId::Hand; }
+    [[nodiscard]] bool panRequested() const { return m_spaceHeld || !m_editor.tool().begin; }
 
     DocumentSession& m_session;
     EditorState& m_editor;
     CanvasScene m_scene;
     std::unique_ptr<CanvasSurface> m_surface;
-    BrushOutline* m_outline;
+    CanvasOverlay* m_overlay;
     std::unique_ptr<ToolInteraction> m_interaction;
+    bool m_buttonDown = false; ///< left button held during an interaction
+    int m_clicks = 1;
+    double m_pressure = 1.0;
     std::optional<QPointF> m_panAnchor; ///< last cursor position while panning
     Qt::MouseButton m_panButton = Qt::NoButton;
     std::optional<QPointF> m_cursor;

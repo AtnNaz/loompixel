@@ -1,5 +1,7 @@
 #include "rendering/ViewTransform.h"
 
+#include "rendering/TilePyramid.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,11 +13,12 @@ constexpr std::array kZoomSteps{1.0 / 128, 1.0 / 64, 1.0 / 32, 1.0 / 16, 1.0 / 1
                                 1.0 / 2,   2.0 / 3,  1.0,      2.0,      3.0,      4.0,     6.0,     8.0,     12.0,
                                 16.0,      24.0,     32.0,     48.0,     64.0,     96.0,    128.0};
 
-/// Keeps at least a strip of the canvas inside the viewport.
-double constrainAxis(double origin, double extent, double viewport)
+/// Keeps at least a strip of the world inside the viewport. `begin` and `extent`
+/// are the world's position and size in device pixels, relative to the origin.
+double constrainAxis(double origin, double begin, double extent, double viewport)
 {
     const double keep = std::min({64.0, extent, viewport});
-    return std::clamp(origin, keep - extent, viewport - keep);
+    return std::clamp(origin, keep - extent - begin, viewport - keep - begin);
 }
 
 } // namespace
@@ -39,6 +42,13 @@ void ViewTransform::setViewport(Size deviceSize)
 void ViewTransform::setCanvas(Size canvasSize)
 {
     m_canvas = canvasSize;
+    m_world = Rect::fromSize(canvasSize);
+    constrain();
+}
+
+void ViewTransform::setWorld(const Rect& world)
+{
+    m_world = world;
     constrain();
 }
 
@@ -81,11 +91,11 @@ void ViewTransform::setOrigin(PointF origin)
 
 void ViewTransform::fit(int margin)
 {
-    if (m_canvas.isEmpty() || m_viewport.isEmpty())
+    if (m_world.isEmpty() || m_viewport.isEmpty())
         return;
     const double availableWidth = std::max(1, m_viewport.width - 2 * margin);
     const double availableHeight = std::max(1, m_viewport.height - 2 * margin);
-    double zoom = std::min(availableWidth / m_canvas.width, availableHeight / m_canvas.height);
+    double zoom = std::min(availableWidth / m_world.width, availableHeight / m_world.height);
     if (zoom > 1.0)
         zoom = std::floor(zoom); // whole multiples keep every design pixel the same size
     m_zoom = std::clamp(zoom, kMinZoom, kMaxZoom);
@@ -94,8 +104,8 @@ void ViewTransform::fit(int margin)
 
 void ViewTransform::center()
 {
-    m_origin = {(m_viewport.width - m_canvas.width * m_zoom) / 2.0,
-                (m_viewport.height - m_canvas.height * m_zoom) / 2.0};
+    m_origin = {(m_viewport.width - m_world.width * m_zoom) / 2.0 - m_world.x * m_zoom,
+                (m_viewport.height - m_world.height * m_zoom) / 2.0 - m_world.y * m_zoom};
     constrain();
 }
 
@@ -134,7 +144,7 @@ Rect ViewTransform::deviceRegion(const Rect& canvasRegion) const
     return r.isEmpty() ? Rect{} : r;
 }
 
-Rect ViewTransform::visibleCanvasRect() const
+Rect ViewTransform::visibleRect() const
 {
     if (m_viewport.isEmpty())
         return {};
@@ -142,7 +152,7 @@ Rect ViewTransform::visibleCanvasRect() const
     const PointF bottomRight = toCanvas({double(m_viewport.width), double(m_viewport.height)});
     return Rect::fromEdges(static_cast<int>(std::floor(topLeft.x)), static_cast<int>(std::floor(topLeft.y)),
                            static_cast<int>(std::ceil(bottomRight.x)), static_cast<int>(std::ceil(bottomRight.y)))
-        .intersected(Rect::fromSize(m_canvas));
+        .intersected(m_world);
 }
 
 int ViewTransform::pyramidLevel() const
@@ -153,25 +163,10 @@ int ViewTransform::pyramidLevel() const
     return level;
 }
 
-std::vector<RenderTileKey> ViewTransform::visibleTiles() const
-{
-    std::vector<RenderTileKey> keys;
-    const Rect visible = visibleCanvasRect();
-    if (visible.isEmpty())
-        return keys;
-    const int level = pyramidLevel();
-    const int span = kRenderTileSize << level;
-    for (int y = visible.top() / span; y <= (visible.bottom() - 1) / span; ++y) {
-        for (int x = visible.left() / span; x <= (visible.right() - 1) / span; ++x)
-            keys.push_back({level, x, y});
-    }
-    return keys;
-}
-
 void ViewTransform::constrain()
 {
-    m_origin = {constrainAxis(m_origin.x, m_canvas.width * m_zoom, m_viewport.width),
-                constrainAxis(m_origin.y, m_canvas.height * m_zoom, m_viewport.height)};
+    m_origin = {constrainAxis(m_origin.x, m_world.x * m_zoom, m_world.width * m_zoom, m_viewport.width),
+                constrainAxis(m_origin.y, m_world.y * m_zoom, m_world.height * m_zoom, m_viewport.height)};
 }
 
 } // namespace loom

@@ -1,12 +1,16 @@
 #include "ui/CanvasView.h"
 
+#include "rendering/SelectionOutline.h"
+
 #include <QGridLayout>
+#include <QImage>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QScrollBar>
+#include <QTabletEvent>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -14,63 +18,109 @@
 
 namespace loom::ui {
 
-// ------------------------------------------------------------- BrushOutline
+// ------------------------------------------------------------ CanvasOverlay
 
-class BrushOutline final : public QWidget {
+class CanvasOverlay final : public QWidget {
 public:
-    explicit BrushOutline(QWidget* parent) : QWidget(parent)
+    explicit CanvasOverlay(QWidget* parent) : QWidget(parent)
     {
         setAttribute(Qt::WA_TransparentForMouseEvents);
         setAttribute(Qt::WA_NoSystemBackground);
         setFocusPolicy(Qt::NoFocus);
     }
 
-    /// `path` in logical widget coordinates; an empty path hides the outline.
-    void setPath(const QPainterPath& path)
+    /// Paths are in logical widget coordinates; an empty one hides the outline.
+    void setBrush(const QPainterPath& path)
     {
-        if (path == m_path)
+        if (path == m_brush)
             return;
         const auto dirty = [](const QPainterPath& p) {
             return p.isEmpty() ? QRect() : p.boundingRect().toAlignedRect().adjusted(-2, -2, 2, 2);
         };
-        update(dirty(m_path));
-        m_path = path;
-        update(dirty(m_path));
+        update(dirty(m_brush));
+        m_brush = path;
+        update(dirty(m_brush));
+    }
+    void setGuides(const QPainterPath& solid, const QPainterPath& dashed, const QList<QPointF>& handles)
+    {
+        if (solid == m_solid && dashed == m_dashed && handles == m_handles)
+            return;
+        m_solid = solid;
+        m_dashed = dashed;
+        m_handles = handles;
+        update();
+    }
+    void setBoundaries(const QPainterPath& path)
+    {
+        if (path == m_boundaries)
+            return;
+        m_boundaries = path;
+        update();
+    }
+    void setSelection(const QImage& outline)
+    {
+        if (outline.isNull() && m_selection.isNull())
+            return;
+        m_selection = outline;
+        update();
     }
 
 protected:
-    void paintEvent(QPaintEvent*) override
+    void paintEvent(QPaintEvent* event) override
     {
-        if (m_path.isEmpty())
-            return;
         QPainter painter(this);
-        // Two tones stay visible on every design colour.
-        QPen pen(QColor(0, 0, 0, 200));
-        pen.setCosmetic(true);
-        painter.setPen(pen);
-        painter.drawPath(m_path);
-        pen.setColor(QColor(255, 255, 255, 230));
-        pen.setDashPattern({3, 3});
-        painter.setPen(pen);
-        painter.drawPath(m_path);
+        painter.setClipRegion(event->region());
+        if (!m_boundaries.isEmpty()) {
+            painter.setPen(QPen(QColor(0x1E, 0x88, 0xE5, 190), 0));
+            painter.drawPath(m_boundaries);
+        }
+        if (!m_selection.isNull())
+            painter.drawImage(QPointF(0, 0), m_selection);
+        drawTwoTone(painter, m_solid, false);
+        drawTwoTone(painter, m_dashed, true);
+        painter.setPen(QPen(Qt::black, 0));
+        painter.setBrush(Qt::white);
+        for (const QPointF& handle : std::as_const(m_handles))
+            painter.drawRect(QRectF(handle.x() - 3.5, handle.y() - 3.5, 7, 7));
+        painter.setBrush(Qt::NoBrush);
+        drawTwoTone(painter, m_brush, true);
     }
 
 private:
-    QPainterPath m_path;
+    /// Two tones stay visible on every design colour.
+    static void drawTwoTone(QPainter& painter, const QPainterPath& path, bool dashed)
+    {
+        if (path.isEmpty())
+            return;
+        painter.setPen(QPen(QColor(0, 0, 0, 200), dashed ? 0 : 3));
+        painter.drawPath(path);
+        QPen light(QColor(255, 255, 255, 235), dashed ? 0 : 1);
+        if (dashed)
+            light.setDashPattern({3, 3});
+        painter.setPen(light);
+        painter.drawPath(path);
+    }
+
+    QPainterPath m_brush;
+    QPainterPath m_solid;
+    QPainterPath m_dashed;
+    QPainterPath m_boundaries;
+    QList<QPointF> m_handles;
+    QImage m_selection;
 };
 
 // ----------------------------------------------------------- CanvasViewport
 
 CanvasViewport::CanvasViewport(DocumentSession& session, EditorState& editor, QWidget* parent)
-    : QWidget(parent), m_session(session), m_editor(editor), m_outline(new BrushOutline(this))
+    : QWidget(parent), m_session(session), m_editor(editor), m_overlay(new CanvasOverlay(this))
 {
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_OpaquePaintEvent);
     setMinimumSize(64, 64);
 
-    m_scene.pyramid.setSource(&session.document().state());
-    m_scene.view.setCanvas(session.document().size());
+    m_scene.pyramid.setSource(&session.document().displayState());
+    updateWorld();
     applyViewStyle();
     createSurface();
     updateCursor();
@@ -83,7 +133,12 @@ CanvasViewport::CanvasViewport(DocumentSession& session, EditorState& editor, QW
     connect(&editor, &EditorState::toolChanged, this, [this] {
         finishInteraction();
         updateCursor();
-        updateOutline();
+        activateTool();
+    });
+    connect(&session, &DocumentSession::busyChanged, this, [this](bool busy) {
+        if (busy)
+            finishInteraction();
+        updateCursor();
     });
     connect(&editor, &EditorState::brushTipChanged, this, &CanvasViewport::updateOutline);
     connect(&editor, &EditorState::gpuEnabledChanged, this, [this] {
@@ -112,7 +167,7 @@ void CanvasViewport::createSurface()
     }
     m_surface->widget()->setGeometry(rect());
     m_surface->widget()->show();
-    m_outline->raise();
+    m_overlay->raise();
     m_surface->refresh();
     Q_EMIT backendChanged();
 }
@@ -136,7 +191,7 @@ void CanvasViewport::updateViewportSize()
     m_scene.view.setViewport({static_cast<int>(std::lround(width() * scale)),
                               static_cast<int>(std::lround(height() * scale))});
     m_surface->widget()->setGeometry(rect());
-    m_outline->setGeometry(rect());
+    m_overlay->setGeometry(rect());
     applyViewStyle();
     onViewChanged();
 }
@@ -147,19 +202,95 @@ void CanvasViewport::onViewChanged()
     if (m_cursor)
         updateHover(*m_cursor);
     updateOutline();
+    updateGuides();
+    updateSelectionOutline();
     Q_EMIT viewChanged();
+}
+
+void CanvasViewport::updateWorld()
+{
+    const DocumentState& state = m_session.document().displayState();
+    m_scene.layout = RapportLayout(state.rapport, state.size);
+    m_scene.view.setCanvas(state.size);
+    m_scene.view.setWorld(m_scene.layout.extent());
 }
 
 void CanvasViewport::onDocumentChanged(const DocumentChange& change)
 {
-    if (change.canvasSize) {
+    if (change.display)
+        m_scene.pyramid.replaceSource(&m_session.document().displayState());
+    if (change.canvasSize)
         m_scene.pyramid.invalidateAll();
-        m_scene.view.setCanvas(m_session.document().size());
-        onViewChanged();
-    } else if (!change.pixels.isEmpty()) {
+    else if (!change.pixels.isEmpty())
         m_scene.pyramid.invalidate(change.pixels);
-        m_surface->refreshRegion(m_scene.view.deviceRegion(change.pixels));
+
+    if (change.canvasSize || change.rapport) {
+        updateWorld();
+        onViewChanged();
+        return;
     }
+    for (const Rect& shown : m_scene.layout.project(change.pixels))
+        m_surface->refreshRegion(m_scene.view.deviceRegion(shown));
+    if (change.selection)
+        updateSelectionOutline();
+    if (m_interaction)
+        updateGuides();
+}
+
+void CanvasViewport::updateSelectionOutline()
+{
+    const std::shared_ptr<const MaskGrid> selection = m_session.document().displayState().selection;
+    const Size size = m_scene.view.viewport();
+    if (!selection || size.isEmpty()) {
+        m_overlay->setSelection({});
+        return;
+    }
+    QImage outline(size.width, size.height, QImage::Format_RGBA8888_Premultiplied);
+    renderSelectionOutline(*selection, m_scene.view, reinterpret_cast<Rgba8*>(outline.bits()),
+                           outline.bytesPerLine() / static_cast<qsizetype>(sizeof(Rgba8)));
+    outline.setDevicePixelRatio(devicePixelRatioF());
+    m_overlay->setSelection(outline);
+}
+
+void CanvasViewport::updateGuides()
+{
+    const double scale = devicePixelRatioF();
+    const auto toLogical = [&](PointF design) {
+        const PointF device = m_scene.view.toDevice(design);
+        return QPointF(device.x / scale, device.y / scale);
+    };
+    QPainterPath solid;
+    QPainterPath dashed;
+    QList<QPointF> handles;
+    if (m_interaction) {
+        const ToolOverlay overlay = m_interaction->overlay();
+        for (const ToolOverlay::Path& path : overlay.paths) {
+            if (path.points.empty())
+                continue;
+            QPainterPath& target = path.dashed ? dashed : solid;
+            target.moveTo(toLogical(path.points.front()));
+            for (const PointF& point : path.points)
+                target.lineTo(toLogical(point));
+            if (path.closed)
+                target.closeSubpath();
+        }
+        for (const PointF& handle : overlay.handles)
+            handles.append(toLogical(handle));
+    }
+    m_overlay->setGuides(solid, dashed, handles);
+
+    QPainterPath boundaries;
+    const RapportSettings& rapport = m_session.document().displayState().rapport;
+    if (rapport.preview && rapport.showBoundaries) {
+        const Size design = m_scene.layout.design();
+        const Rect extent = m_scene.layout.extent();
+        for (const RapportInstance& copy : m_scene.layout.instancesIn(m_scene.view.visibleRect())) {
+            const Rect box = Rect{copy.origin.x, copy.origin.y, design.width, design.height}.intersected(extent);
+            boundaries.addRect(QRectF(toLogical({double(box.left()), double(box.top())}),
+                                      toLogical({double(box.right()), double(box.bottom())})));
+        }
+    }
+    m_overlay->setBoundaries(boundaries);
 }
 
 void CanvasViewport::setZoom(double zoom)
@@ -184,16 +315,61 @@ void CanvasViewport::setOrigin(PointF deviceOrigin)
     onViewChanged();
 }
 
+PointerSample CanvasViewport::sample(QPointF position, Qt::KeyboardModifiers modifiers, int clicks) const
+{
+    PointerSample result;
+    result.position = m_scene.view.toCanvas(toDevice(position));
+    result.pressure = m_pressure;
+    result.shift = modifiers.testFlag(Qt::ShiftModifier);
+    result.alt = modifiers.testFlag(Qt::AltModifier);
+    result.control = modifiers.testFlag(Qt::ControlModifier);
+    result.clicks = clicks;
+    return result;
+}
+
+ToolContext CanvasViewport::toolContext()
+{
+    return {m_session.document(),
+            m_editor.color(),
+            m_editor.brushTip(),
+            m_editor.toolOptions(m_editor.tool().id),
+            m_editor.motif(),
+            m_editor.pattern(),
+            m_scene.view.zoom(),
+            [this](Rgba8 color) { m_editor.setColor(color); },
+            [this](ToolRefusal reason) { Q_EMIT toolRefused(reason); },
+            [this] { updateGuides(); }};
+}
+
+void CanvasViewport::startInteraction(std::unique_ptr<ToolInteraction> interaction)
+{
+    m_interaction = std::move(interaction);
+    updateGuides();
+}
+
+void CanvasViewport::activateTool()
+{
+    if (!m_interaction && isVisible() && !m_session.isBusy() && m_editor.tool().activate)
+        startInteraction(m_editor.tool().activate(toolContext()));
+    updateOutline();
+}
+
 void CanvasViewport::finishInteraction()
 {
-    if (const std::unique_ptr<ToolInteraction> interaction = std::move(m_interaction))
+    m_buttonDown = false;
+    if (const std::unique_ptr<ToolInteraction> interaction = std::move(m_interaction)) {
         interaction->finish();
+        updateGuides();
+    }
 }
 
 void CanvasViewport::cancelInteraction()
 {
-    if (const std::unique_ptr<ToolInteraction> interaction = std::move(m_interaction))
+    m_buttonDown = false;
+    if (const std::unique_ptr<ToolInteraction> interaction = std::move(m_interaction)) {
         interaction->cancel();
+        updateGuides();
+    }
 }
 
 bool CanvasViewport::event(QEvent* event)
@@ -205,10 +381,13 @@ bool CanvasViewport::event(QEvent* event)
             return true;
         break;
     case QEvent::ShortcutOverride:
-        // While drawing, Escape cancels the stroke instead of reaching a shortcut.
-        if (static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape && isInteracting()) {
-            event->accept();
-            return true;
+        // While a tool runs, these keys belong to it and not to shortcuts.
+        if (isInteracting()) {
+            const int key = static_cast<QKeyEvent*>(event)->key();
+            if (key == Qt::Key_Escape || key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_Backspace) {
+                event->accept();
+                return true;
+            }
         }
         break;
     default: break;
@@ -255,7 +434,7 @@ void CanvasViewport::mousePressEvent(QMouseEvent* event)
 {
     m_cursor = event->position();
     updateHover(event->position());
-    if (m_interaction || m_panAnchor)
+    if (m_panAnchor || m_buttonDown)
         return;
     if (event->button() == Qt::MiddleButton || (event->button() == Qt::LeftButton && panRequested())) {
         m_panAnchor = event->position();
@@ -265,11 +444,20 @@ void CanvasViewport::mousePressEvent(QMouseEvent* event)
     }
     if (event->button() != Qt::LeftButton)
         return;
-    m_interaction = beginInteraction(m_editor.tool(),
-                                     {m_session.document(), m_editor.toolSettings(),
-                                      [this](Rgba8 color) { m_editor.setColor(color); },
-                                      [this](ToolRefusal reason) { Q_EMIT toolRefused(reason); }},
-                                     m_scene.view.pixelAt(toDevice(event->position())));
+    if (m_session.isBusy()) {
+        Q_EMIT busyRefused();
+        return;
+    }
+    m_clicks = event->type() == QEvent::MouseButtonDblClick ? 2 : 1;
+    const PointerSample start = sample(event->position(), event->modifiers(), m_clicks);
+    if (m_interaction) {
+        m_buttonDown = true;
+        m_interaction->pressed(start);
+        updateGuides();
+    } else {
+        startInteraction(m_editor.tool().begin(toolContext(), start));
+        m_buttonDown = m_interaction != nullptr;
+    }
 }
 
 void CanvasViewport::mouseMoveEvent(QMouseEvent* event)
@@ -277,8 +465,11 @@ void CanvasViewport::mouseMoveEvent(QMouseEvent* event)
     // The release is lost when a dialog opens while the button is down.
     if (m_panAnchor && !event->buttons().testFlag(m_panButton))
         endPan();
-    if (m_interaction && !event->buttons().testFlag(Qt::LeftButton))
-        finishInteraction();
+    if (m_buttonDown && !event->buttons().testFlag(Qt::LeftButton)) {
+        m_buttonDown = false;
+        if (m_interaction && m_interaction->released(sample(*m_cursor, event->modifiers())))
+            finishInteraction();
+    }
 
     if (m_panAnchor) {
         const PointF from = toDevice(*m_panAnchor);
@@ -289,8 +480,14 @@ void CanvasViewport::mouseMoveEvent(QMouseEvent* event)
         onViewChanged();
         return;
     }
-    if (m_interaction)
-        m_interaction->moveTo(m_scene.view.pixelAt(toDevice(event->position())));
+    if (m_interaction) {
+        const PointerSample now = sample(event->position(), event->modifiers());
+        if (m_buttonDown)
+            m_interaction->dragged(now);
+        else
+            m_interaction->hovered(now);
+        updateGuides();
+    }
     m_cursor = event->position();
     updateHover(event->position());
     updateOutline();
@@ -300,10 +497,20 @@ void CanvasViewport::mouseReleaseEvent(QMouseEvent* event)
 {
     if (m_panAnchor && event->button() == m_panButton) {
         endPan();
-    } else if (m_interaction && event->button() == Qt::LeftButton) {
-        m_interaction->moveTo(m_scene.view.pixelAt(toDevice(event->position())));
-        finishInteraction();
+    } else if (m_interaction && m_buttonDown && event->button() == Qt::LeftButton) {
+        m_buttonDown = false;
+        if (m_interaction->released(sample(event->position(), event->modifiers(), m_clicks)))
+            finishInteraction();
+        else
+            updateGuides();
     }
+}
+
+/// Takes the pressure and leaves the event to become a mouse event.
+void CanvasViewport::tabletEvent(QTabletEvent* event)
+{
+    m_pressure = event->type() == QEvent::TabletRelease ? 1.0 : event->pressure();
+    event->ignore();
 }
 
 void CanvasViewport::leaveEvent(QEvent*) { clearHover(); }
@@ -335,6 +542,12 @@ void CanvasViewport::keyPressEvent(QKeyEvent* event)
         }
     } else if (event->key() == Qt::Key_Escape && m_interaction) {
         cancelInteraction();
+    } else if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) && m_interaction) {
+        finishInteraction();
+    } else if (event->key() == Qt::Key_Backspace && m_interaction && !m_buttonDown) {
+        if (!m_interaction->removeLast())
+            cancelInteraction();
+        updateGuides();
     } else {
         QWidget::keyPressEvent(event);
     }
@@ -362,7 +575,9 @@ void CanvasViewport::focusOutEvent(QFocusEvent* event)
 
 void CanvasViewport::updateCursor()
 {
-    if (m_panAnchor)
+    if (m_session.isBusy())
+        setCursor(Qt::BusyCursor);
+    else if (m_panAnchor)
         setCursor(Qt::ClosedHandCursor);
     else if (panRequested())
         setCursor(Qt::OpenHandCursor);
@@ -373,8 +588,11 @@ void CanvasViewport::updateCursor()
 
 void CanvasViewport::updateHover(QPointF position)
 {
+    // In the repeat preview, the pixel of the design that is shown there.
     std::optional<Point> pixel = m_scene.view.pixelAt(toDevice(position));
-    if (!Rect::fromSize(m_scene.view.canvas()).contains(*pixel))
+    if (m_scene.layout.extent().contains(*pixel))
+        pixel = m_scene.layout.locate(*pixel).pixel;
+    else
         pixel.reset();
     if (pixel == m_hovered)
         return;
@@ -395,10 +613,10 @@ void CanvasViewport::clearHover()
 void CanvasViewport::updateOutline()
 {
     QPainterPath path;
-    const BrushTip tip = m_editor.toolSettings().tip;
+    const BrushTip tip = m_editor.brushTip();
     const double scale = devicePixelRatioF();
     const double shownSize = tip.size * m_scene.view.zoom() / scale;
-    if (m_cursor && !m_panAnchor && !panRequested() && usesBrushTip(m_editor.tool()) && shownSize >= 4.0) {
+    if (m_cursor && !m_panAnchor && !panRequested() && m_editor.tool().usesTip && shownSize >= 4.0) {
         const BrushStamp stamp(tip);
         const Point pixel = m_scene.view.pixelAt(toDevice(*m_cursor));
         const auto toLogical = [&](int x, int y) {
@@ -418,7 +636,7 @@ void CanvasViewport::updateOutline()
         }
         path.closeSubpath();
     }
-    m_outline->setPath(path);
+    m_overlay->setBrush(path);
 }
 
 // --------------------------------------------------------------- CanvasView
@@ -451,18 +669,20 @@ void CanvasView::updateScrollBars()
     const ViewTransform& view = m_viewport->view();
     const Point origin = view.origin();
     m_updating = true;
-    const auto update = [](QScrollBar* bar, int origin1D, double extent, int viewport) {
+    const auto update = [](QScrollBar* bar, int origin1D, double begin, double end, int viewport) {
         // Always covers the current position, which panning may move past the
         // edge of the canvas.
         const int value = -origin1D;
         const int slack = viewport / 2;
-        bar->setRange(std::min(value, -slack), std::max(value, static_cast<int>(extent) - viewport + slack));
+        bar->setRange(std::min(value, static_cast<int>(begin) - slack),
+                      std::max(value, static_cast<int>(end) - viewport + slack));
         bar->setPageStep(viewport);
         bar->setSingleStep(std::max(1, viewport / 20));
         bar->setValue(value);
     };
-    update(m_horizontal, origin.x, view.canvas().width * view.zoom(), view.viewport().width);
-    update(m_vertical, origin.y, view.canvas().height * view.zoom(), view.viewport().height);
+    const Rect world = view.world();
+    update(m_horizontal, origin.x, world.left() * view.zoom(), world.right() * view.zoom(), view.viewport().width);
+    update(m_vertical, origin.y, world.top() * view.zoom(), world.bottom() * view.zoom(), view.viewport().height);
     m_updating = false;
 }
 

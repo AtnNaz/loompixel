@@ -1,7 +1,9 @@
 #include "ui/ToolPanel.h"
 
+#include "ui/EngineText.h"
+#include "ui/ParamForm.h"
+
 #include <QButtonGroup>
-#include <QCoreApplication>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -9,27 +11,16 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
-#include <QStackedWidget>
 #include <QVBoxLayout>
 
 namespace loom::ui {
-
-QString toolName(ToolId tool)
-{
-    switch (tool) {
-    case ToolId::Pencil: return QCoreApplication::translate("Tools", "Pencil");
-    case ToolId::Eraser: return QCoreApplication::translate("Tools", "Eraser");
-    case ToolId::ColorPicker: return QCoreApplication::translate("Tools", "Colour Picker");
-    case ToolId::Hand: return QCoreApplication::translate("Tools", "Hand");
-    }
-    return {};
-}
 
 ToolPanel::ToolPanel(EditorState& editor, QWidget* parent)
     : QWidget(parent)
     , m_editor(editor)
     , m_title(new QLabel)
-    , m_pages(new QStackedWidget)
+    , m_tipBox(new QWidget)
+    , m_options(new ParamForm)
     , m_hint(new QLabel)
     , m_size(new QSpinBox)
     , m_slider(new QSlider(Qt::Horizontal))
@@ -56,45 +47,50 @@ ToolPanel::ToolPanel(EditorState& editor, QWidget* parent)
     shapeRow->addWidget(square);
     shapeRow->addWidget(round);
     shapeRow->addStretch();
-    auto* tipPage = new QWidget;
-    auto* form = new QFormLayout(tipPage);
+    auto* form = new QFormLayout(m_tipBox);
     form->setContentsMargins(0, 0, 0, 0);
     form->addRow(tr("Size:"), sizeRow);
     form->addRow(tr("Shape:"), shapeRow);
-    m_pages->addWidget(tipPage);
-    m_pages->addWidget(m_hint);
 
     auto* layout = new QVBoxLayout(this);
     layout->addWidget(m_title);
-    layout->addWidget(m_pages);
+    layout->addWidget(m_tipBox);
+    layout->addWidget(m_options);
+    layout->addWidget(m_hint);
     layout->addStretch();
 
     const auto setSize = [this](int size) {
-        BrushTip tip = m_editor.toolSettings().tip;
+        BrushTip tip = m_editor.brushTip();
         tip.size = size;
         m_editor.setBrushTip(tip);
     };
     connect(m_size, &QSpinBox::valueChanged, this, setSize);
     connect(m_slider, &QSlider::valueChanged, this, setSize);
     connect(m_shape, &QButtonGroup::idClicked, this, [this](int id) {
-        BrushTip tip = m_editor.toolSettings().tip;
+        BrushTip tip = m_editor.brushTip();
         tip.shape = static_cast<BrushShape>(id);
         m_editor.setBrushTip(tip);
     });
     connect(&editor, &EditorState::toolChanged, this, &ToolPanel::showTool);
     connect(&editor, &EditorState::brushTipChanged, this, &ToolPanel::showTip);
-    showTool(editor.tool());
-    showTip(editor.toolSettings().tip);
+    connect(m_options, &ParamForm::changed, this,
+            [this] { m_editor.setToolOptions(m_editor.tool().id, m_options->values()); });
+    connect(&editor, &EditorState::toolOptionsChanged, this, [this] {
+        if (const ParamSet values = m_editor.toolOptions(m_editor.tool().id); values != m_options->values())
+            m_options->setValues(values);
+    });
+    showTool();
+    showTip(editor.brushTip());
 }
 
-void ToolPanel::showTool(ToolId tool)
+void ToolPanel::showTool()
 {
-    m_title->setText(toolName(tool));
-    m_pages->setCurrentIndex(usesBrushTip(tool) ? 0 : 1);
-    if (tool == ToolId::ColorPicker)
-        m_hint->setText(tr("Click or drag on the design to take a colour from it."));
-    else if (tool == ToolId::Hand)
-        m_hint->setText(tr("Drag to move the view. With any tool, hold Space or use the middle mouse button."));
+    const ToolDescriptor& tool = m_editor.tool();
+    m_title->setText(engineText(tool.label));
+    m_tipBox->setVisible(tool.usesTip);
+    m_options->setParameters(tool.options, m_editor.toolOptions(tool.id));
+    m_options->setVisible(!tool.options.empty());
+    m_hint->setText(engineText(tool.hint));
 }
 
 void ToolPanel::showTip(BrushTip tip)

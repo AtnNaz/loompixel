@@ -1,9 +1,6 @@
 #pragma once
 
 #include "core/Geometry.h"
-#include "rendering/TilePyramid.h"
-
-#include <vector>
 
 namespace loom {
 
@@ -22,7 +19,12 @@ public:
     [[nodiscard]] Size viewport() const { return m_viewport; }
     [[nodiscard]] Size canvas() const { return m_canvas; }
     void setViewport(Size deviceSize);
+    /// The design's size. Also resets the world to just the design.
     void setCanvas(Size canvasSize);
+    /// The area that can be seen, in design pixels: larger than the canvas while
+    /// the rapport preview shows repeats around it. Contains the canvas.
+    void setWorld(const Rect& world);
+    [[nodiscard]] Rect world() const { return m_world; }
 
     [[nodiscard]] PointF toCanvas(PointF device) const;
     [[nodiscard]] PointF toDevice(PointF canvas) const;
@@ -33,6 +35,7 @@ public:
     void setZoom(double zoom, PointF anchor);
     void panBy(double dx, double dy);
     void setOrigin(PointF origin);
+    /// Shows the whole world.
     void fit(int marginDevicePixels = 0);
     void center();
 
@@ -42,11 +45,11 @@ public:
     /// Device rectangle that contains the canvas region, including a margin for
     /// texture filtering. Clipped to the viewport.
     [[nodiscard]] Rect deviceRegion(const Rect& canvasRegion) const;
-    [[nodiscard]] Rect visibleCanvasRect() const;
+    /// The visible part of the world.
+    [[nodiscard]] Rect visibleRect() const;
 
     /// The pyramid level whose pixels are at least as fine as the screen's.
     [[nodiscard]] int pyramidLevel() const;
-    [[nodiscard]] std::vector<RenderTileKey> visibleTiles() const;
 
 private:
     void constrain();
@@ -55,6 +58,7 @@ private:
     PointF m_origin;
     Size m_viewport;
     Size m_canvas;
+    Rect m_world;
 };
 
 } // namespace loom

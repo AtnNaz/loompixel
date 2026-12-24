@@ -3,6 +3,7 @@
 #include "core/Logger.h"
 #include "gpu/GpuCanvasRenderer.h"
 #include "rendering/SoftwareRenderer.h"
+#include "rendering/VisibleTiles.h"
 
 #include <QImage>
 #include <QPaintEvent>
@@ -68,8 +69,8 @@ protected:
     {
         if (m_reported || !m_renderer.isInitialized())
             return;
-        const auto result = m_renderer.render(commands, renderTarget(), m_scene.pyramid, m_scene.view, m_scene.style,
-                                              TilePyramid::Clock::now() + kFrameBudget);
+        const auto result = m_renderer.render(commands, renderTarget(), m_scene.pyramid, m_scene.view, m_scene.layout,
+                                              m_scene.style, TilePyramid::Clock::now() + kFrameBudget);
         if (result == GpuCanvasRenderer::FrameResult::Failed)
             reportFailure();
         else if (result == GpuCanvasRenderer::FrameResult::Incomplete)
@@ -132,9 +133,9 @@ protected:
         }
         m_frame.setDevicePixelRatio(devicePixelRatioF());
         if (!m_stale.isEmpty()) {
-            const bool complete = m_scene.pyramid.prepare(m_scene.view.visibleTiles(),
+            const bool complete = m_scene.pyramid.prepare(distinctTiles(visibleInstances(m_scene.view, m_scene.layout)),
                                                           TilePyramid::Clock::now() + kFrameBudget);
-            renderViewport(m_scene.pyramid, m_scene.view, m_scene.style, m_stale,
+            renderViewport(m_scene.pyramid, m_scene.view, m_scene.layout, m_scene.style, m_stale,
                            reinterpret_cast<Rgba8*>(m_frame.bits()),
                            m_frame.bytesPerLine() / static_cast<qsizetype>(sizeof(Rgba8)));
             m_stale = {};

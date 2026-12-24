@@ -32,12 +32,18 @@ void expectSame(const DocumentState& a, const DocumentState& b)
     EXPECT_EQ(a.properties, b.properties);
     EXPECT_EQ(a.palette, b.palette);
     EXPECT_EQ(a.metadata, b.metadata);
+    EXPECT_EQ(a.groups, b.groups);
+    EXPECT_EQ(a.rapport, b.rapport);
+    EXPECT_EQ(a.colorways, b.colorways);
+    EXPECT_EQ(a.motifs, b.motifs);
+    EXPECT_EQ(a.extensions, b.extensions);
     ASSERT_EQ(a.layers.size(), b.layers.size());
     for (std::size_t i = 0; i < a.layers.size(); ++i) {
         const Layer& x = a.layers[i];
         const Layer& y = b.layers[i];
         EXPECT_EQ(x.id, y.id);
         EXPECT_EQ(x.name, y.name);
+        EXPECT_EQ(x.group, y.group);
         EXPECT_EQ(x.visible, y.visible);
         EXPECT_EQ(x.locked, y.locked);
         EXPECT_FLOAT_EQ(x.opacity, y.opacity);
@@ -96,6 +102,37 @@ TEST(ProjectFile, RoundTripPreservesEverything)
     ASSERT_TRUE(loaded.ok()) << loaded.error().message;
     EXPECT_TRUE(loaded.value().warnings.isEmpty());
     expectSame(state, loaded.value().state);
+}
+
+DocumentState designOfVersion11(Size size)
+{
+    DocumentState state = richDesign(size);
+    state.groups = {{7, "Bord\xC3\xBCr", false, true, 0.25F}};
+    state.layers[1].group = 7;
+    state.rapport = {true, true, false, RapportShift::Columns, -13, true, false, 5, 2};
+    state.colorways = {{3, "Mavi", "not", {{{1, 2, 3, 255}, {9, 8, 7, 255}}, {{4, 5, 6, 77}, {0, 0, 0, 0}}}}};
+    state.motifs = {{"0b8e", "G\xC3\xBCl"}};
+    state.extensions = {{"production", "{\"a\":1}"}};
+    return state;
+}
+
+TEST(ProjectFile, RoundTripPreservesVersion11Data)
+{
+    const DocumentState state = designOfVersion11({200, 100});
+    auto loaded = fromBytes(toBytes(state));
+    ASSERT_TRUE(loaded.ok()) << loaded.error().message;
+    expectSame(state, loaded.value().state);
+}
+
+TEST(ProjectFile, ReadsTheVersion11ReferenceFile)
+{
+    const QString path = QStringLiteral(LOOM_TEST_DATA "/format-1.1.loompixel");
+    if (qEnvironmentVariableIsSet("LOOM_WRITE_REFERENCE") && !QFile::exists(path)) {
+        ASSERT_TRUE(project::save(designOfVersion11({300, 200}), path));
+    }
+    auto loaded = project::load(path);
+    ASSERT_TRUE(loaded.ok()) << loaded.error().message;
+    expectSame(designOfVersion11({300, 200}), loaded.value().state);
 }
 
 TEST(ProjectFile, FlatDesignsAreTinyAndStaySharedInMemory)

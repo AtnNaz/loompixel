@@ -1,0 +1,27 @@
+#include "ui/features/Features.h"
+
+namespace loom::ui {
+
+void installFeatures(FeatureHost& host)
+{
+    installLayersFeature(host);
+    installSelectionFeature(host);
+    installTransformFeature(host);
+    installDrawingFeature(host);
+    installColorAnalysisFeature(host);
+    installPaletteLibraryFeature(host);
+    installColorwaysFeature(host);
+    installImageProcessingFeature(host);
+    installRapportFeature(host);
+    installFillFeature(host);
+    installMotifsFeature(host);
+    installMacrosFeature(host);
+    installTextileFeature(host);
+    installProductionFeature(host);
+    installReportsFeature(host);
+    installSimulationFeature(host);
+    installRecoveryFeature(host);
+    installPluginsFeature(host);
+}
+
+} // namespace loom::ui

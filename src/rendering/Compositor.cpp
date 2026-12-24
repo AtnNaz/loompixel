@@ -43,8 +43,8 @@ void compositeStraight(const DocumentState& state, const Rect& rect, Rgba8* dst,
         return;
     bool first = true;
     for (const Layer& layer : state.layers) {
-        const auto opacity = static_cast<unsigned>(std::lround(std::clamp(layer.opacity, 0.0F, 1.0F) * 255.0F));
-        if (!layer.visible || opacity == 0)
+        const auto opacity = static_cast<unsigned>(std::lround(std::clamp(state.effectiveOpacity(layer), 0.0F, 1.0F) * 255.0F));
+        if (!state.isVisible(layer) || opacity == 0)
             continue;
         if (first && opacity == 255) {
             layer.pixels.readRect(rect, dst, stride);

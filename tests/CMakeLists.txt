@@ -12,36 +12,52 @@ find_package(Qt6 REQUIRED COMPONENTS Test)
 include(GoogleTest)
 
 # The engine tests link no Qt, which also proves the engine does not need it.
-add_executable(loom_unit_tests
-    unit/ColorTest.cpp
-    unit/CoreTest.cpp
-    unit/DocumentTest.cpp
-    unit/RenderingTest.cpp
-    unit/TileGridTest.cpp
-    unit/ToolTest.cpp)
+file(GLOB unit_sources CONFIGURE_DEPENDS unit/*.cpp)
+add_executable(loom_unit_tests ${unit_sources})
 target_link_libraries(loom_unit_tests PRIVATE
     loom_options loom::rendering loom::tools GTest::gtest GTest::gtest_main)
+foreach(module IN ITEMS layers selection transforms curves brushes pattern_fill image_processing colorways textile
+        production simulation)
+    if(TARGET loom_${module})
+        target_link_libraries(loom_unit_tests PRIVATE loom::${module})
+    endif()
+endforeach()
 target_include_directories(loom_unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
-add_executable(loom_integration_tests
-    integration/GpuRendererTest.cpp
-    integration/ImageFileTest.cpp
-    integration/main.cpp
-    integration/ProjectFileTest.cpp)
+file(GLOB integration_sources CONFIGURE_DEPENDS integration/*.cpp)
+if(NOT TIFF_FOUND)
+    list(FILTER integration_sources EXCLUDE REGEX "TiffTest")
+endif()
+add_executable(loom_integration_tests ${integration_sources})
 target_link_libraries(loom_integration_tests PRIVATE
-    loom_options loom::fileio loom::gpu Qt6::GuiPrivate GTest::gtest)
+    loom_options loom::application loom::fileio loom::gpu Qt6::GuiPrivate GTest::gtest)
+foreach(module IN ITEMS database motifs macros reports plugins image_processing colorways textile production simulation)
+    if(TARGET loom_${module})
+        target_link_libraries(loom_integration_tests PRIVATE loom::${module})
+    endif()
+endforeach()
 target_include_directories(loom_integration_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_definitions(loom_integration_tests PRIVATE
     LOOM_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
 
 if(LOOM_WITH_LIBTIFF AND TIFF_FOUND)
-    target_sources(loom_integration_tests PRIVATE integration/TiffTest.cpp)
     target_link_libraries(loom_integration_tests PRIVATE TIFF::TIFF)
 endif()
 
-add_executable(loom_ui_tests integration/MainWindowTest.cpp)
-set_target_properties(loom_ui_tests PROPERTIES AUTOMOC ON)
-target_link_libraries(loom_ui_tests PRIVATE loom_options loom::ui Qt6::Test)
+# One Qt Test executable per ui/*Test.cpp, each with its own QTEST_MAIN. They
+# link the whole user interface and thereby every Qt module of the engine.
+file(GLOB ui_test_sources CONFIGURE_DEPENDS ui/*Test.cpp)
+set(ui_tests "")
+foreach(source IN LISTS ui_test_sources)
+    cmake_path(GET source STEM name)
+    set(target "loom_ui_${name}")
+    add_executable(${target} ${source} ui/UiTest.h)
+    set_target_properties(${target} PROPERTIES AUTOMOC ON)
+    target_link_libraries(${target} PRIVATE loom_options loom::ui Qt6::Test)
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_test(NAME ui.${name} COMMAND ${target})
+    list(APPEND ui_tests ui.${name})
+endforeach()
 
 add_executable(loom_benchmark performance/Benchmark.cpp)
 target_link_libraries(loom_benchmark PRIVATE loom_options loom::fileio loom::tools)
@@ -56,8 +72,7 @@ endif()
 
 gtest_discover_tests(loom_unit_tests)
 add_test(NAME integration COMMAND loom_integration_tests)
-add_test(NAME ui COMMAND loom_ui_tests)
-set_tests_properties(integration ui PROPERTIES
+set_tests_properties(integration ${ui_tests} PROPERTIES
     # On Windows, Qt Test writes to the debugger unless told there is a console.
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_ASSUME_STDERR_HAS_CONSOLE=1;QT_LOGGING_TO_CONSOLE=1"
     ENVIRONMENT_MODIFICATION "${qt_path}"

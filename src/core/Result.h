@@ -16,6 +16,7 @@ enum class ErrorCode {
     CorruptData,
     LimitExceeded,
     OutOfMemory,
+    Cancelled,
     Internal,
 };
 

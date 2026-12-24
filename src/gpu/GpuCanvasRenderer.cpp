@@ -1,6 +1,7 @@
 #include "gpu/GpuCanvasRenderer.h"
 
 #include "core/Logger.h"
+#include "rendering/VisibleTiles.h"
 
 #include <QByteArray>
 #include <QColor>
@@ -65,24 +66,29 @@ float phase(int origin, double period)
     return static_cast<float>(p < 0.0 ? p + period : p);
 }
 
-/// Two triangles for a rectangle in device space, clipped to the viewport.
-/// Texture coordinates run from 0 to (u1, v1) over the unclipped rectangle.
-bool appendQuad(std::vector<Vertex>& out, double x0, double y0, double x1, double y1, double u1, double v1,
-                Size validTexels, Size viewport)
+/// A rectangle in device space and the texture coordinates at its edges.
+struct Quad {
+    double x0, y0, x1, y1;
+    double u0, v0, u1, v1;
+    Size validTexels{kRenderTileSize, kRenderTileSize};
+};
+
+/// Appends two triangles for the part of the quad inside `clip` (device space).
+bool appendQuad(std::vector<Vertex>& out, const Quad& quad, const Rect& clip)
 {
-    const double cx0 = std::max(x0, 0.0);
-    const double cy0 = std::max(y0, 0.0);
-    const double cx1 = std::min(x1, static_cast<double>(viewport.width));
-    const double cy1 = std::min(y1, static_cast<double>(viewport.height));
+    const double cx0 = std::max(quad.x0, double(clip.left()));
+    const double cy0 = std::max(quad.y0, double(clip.top()));
+    const double cx1 = std::min(quad.x1, double(clip.right()));
+    const double cy1 = std::min(quad.y1, double(clip.bottom()));
     if (cx0 >= cx1 || cy0 >= cy1)
         return false;
-    const auto uMax = static_cast<float>((validTexels.width - 0.5) / kRenderTileSize);
-    const auto vMax = static_cast<float>((validTexels.height - 0.5) / kRenderTileSize);
+    const auto uMax = static_cast<float>((quad.validTexels.width - 0.5) / kRenderTileSize);
+    const auto vMax = static_cast<float>((quad.validTexels.height - 0.5) / kRenderTileSize);
     const auto vertex = [&](double x, double y) {
         return Vertex{static_cast<float>(x),
                       static_cast<float>(y),
-                      static_cast<float>((x - x0) / (x1 - x0) * u1),
-                      static_cast<float>((y - y0) / (y1 - y0) * v1),
+                      static_cast<float>(quad.u0 + (x - quad.x0) / (quad.x1 - quad.x0) * (quad.u1 - quad.u0)),
+                      static_cast<float>(quad.v0 + (y - quad.y0) / (quad.y1 - quad.y0) * (quad.v1 - quad.v0)),
                       uMax,
                       vMax};
     };
@@ -242,50 +248,76 @@ GpuCanvasRenderer::TileTexture* GpuCanvasRenderer::uploadTile(const RenderTileKe
 
 GpuCanvasRenderer::FrameResult GpuCanvasRenderer::render(QRhiCommandBuffer* commands, QRhiRenderTarget* target,
                                                          TilePyramid& pyramid, const ViewTransform& view,
-                                                         const ViewStyle& style,
+                                                         const RapportLayout& layout, const ViewStyle& style,
                                                          TilePyramid::Clock::time_point deadline)
 {
     if (!m_rhi)
         return FrameResult::Failed;
     ++m_frame;
 
-    const std::vector<RenderTileKey> keys = view.visibleTiles();
+    const std::vector<VisibleInstance> instances = visibleInstances(view, layout);
+    const std::vector<RenderTileKey> keys = distinctTiles(instances);
     const bool complete = pyramid.prepare(keys, deadline);
 
     const QSize pixelSize = target->pixelSize();
     const Point origin = view.origin();
     const double zoom = view.zoom();
-    const Size canvas = view.canvas();
+    const Size design = layout.design();
     const bool filter = zoom < 1.0;
     const bool pixelGrid = style.pixelGrid.isDrawnAt(zoom);
     const bool majorGrid = style.majorGrid.isDrawnAt(zoom);
 
     QRhiResourceUpdateBatch* updates = m_rhi->nextResourceUpdateBatch();
 
-    // Quad 0 covers the canvas (checkerboard and grid); tile quads follow it.
+    std::unordered_map<RenderTileKey, TileTexture*, RenderTileKeyHash> textures;
+    for (const RenderTileKey& key : keys)
+        textures.emplace(key, uploadTile(key, pyramid, filter, updates));
+
+    // Quad 0 covers the whole world (checkerboard and grid); tile quads follow.
+    const Rect viewport = Rect::fromSize(view.viewport());
+    const Rect world = layout.extent();
+    const auto deviceX = [&](double x) { return origin.x + x * zoom; };
+    const auto deviceY = [&](double y) { return origin.y + y * zoom; };
     std::vector<Vertex> vertices;
-    vertices.reserve((keys.size() + 1) * 6);
     const bool canvasVisible
-        = appendQuad(vertices, origin.x, origin.y, origin.x + canvas.width * zoom, origin.y + canvas.height * zoom, 1.0,
-                     1.0, {kRenderTileSize, kRenderTileSize}, view.viewport());
+        = appendQuad(vertices, {deviceX(world.left()), deviceY(world.top()), deviceX(world.right()),
+                                deviceY(world.bottom()), 0.0, 0.0, 1.0, 1.0}, viewport);
     std::vector<TileTexture*> tiles;
-    tiles.reserve(keys.size());
-    for (const RenderTileKey& key : keys) {
-        TileTexture* tile = canvasVisible ? uploadTile(key, pyramid, filter, updates) : nullptr;
-        if (!tile)
-            continue;
-        const int span = kRenderTileSize << key.level;
-        const int left = key.x * span;
-        const int top = key.y * span;
-        const int right = std::min(canvas.width, left + span);
-        const int bottom = std::min(canvas.height, top + span);
-        const Size levelSize = pyramid.levelSize(key.level);
-        const Size validTexels{std::min(kRenderTileSize, levelSize.width - key.x * kRenderTileSize),
-                               std::min(kRenderTileSize, levelSize.height - key.y * kRenderTileSize)};
-        if (appendQuad(vertices, origin.x + left * zoom, origin.y + top * zoom, origin.x + right * zoom,
-                       origin.y + bottom * zoom, static_cast<double>(right - left) / span,
-                       static_cast<double>(bottom - top) / span, validTexels, view.viewport()))
-            tiles.push_back(tile);
+    for (const VisibleInstance& visible : instances) {
+        const RapportInstance& instance = visible.instance;
+        // Copies cut off at the edge of the world. A device pixel belongs to it
+        // when its centre does.
+        const auto edge = [](double position, int low, int high) {
+            return static_cast<int>(std::clamp(std::ceil(position - 0.5), double(low), double(high)));
+        };
+        const Rect clip = Rect::fromEdges(edge(deviceX(world.left()), 0, viewport.width), edge(deviceY(world.top()), 0, viewport.height),
+                                          edge(deviceX(world.right()), 0, viewport.width), edge(deviceY(world.bottom()), 0, viewport.height));
+        for (const RenderTileKey& key : visible.tiles) {
+            TileTexture* tile = textures.at(key);
+            if (!tile)
+                continue;
+            const int span = kRenderTileSize << key.level;
+            const int left = key.x * span;
+            const int top = key.y * span;
+            const int right = std::min(design.width, left + span);
+            const int bottom = std::min(design.height, top + span);
+            const Size levelSize = pyramid.levelSize(key.level);
+            const double u = static_cast<double>(right - left) / span;
+            const double v = static_cast<double>(bottom - top) / span;
+            Quad quad{};
+            quad.x0 = deviceX(instance.origin.x + (instance.mirrorX ? design.width - right : left));
+            quad.x1 = deviceX(instance.origin.x + (instance.mirrorX ? design.width - left : right));
+            quad.y0 = deviceY(instance.origin.y + (instance.mirrorY ? design.height - bottom : top));
+            quad.y1 = deviceY(instance.origin.y + (instance.mirrorY ? design.height - top : bottom));
+            quad.u0 = instance.mirrorX ? u : 0.0;
+            quad.u1 = instance.mirrorX ? 0.0 : u;
+            quad.v0 = instance.mirrorY ? v : 0.0;
+            quad.v1 = instance.mirrorY ? 0.0 : v;
+            quad.validTexels = {std::min(kRenderTileSize, levelSize.width - key.x * kRenderTileSize),
+                                std::min(kRenderTileSize, levelSize.height - key.y * kRenderTileSize)};
+            if (appendQuad(vertices, quad, clip))
+                tiles.push_back(tile);
+        }
     }
 
     const auto vertexBytes = static_cast<quint32>(vertices.size() * sizeof(Vertex));
@@ -331,18 +363,18 @@ GpuCanvasRenderer::FrameResult GpuCanvasRenderer::render(QRhiCommandBuffer* comm
 
     commands->beginPass(target, QColor(style.workspace.r, style.workspace.g, style.workspace.b), {1.0F, 0}, updates);
     if (canvasVisible) {
-        const QRhiViewport viewport(0, 0, static_cast<float>(pixelSize.width()), static_cast<float>(pixelSize.height()));
+        const QRhiViewport target2D(0, 0, static_cast<float>(pixelSize.width()), static_cast<float>(pixelSize.height()));
         const QRhiCommandBuffer::VertexInput input(m_vertices.get(), 0);
 
         commands->setGraphicsPipeline(m_checkerPipeline.get());
-        commands->setViewport(viewport);
+        commands->setViewport(target2D);
         commands->setShaderResources(m_checkerBindings.get());
         commands->setVertexInput(0, 1, &input);
         commands->draw(6);
 
         if (!tiles.empty()) {
             commands->setGraphicsPipeline(m_tilePipeline.get());
-            commands->setViewport(viewport);
+            commands->setViewport(target2D);
             // Resources before vertex input: on Metal the vertex buffer slot
             // depends on the bindings that are current at that moment.
             commands->setShaderResources(tiles.front()->bindings.get());
@@ -356,7 +388,7 @@ GpuCanvasRenderer::FrameResult GpuCanvasRenderer::render(QRhiCommandBuffer* comm
         }
         if (pixelGrid || majorGrid) {
             commands->setGraphicsPipeline(m_gridPipeline.get());
-            commands->setViewport(viewport);
+            commands->setViewport(target2D);
             commands->setShaderResources(m_gridBindings.get());
             commands->setVertexInput(0, 1, &input);
             commands->draw(6);

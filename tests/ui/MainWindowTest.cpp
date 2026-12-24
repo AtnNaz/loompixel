@@ -1,3 +1,5 @@
+#include "ui/UiTest.h"
+
 #include "fileio/ImageFile.h"
 #include "ui/ActionRegistry.h"
 #include "ui/CanvasView.h"
@@ -26,66 +28,15 @@ using namespace loom;
 using namespace loom::ui;
 using namespace Qt::StringLiterals;
 
-namespace {
-constexpr Rgba8 kInk{200, 10, 20, 255};
-}
+using loom::test::kInk;
 
-/// Drives the real main window with the CPU canvas, so it runs without a screen.
-class MainWindowTest final : public QObject {
+class MainWindowTest final : public loom::test::UiTest {
     Q_OBJECT
 
-private:
-    std::unique_ptr<MainWindow> m_window;
-
-    CanvasViewport& viewport() { return m_window->currentView()->viewport(); }
-    Document& document() { return m_window->currentSession()->document(); }
-    Rgba8 pixel(int x, int y) { return document().activeLayer()->pixels.pixel(x, y); }
-    QAction* action(const char* id) { return m_window->findChild<QAction*>(QLatin1StringView(id)); }
-
-    /// Widget position of the middle of a design pixel.
-    QPoint at(int x, int y)
-    {
-        const PointF device = viewport().view().toDevice({x + 0.5, y + 0.5});
-        const double scale = viewport().devicePixelRatioF();
-        return QPointF(device.x / scale, device.y / scale).toPoint();
-    }
-    void drag(Point from, Point to)
-    {
-        QTest::mousePress(&viewport(), Qt::LeftButton, {}, at(from.x, from.y));
-        QTest::mouseMove(&viewport(), at((from.x + to.x) / 2, (from.y + to.y) / 2));
-        QTest::mouseMove(&viewport(), at(to.x, to.y));
-        QTest::mouseRelease(&viewport(), Qt::LeftButton, {}, at(to.x, to.y));
-    }
-    static void answerNextQuestion(QMessageBox::StandardButton button)
-    {
-        QTimer::singleShot(0, qApp, [button] {
-            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
-            QVERIFY(box);
-            box->button(button)->click();
-        });
-    }
-
 private Q_SLOTS:
-    void initTestCase()
-    {
-        QStandardPaths::setTestModeEnabled(true);
-        QCoreApplication::setOrganizationName(u"LoomPixelTests"_s);
-        QCoreApplication::setApplicationName(u"LoomPixelTests"_s);
-        qputenv("LOOMPIXEL_RENDERER", "cpu");
-    }
-    void init()
-    {
-        QSettings().clear();
-        m_window = std::make_unique<MainWindow>();
-        m_window->resize(1360, 860); // independent of the size of the test screen
-        m_window->show();
-        QVERIFY(QTest::qWaitForWindowExposed(m_window.get()));
-        m_window->addDocument(DocumentState::create({100, 100}, kWhite), u"Test"_s);
-        m_window->editor().setColor(kInk);
-        viewport().setZoom(4.0);
-        QVERIFY(viewport().view().visibleCanvasRect().contains(Rect{0, 0, 100, 100}));
-    }
-    void cleanup() { m_window.reset(); }
+    void initTestCase() { prepareApplication(); }
+    void init() { openWindow(); }
+    void cleanup() { closeWindow(); }
 
     void pencilDrawsWhereTheCursorIs()
     {
@@ -120,7 +71,7 @@ private Q_SLOTS:
         action("tools.picker")->trigger();
         m_window->editor().setColor(kBlack);
         QTest::mouseClick(&viewport(), Qt::LeftButton, {}, at(12, 20));
-        QCOMPARE(m_window->editor().toolSettings().color, kInk);
+        QCOMPARE(m_window->editor().color(), kInk);
     }
 
     void escapeCancelsAStroke()
@@ -267,8 +218,8 @@ private Q_SLOTS:
     void cancellingQuitKeepsEveryDocument()
     {
         drag({10, 20}, {30, 20});
-        m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Second"_s);
-        m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Third"_s);
+        m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Second"_s, QString());
+        m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Third"_s, QString());
         QTimer::singleShot(20, qApp, [] {
             auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
             QVERIFY(box);
@@ -291,7 +242,7 @@ private Q_SLOTS:
 
     void windowCanBeDestroyedWithSeveralDocuments()
     {
-        m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Second"_s);
+        m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Second"_s, QString());
         m_window->findChild<QTabWidget*>()->setCurrentIndex(0);
         m_window.reset(); // must not crash
     }

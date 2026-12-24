@@ -1,0 +1,111 @@
+#pragma once
+
+#include "ui/ActionRegistry.h"
+#include "ui/CanvasView.h"
+#include "ui/MainWindow.h"
+
+#include <QApplication>
+#include <QDialog>
+#include <QMessageBox>
+#include <QMouseEvent>
+#include <QPushButton>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QTest>
+#include <QTimer>
+
+#include <functional>
+#include <memory>
+
+namespace loom::test {
+
+inline constexpr Rgba8 kInk{200, 10, 20, 255};
+
+/// Base for tests that drive the real main window. Uses the CPU canvas, so it
+/// runs without a screen, and separate settings and data folders. Each test
+/// starts with a white 100 x 100 design at 400 % and the drawing colour kInk.
+///
+/// Derive with Q_OBJECT and call openWindow() from init(), closeWindow() from
+/// cleanup() and prepareApplication() from initTestCase().
+class UiTest : public QObject {
+protected:
+    std::unique_ptr<ui::MainWindow> m_window;
+
+    static void prepareApplication()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        QCoreApplication::setOrganizationName(QStringLiteral("LoomPixelTests"));
+        QCoreApplication::setApplicationName(QCoreApplication::applicationFilePath().section(u'/', -1));
+        qputenv("LOOMPIXEL_RENDERER", "cpu");
+    }
+    void openWindow()
+    {
+        QSettings().clear();
+        m_window = std::make_unique<ui::MainWindow>();
+        m_window->resize(1360, 860); // independent of the size of the test screen
+        m_window->show();
+        QVERIFY(QTest::qWaitForWindowExposed(m_window.get()));
+        m_window->addDocument(DocumentState::create({100, 100}, kWhite), QStringLiteral("Test"), QString());
+        m_window->editor().setColor(kInk);
+        viewport().setZoom(4.0);
+        QVERIFY(viewport().view().visibleRect().contains(Rect{0, 0, 100, 100}));
+    }
+    void closeWindow() { m_window.reset(); }
+
+    ui::CanvasViewport& viewport() { return m_window->currentView()->viewport(); }
+    DocumentSession& session() { return *m_window->currentSession(); }
+    Document& document() { return session().document(); }
+    Rgba8 pixel(int x, int y) { return document().activeLayer()->pixels.pixel(x, y); }
+    QAction* action(const char* id) { return m_window->findChild<QAction*>(QLatin1StringView(id)); }
+
+    /// Widget position of the middle of a design pixel.
+    QPoint at(int x, int y)
+    {
+        const PointF device = viewport().view().toDevice({x + 0.5, y + 0.5});
+        const double scale = viewport().devicePixelRatioF();
+        return QPointF(device.x / scale, device.y / scale).toPoint();
+    }
+    void click(Point p, Qt::KeyboardModifiers modifiers = {})
+    {
+        QTest::mouseClick(&viewport(), Qt::LeftButton, modifiers, at(p.x, p.y));
+    }
+    void drag(Point from, Point to, Qt::KeyboardModifiers modifiers = {})
+    {
+        // Sent directly: QTest::mouseMove would take the modifiers from the
+        // keyboard and run the event loop in the middle of the stroke.
+        QTest::mousePress(&viewport(), Qt::LeftButton, modifiers, at(from.x, from.y));
+        for (const Point p : {Point{(from.x + to.x) / 2, (from.y + to.y) / 2}, to}) {
+            QMouseEvent move(QEvent::MouseMove, at(p.x, p.y), viewport().mapToGlobal(at(p.x, p.y)), Qt::NoButton,
+                             Qt::LeftButton, modifiers);
+            QApplication::sendEvent(&viewport(), &move);
+        }
+        QTest::mouseRelease(&viewport(), Qt::LeftButton, modifiers, at(to.x, to.y));
+    }
+
+    /// Presses a button of the message box that is about to open.
+    static void answerNextQuestion(QMessageBox::StandardButton button)
+    {
+        QTimer::singleShot(0, qApp, [button] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            QVERIFY(box);
+            box->button(button)->click();
+        });
+    }
+    /// Calls `use` with the modal dialog that is about to open; close it there.
+    static void withNextDialog(std::function<void(QDialog&)> use)
+    {
+        QTimer::singleShot(0, qApp, [use = std::move(use)] {
+            auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            use(*dialog);
+        });
+    }
+    /// Runs an operation and waits until its result has been applied.
+    void runOperation(const std::string& id, const ParamSet& parameters)
+    {
+        m_window->runOperation(id, parameters);
+        QTRY_VERIFY(!m_window->operations().isRunning());
+    }
+};
+
+} // namespace loom::test

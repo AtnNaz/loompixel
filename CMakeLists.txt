@@ -20,7 +20,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(LoomModule)
 
 # 6.8 is the first release with both QRhiWidget and QStyleHints::setColorScheme().
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Concurrent Svg ShaderTools)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Concurrent PrintSupport ShaderTools Sql Svg)
 # QRhi lives in the semi-public GuiPrivate module (a package of its own since
 # Qt 6.10). LoomPixel ships the exact Qt it was built with, so that is safe.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
@@ -31,6 +31,9 @@ find_package(Threads REQUIRED)
 if(LOOM_WITH_LIBTIFF)
     find_package(TIFF)
 endif()
+
+# Only the modules used by src/image_processing; see vcpkg.json.
+find_package(OpenCV 4 REQUIRED COMPONENTS core imgproc photo)
 
 add_subdirectory(src)
 

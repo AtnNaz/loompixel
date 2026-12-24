@@ -12,7 +12,20 @@ struct DocumentChange {
     bool properties = false; ///< physical design properties
     bool palette = false;
     bool metadata = false;
-    bool history = false; ///< undo/redo availability or modified state
+    bool selection = false;
+    bool rapport = false;
+    bool colorways = false;
+    bool motifs = false;     ///< references to library motifs
+    bool extensions = false; ///< data that modules keep in the document
+    bool history = false;    ///< undo/redo availability or modified state
+    /// Document::displayState() now refers to another object.
+    bool display = false;
+
+    [[nodiscard]] bool isEmpty() const
+    {
+        return pixels.isEmpty() && !canvasSize && !layers && !properties && !palette && !metadata && !selection
+            && !rapport && !colorways && !motifs && !extensions && !history && !display;
+    }
 
     DocumentChange& merge(const DocumentChange& other)
     {
@@ -22,7 +35,13 @@ struct DocumentChange {
         properties |= other.properties;
         palette |= other.palette;
         metadata |= other.metadata;
+        selection |= other.selection;
+        rapport |= other.rapport;
+        colorways |= other.colorways;
+        motifs |= other.motifs;
+        extensions |= other.extensions;
         history |= other.history;
+        display |= other.display;
         return *this;
     }
 };

@@ -7,8 +7,7 @@
     Qt 6.8 or newer for MSVC 64-bit with the Qt Shader Tools and Qt Image Formats
     modules. -Package also needs the WiX Toolset; see docs/BUILDING.md.
 
-    With vcpkg, libtiff is built and linked statically. Without it, TIFF files go
-    through Qt's plugin, which alters the colours of semi-transparent pixels.
+    vcpkg builds OpenCV and libtiff from source; the first run takes a while.
 
 .EXAMPLE
     ./scripts/build-windows.ps1 -QtDir C:\Qt\6.8.3\msvc2022_64 -Package
@@ -62,7 +61,7 @@ $toolchain = if ($VcpkgDir) { Join-Path $VcpkgDir "scripts\buildsystems\vcpkg.cm
 if ($toolchain -and (Test-Path $toolchain)) {
     $configure += "-DCMAKE_TOOLCHAIN_FILE=$toolchain", "-DVCPKG_TARGET_TRIPLET=x64-windows-static-md"
 } else {
-    Write-Warning "vcpkg was not found: building without libtiff."
+    throw "vcpkg was not found. Set VCPKG_ROOT or pass -VcpkgDir; see docs/BUILDING.md."
 }
 
 Invoke-Checked cmake $configure

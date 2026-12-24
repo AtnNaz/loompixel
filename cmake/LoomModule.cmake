@@ -20,12 +20,15 @@ endif()
 
 # loom_add_module(<name> [QT] SOURCES ... [DEPENDS ...])
 #
+# Source paths are relative to src, wherever the call is.
+#
 # Adds the static library loom_<name> (alias loom::<name>). Modules declared
 # without QT do not link Qt at all, so an accidental Qt include in the engine
 # is a build error, not a review comment.
 function(loom_add_module name)
     cmake_parse_arguments(ARG "QT" "" "SOURCES;DEPENDS" ${ARGN})
     set(target loom_${name})
+    list(TRANSFORM ARG_SOURCES PREPEND "${PROJECT_SOURCE_DIR}/src/" REGEX "^[^/$]")
     add_library(${target} STATIC ${ARG_SOURCES})
     add_library(loom::${name} ALIAS ${target})
     target_include_directories(${target} PUBLIC "${PROJECT_SOURCE_DIR}/src")

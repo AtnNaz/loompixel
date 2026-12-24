@@ -1,5 +1,6 @@
 #pragma once
 
+#include "rapport/Rapport.h"
 #include "rendering/TilePyramid.h"
 #include "rendering/ViewStyle.h"
 #include "rendering/ViewTransform.h"
@@ -45,7 +46,7 @@ public:
     };
     /// Records one full frame, including its render pass.
     [[nodiscard]] FrameResult render(QRhiCommandBuffer* commands, QRhiRenderTarget* target, TilePyramid& pyramid,
-                                     const ViewTransform& view, const ViewStyle& style,
+                                     const ViewTransform& view, const RapportLayout& layout, const ViewStyle& style,
                                      TilePyramid::Clock::time_point deadline);
 
 private:
