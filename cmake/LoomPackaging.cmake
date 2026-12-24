@@ -4,7 +4,12 @@ install(TARGETS loompixel
     BUNDLE DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
-if(WIN32 OR APPLE)
+# DEB and RPM bring their own Qt, because distributions ship older versions. It
+# lives in /opt so that it cannot get in the way of the system's. The AppImage tool
+# collects Qt itself and needs this off.
+option(LOOM_LINUX_BUNDLE_QT "Install Qt next to the program on Linux" ON)
+
+if(WIN32 OR APPLE OR LOOM_LINUX_BUNDLE_QT)
     # Runs windeployqt or macdeployqt at install time.
     set(deploy_options "")
     if(WIN32)
@@ -18,10 +23,18 @@ if(WIN32 OR APPLE)
         NO_TRANSLATIONS
         ${deploy_options})
     install(SCRIPT ${deploy_script})
-else()
-    install(FILES packaging/linux/loompixel.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
-    install(FILES packaging/linux/loompixel-mime.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/mime/packages)
-    install(FILES assets/app/loompixel.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+endif()
+if(UNIX AND NOT APPLE)
+    set(share ${CMAKE_INSTALL_DATADIR})
+    if(LOOM_LINUX_BUNDLE_QT)
+        set(CPACK_PACKAGING_INSTALL_PREFIX "/opt/loompixel")
+        set(share "/usr/share") # desktops look only there
+        file(CREATE_LINK /opt/loompixel/bin/loompixel "${CMAKE_CURRENT_BINARY_DIR}/loompixel-link" SYMBOLIC)
+        install(FILES "${CMAKE_CURRENT_BINARY_DIR}/loompixel-link" DESTINATION /usr/bin RENAME loompixel)
+    endif()
+    install(FILES packaging/linux/loompixel.desktop DESTINATION ${share}/applications)
+    install(FILES packaging/linux/loompixel-mime.xml DESTINATION ${share}/mime/packages)
+    install(FILES assets/app/loompixel.svg DESTINATION ${share}/icons/hicolor/scalable/apps)
 endif()
 
 if(WIN32 AND MSVC)
@@ -53,6 +66,10 @@ else()
     set(CPACK_GENERATOR DEB RPM)
     set(CPACK_PACKAGE_CONTACT "LoomPixel")
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS_PRIVATE_DIRS "${QT6_INSTALL_PREFIX}/lib")
+    # The bundled Qt must not be offered to, or asked from, other packages.
+    set(CPACK_RPM_PACKAGE_AUTOPROV OFF)
+    set(CPACK_RPM_SPEC_MORE_DEFINE "%global __requires_exclude ^libQt6|^libicu")
     set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
     set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
     set(CPACK_DEBIAN_PACKAGE_SECTION graphics)

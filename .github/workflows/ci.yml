@@ -89,14 +89,14 @@ jobs:
           version: ${{ env.QT_VERSION }}
           modules: qtshadertools qtimageformats
           cache: true
-      - run: brew install ninja
-      - name: Build
-        # Homebrew's libtiff is built for the runner's own macOS version and
-        # would not run on older ones, so use Qt's TIFF plugin.
+      - run: brew install ninja pkgconf
+      - name: Get vcpkg
         run: |
-          cmake --preset ci -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DLOOM_WITH_LIBTIFF=OFF
-          cmake --build --preset ci
-      - run: ctest --preset ci --parallel 4
+          git clone --depth 1 https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+      - name: Build and test
+        run: ./scripts/build-unix.sh ci -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
       - name: Package (DMG)
         run: cpack --config build/ci/CPackConfig.cmake -B dist
       - uses: actions/upload-artifact@v4
@@ -120,9 +120,27 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1-mesa-dev libtiff-dev
+          sudo apt-get install -y ninja-build rpm libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libcups2-dev \
+            libtiff-dev libopencv-dev
       - name: Build and test
+        run: VCPKG_ROOT=/nonexistent ./scripts/build-unix.sh ci
+      - name: Package (DEB, RPM, AppImage)
         run: |
-          cmake --preset ci
+          cpack --config build/ci/CPackConfig.cmake -B dist
+          cmake --preset ci -DLOOM_LINUX_BUNDLE_QT=OFF
           cmake --build --preset ci
-          ctest --preset ci --parallel 4
+          ./packaging/linux/build-appimage.sh build/ci dist
+      - name: Start the packaged program
+        run: |
+          chmod +x dist/*.AppImage
+          APPIMAGE_EXTRACT_AND_RUN=1 QT_QPA_PLATFORM=offscreen ./dist/LoomPixel-x86_64.AppImage --version
+          sudo apt-get install -y ./dist/*.deb && QT_QPA_PLATFORM=offscreen loompixel --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoomPixel-linux-x86_64
+          path: |
+            dist/*.deb
+            dist/*.rpm
+            dist/*.AppImage
+          if-no-files-found: error
