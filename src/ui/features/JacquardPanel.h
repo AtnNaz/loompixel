@@ -11,6 +11,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,7 @@ class QTreeWidgetItem;
 namespace loom::ui {
 
 class TextileWorkspace;
+class ThreadSystemsEdit;
 
 /// Groups of threads of one colour, in the order in which they repeat.
 class ThreadSequenceEdit final : public QWidget {
@@ -93,6 +95,15 @@ private:
     void showJob();
     void countColors();
     void assignSelected();
+    /// The weave of the first selected colour; the ground weave if it has none.
+    [[nodiscard]] std::string selectedWeave() const;
+    void editWeave(const std::string& id);
+    void newCompound();
+    void splitWeave();
+    /// `assign` gives the weave to the selected colours. `weaves` replace those of
+    /// the design if the compound weave needs further ones.
+    void editCompound(CompoundWeave compound, bool assign, std::optional<std::vector<DesignWeave>> weaves = std::nullopt);
+    void deleteCompound();
     void saveMachine();
     void deleteMachine();
 
@@ -105,8 +116,8 @@ private:
     QTabWidget* m_pages = nullptr;
 
     QLabel* m_repeat = nullptr;
-    ThreadSequenceEdit* m_warp = nullptr;
-    ThreadSequenceEdit* m_weft = nullptr;
+    ThreadSystemsEdit* m_warp = nullptr;
+    ThreadSystemsEdit* m_weft = nullptr;
 
     QComboBox* m_origin = nullptr;
     QTreeWidget* m_colors = nullptr;

@@ -1,5 +1,6 @@
 #include "ui/features/JacquardPreview.h"
 
+#include "ui/features/SectionView.h"
 #include "ui/features/TextileWorkspace.h"
 
 #include <QComboBox>
@@ -45,7 +46,23 @@ QSize PlanView::room() const
     return {qRound(viewport()->width() * pixelRatio()), qRound(viewport()->height() * pixelRatio())};
 }
 
-Size PlanView::imageSize() const { return m_job ? m_scale.imageSize(m_job->plan.ends(), m_job->plan.picks()) : Size{}; }
+Size PlanView::units() const
+{
+    if (!m_job)
+        return {};
+    return isLayered() ? m_cloth->cells() : Size{m_job->plan.ends(), m_job->plan.picks()};
+}
+
+Rect PlanView::unitsOf(const Rect& threads) const
+{
+    if (isLayered())
+        return m_cloth->cellsOf(m_look == PlanLook::Back ? ClothSide::Back : ClothSide::Face, threads);
+    if (m_look == PlanLook::Back)
+        return {m_job->plan.ends() - threads.right(), threads.y, threads.width, threads.height};
+    return threads;
+}
+
+Size PlanView::imageSize() const { return m_scale.imageSize(units().width, units().height); }
 
 QPoint PlanView::origin() const
 {
@@ -74,9 +91,12 @@ void PlanView::setJob(std::shared_ptr<const JacquardJob> job)
     const bool sameSize
         = m_job && job && m_job->plan.ends() == job->plan.ends() && m_job->plan.picks() == job->plan.picks();
     m_renderer.reset(); // refers to the old plan
+    m_cloth.reset();
     m_job = std::move(job);
     if (m_job)
         m_renderer = std::make_unique<PlanRenderer>(m_job->plan, m_job->data);
+    if (m_job && m_job->data.isLayered())
+        m_cloth = std::make_unique<ClothView>(m_job->plan, m_job->data, m_job->overviews);
     if (!sameSize) {
         m_place.reset();
         fit();
@@ -87,7 +107,9 @@ void PlanView::setJob(std::shared_ptr<const JacquardJob> job)
 void PlanView::setLook(PlanLook look)
 {
     m_look = look;
-    viewport()->update();
+    if (m_fitted)
+        fit(); // cloth and lift plan may differ in size
+    updateScrollBars();
 }
 
 void PlanView::setScale(PlanScale scale) { scaleAbout(scale, QPointF(viewport()->width() / 2.0, viewport()->height() / 2.0)); }
@@ -95,7 +117,7 @@ void PlanView::setScale(PlanScale scale) { scaleAbout(scale, QPointF(viewport()-
 void PlanView::fit()
 {
     if (m_job)
-        m_scale = PlanScale::fitting(m_job->plan.ends(), m_job->plan.picks(), {room().width(), room().height()});
+        m_scale = PlanScale::fitting(units().width, units().height, {room().width(), room().height()});
     m_fitted = true;
     updateScrollBars();
     Q_EMIT scaleChanged();
@@ -134,8 +156,9 @@ void PlanView::showPlace(const Rect& threads)
         scale = scale.larger();
     setScale(scale);
     const double side = m_scale.pixelsPerThread;
-    moveTo((threads.x + threads.width / 2.0) * side - room().width() / 2.0,
-           (threads.y + threads.height / 2.0) * side - room().height() / 2.0);
+    const Rect place = unitsOf(threads);
+    moveTo((place.x + place.width / 2.0) * side - room().width() / 2.0,
+           (place.y + place.height / 2.0) * side - room().height() / 2.0);
 }
 
 std::optional<Point> PlanView::threadsAt(QPointF position) const
@@ -149,15 +172,20 @@ std::optional<Point> PlanView::threadsAt(QPointF position) const
         return std::nullopt;
     const Point threads{x * m_scale.threadsPerPixel / m_scale.pixelsPerThread,
                         y * m_scale.threadsPerPixel / m_scale.pixelsPerThread};
-    if (threads.x >= m_job->plan.ends() || threads.y >= m_job->plan.picks())
+    if (threads.x >= units().width || threads.y >= units().height)
         return std::nullopt;
-    return threads;
+    if (isLayered()) {
+        const Rect found = m_cloth->threadsAt(m_look == PlanLook::Back ? ClothSide::Back : ClothSide::Face, threads);
+        return Point{found.x, found.y};
+    }
+    return m_look == PlanLook::Back ? Point{m_job->plan.ends() - 1 - threads.x, threads.y} : threads;
 }
 
 QPointF PlanView::positionOf(Point threads) const
 {
     const double perThread = static_cast<double>(m_scale.pixelsPerThread) / m_scale.threadsPerPixel;
-    return (QPointF((threads.x + 0.5) * perThread, (threads.y + 0.5) * perThread) - QPointF(origin())) / pixelRatio();
+    const Rect place = unitsOf({threads.x, threads.y, 1, 1});
+    return (QPointF((place.x + 0.5) * perThread, (place.y + 0.5) * perThread) - QPointF(origin())) / pixelRatio();
 }
 
 void PlanView::paintEvent(QPaintEvent*)
@@ -171,15 +199,20 @@ void PlanView::paintEvent(QPaintEvent*)
     QImage image(space, QImage::Format_RGBA8888);
     if (image.isNull())
         return;
-    m_renderer->render(m_look, m_scale, {corner.x(), corner.y(), space.width(), space.height()},
-                       reinterpret_cast<Rgba8*>(image.bits()), image.bytesPerLine() / 4);
+    const Rect area{corner.x(), corner.y(), space.width(), space.height()};
+    auto* pixels = reinterpret_cast<Rgba8*>(image.bits());
+    if (isLayered())
+        m_cloth->render(m_look == PlanLook::Back ? ClothSide::Back : ClothSide::Face, m_scale, area, pixels, image.bytesPerLine() / 4);
+    else
+        m_renderer->render(m_look, m_scale, area, pixels, image.bytesPerLine() / 4);
     image.setDevicePixelRatio(pixelRatio());
     painter.drawImage(QPointF(0, 0), image);
     if (m_place) {
         const double perThread = static_cast<double>(m_scale.pixelsPerThread) / m_scale.threadsPerPixel / pixelRatio();
         const QPointF from = QPointF(corner) / pixelRatio();
-        QRectF frame(m_place->x * perThread - from.x(), m_place->y * perThread - from.y(), m_place->width * perThread,
-                     m_place->height * perThread);
+        const Rect place = unitsOf(*m_place);
+        QRectF frame(place.x * perThread - from.x(), place.y * perThread - from.y(), place.width * perThread,
+                     place.height * perThread);
         frame.adjust(-2, -2, 2, 2); // stays visible around a single thread
         painter.setPen(QPen(QColor(220, 40, 40), 2));
         painter.drawRect(frame.intersected(QRectF(viewport()->rect()).adjusted(-4, -4, 4, 4)));
@@ -200,6 +233,7 @@ void PlanView::mousePressEvent(QMouseEvent* event)
     if (event->button() != Qt::LeftButton)
         return;
     m_drag = event->position();
+    m_press = event->position();
     viewport()->setCursor(Qt::ClosedHandCursor);
 }
 
@@ -219,6 +253,10 @@ void PlanView::mouseReleaseEvent(QMouseEvent* event)
         return;
     m_drag.reset();
     viewport()->setCursor(Qt::OpenHandCursor);
+    if ((event->position() - m_press).manhattanLength() > 3.0)
+        return;
+    if (const std::optional<Point> threads = threadsAt(event->position()))
+        Q_EMIT clicked(*threads);
 }
 
 bool PlanView::viewportEvent(QEvent* event)
@@ -255,7 +293,8 @@ void PlanView::keyPressEvent(QKeyEvent* event)
 // ------------------------------------------------------ JacquardPreviewWindow
 
 JacquardPreviewWindow::JacquardPreviewWindow(TextileWorkspace& workspace, QWidget* parent)
-    : QWidget(parent, Qt::Window), m_workspace(workspace), m_view(new PlanView), m_zoom(new QLabel), m_status(new QLabel)
+    : QWidget(parent, Qt::Window), m_workspace(workspace), m_view(new PlanView), m_cut(new QComboBox),
+      m_section(new SectionView), m_zoom(new QLabel), m_status(new QLabel)
 {
     setObjectName(u"jacquardPreview"_s);
     setAttribute(Qt::WA_DeleteOnClose);
@@ -263,6 +302,7 @@ JacquardPreviewWindow::JacquardPreviewWindow(TextileWorkspace& workspace, QWidge
     auto* look = new QComboBox;
     look->setObjectName(u"previewLook"_s);
     look->addItem(tr("Face of the cloth"), static_cast<int>(PlanLook::Cloth));
+    look->addItem(tr("Back of the cloth"), static_cast<int>(PlanLook::Back));
     look->addItem(tr("Lift plan (black: warp up)"), static_cast<int>(PlanLook::Lift));
     m_zoom->setObjectName(u"previewZoom"_s);
     m_status->setObjectName(u"previewStatus"_s);
@@ -279,10 +319,18 @@ JacquardPreviewWindow::JacquardPreviewWindow(TextileWorkspace& workspace, QWidge
     bar->addWidget(m_zoom);
     bar->addWidget(button(u"+"_s, tr("Zoom in"), [this] { m_view->setScale(m_view->scale().larger()); }));
     bar->addWidget(button(tr("Fit"), tr("Show the whole repeat"), [this] { m_view->fit(); }));
+    m_cut->setObjectName(u"previewCut"_s);
+    m_cut->addItem(tr("No section"));
+    m_cut->addItem(tr("Cut along the weft"));
+    m_cut->addItem(tr("Cut along the warp"));
+    m_cut->setToolTip(tr("Shows the threads from the side, at the place you clicked last"));
+    bar->addWidget(m_cut);
     bar->addStretch();
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(bar);
-    layout->addWidget(m_view, 1);
+    layout->addWidget(m_view, 3);
+    layout->addWidget(m_section, 1);
+    m_section->hide();
     layout->addWidget(m_status);
     resize(760, 640);
 
@@ -292,6 +340,11 @@ JacquardPreviewWindow::JacquardPreviewWindow(TextileWorkspace& workspace, QWidge
         const PlanScale scale = m_view->scale();
         m_zoom->setText(scale.threadsPerPixel > 1 ? tr("%1 threads per pixel").arg(scale.threadsPerPixel)
                                                   : tr("%1 pixels per thread").arg(scale.pixelsPerThread));
+    });
+    connect(m_cut, &QComboBox::currentIndexChanged, this, &JacquardPreviewWindow::showSection);
+    connect(m_view, &PlanView::clicked, this, [this](Point threads) {
+        m_place = threads;
+        showSection();
     });
     connect(m_view, &PlanView::hovered, this, &JacquardPreviewWindow::showHovered);
 
@@ -313,8 +366,27 @@ void JacquardPreviewWindow::refresh()
     const TextileWorkspace::JobPtr job = m_workspace.job();
     m_view->setJob(job);
     showHovered(std::nullopt);
+    showSection();
     if (m_workspace.canRefresh())
         m_delay.start(); // when there is a pause in drawing
+}
+
+void JacquardPreviewWindow::showSection()
+{
+    const TextileWorkspace::JobPtr job = m_workspace.job();
+    const int choice = m_cut->currentIndex();
+    m_section->setVisible(choice != 0);
+    if (choice == 0 || !job)
+        return;
+    const bool alongWeft = choice == 1;
+    const LiftPlan& plan = job->plan;
+    const Point place{std::min(m_place.x, plan.ends() - 1), std::min(m_place.y, plan.picks() - 1)};
+    const int round = static_cast<int>((alongWeft ? job->data.warpOrder : job->data.weftOrder).size());
+    const int count = std::max(24, round * 12);
+    // The place is in the middle, and the cut begins with a whole round.
+    const int middle = alongWeft ? place.x : place.y;
+    const int first = (middle - count / 2) / round * round;
+    m_section->setSection(crossSection(plan, job->data, alongWeft, first, count, alongWeft ? place.y : place.x));
 }
 
 void JacquardPreviewWindow::showHovered(std::optional<Point> threads)

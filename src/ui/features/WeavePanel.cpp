@@ -402,6 +402,12 @@ void WeavePanel::deleteSelected()
         const std::string id = key.toStdString();
         m_workspace.change("Delete Weave", [&](TextileData& data) {
             std::erase_if(data.weaves, [&](const DesignWeave& weave) { return weave.id == id; });
+            for (CompoundWeave& compound : data.compounds) {
+                for (Crossing& crossing : compound.crossings) {
+                    if (crossing.weave == id)
+                        crossing.weave = TextileData{}.groundWeave;
+                }
+            }
             std::erase_if(data.assignments, [&](const WeaveAssignment& entry) { return entry.weave == id; });
             if (data.groundWeave == id)
                 data.groundWeave = TextileData{}.groundWeave;

@@ -212,11 +212,11 @@ QIcon weaveIcon(const Weave& weave, int side)
     return pixmap;
 }
 
-void fillWeaveBox(QComboBox& box, const TextileWorkspace& workspace)
+void fillWeaveBox(QComboBox& box, const TextileWorkspace& workspace, const TextileData& data)
 {
     const QSignalBlocker blocker(&box);
     box.clear();
-    for (const DesignWeave& item : workspace.data().weaves)
+    for (const DesignWeave& item : data.weaves)
         box.addItem(weaveIcon(item.weave, 16), QString::fromStdString(item.name), QString::fromStdString(item.id));
     if (box.count() > 0)
         box.insertSeparator(box.count());
@@ -227,6 +227,21 @@ void fillWeaveBox(QComboBox& box, const TextileWorkspace& workspace)
     for (const LibraryWeave& item : workspace.libraryWeaves())
         box.addItem(weaveIcon(item.weave, 16), TextileWorkspace::tr("%1 (library)").arg(item.name),
                     QString(kLibraryPrefix + item.file));
+}
+
+void fillWeaveBox(QComboBox& box, const TextileWorkspace& workspace)
+{
+    const TextileData& data = workspace.data();
+    fillWeaveBox(box, workspace, data);
+    const QSignalBlocker blocker(&box);
+    int place = 0;
+    for (const CompoundWeave& item : data.compounds) {
+        const std::optional<Weave> draft = data.draftOf(item.id);
+        box.insertItem(place++, draft ? weaveIcon(*draft, 16) : QIcon(), QString::fromStdString(item.name),
+                       QString::fromStdString(item.id));
+    }
+    if (place > 0)
+        box.insertSeparator(place);
 }
 
 void selectWeave(QComboBox& box, const std::string& id)
@@ -266,6 +281,20 @@ QString findingText(const Finding& finding)
 {
     return QString::fromStdString(
         describe({finding.severity, engineText(finding.text).toStdString(), finding.values, finding.place}));
+}
+
+std::string weaveIdFor(const Weave& draft, TextileData& data, const QString& name)
+{
+    for (const DesignWeave& item : data.weaves) {
+        if (item.weave == draft)
+            return item.id;
+    }
+    for (const WeavePreset& item : weavePresets()) {
+        if (item.weave == draft)
+            return item.id;
+    }
+    data.weaves.push_back({newWeaveId().toStdString(), boundedName(name).toStdString(), draft});
+    return data.weaves.back().id;
 }
 
 QString newWeaveId() { return u"own-"_s + QUuid::createUuid().toString(QUuid::WithoutBraces); }

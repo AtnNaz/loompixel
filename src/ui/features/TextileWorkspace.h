@@ -103,6 +103,8 @@ private:
 /// Fills a box with the presets, the weaves of the design and those of the
 /// library. chosenWeave() tells which one was picked.
 void fillWeaveBox(QComboBox& box, const TextileWorkspace& workspace);
+/// The same for base weaves: without compound weaves, and with the weaves of `data`.
+void fillWeaveBox(QComboBox& box, const TextileWorkspace& workspace, const TextileData& data);
 void selectWeave(QComboBox& box, const std::string& id);
 /// The id of the chosen weave. One from the library is added to the data first,
 /// since a design must not depend on somebody's library.
@@ -112,5 +114,8 @@ void selectWeave(QComboBox& box, const std::string& id);
 [[nodiscard]] QString boundedName(const QString& text);
 [[nodiscard]] QString findingText(const Finding& finding);
 [[nodiscard]] QString newWeaveId();
+/// The id of a preset or a weave of `data` with this draft. If there is none, one
+/// is added under the name.
+[[nodiscard]] std::string weaveIdFor(const Weave& draft, TextileData& data, const QString& name);
 
 } // namespace loom::ui

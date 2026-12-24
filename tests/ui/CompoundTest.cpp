@@ -1,0 +1,201 @@
+#include "ui/UiTest.h"
+
+#include "fileio/ProjectFile.h"
+#include "textile/TextileJson.h"
+#include "ui/features/CompoundDialog.h"
+#include "ui/features/JacquardPanel.h"
+#include "ui/features/JacquardPreview.h"
+#include "ui/features/SectionView.h"
+
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QTemporaryDir>
+#include <QToolButton>
+#include <QTreeWidget>
+
+using namespace loom;
+using namespace loom::ui;
+using namespace Qt::StringLiterals;
+
+/// Cloths with several warp and weft systems in the user interface.
+class CompoundTest final : public test::UiTest {
+    Q_OBJECT
+
+    template <typename T>
+    T& find(const char* name)
+    {
+        T* found = m_window->findChild<T*>(QLatin1StringView(name));
+        if (!found)
+            qFatal("no control %s", name);
+        return *found;
+    }
+    TextileData data() { return textileDataOf(document().state()).value(); }
+    void press(const char* name) { find<QAbstractButton>(name).click(); }
+    void type(const char* name, const QString& text)
+    {
+        auto& edit = find<QLineEdit>(name);
+        edit.setText(text);
+        Q_EMIT edit.editingFinished();
+    }
+    void twoSystems()
+    {
+        action("textile.jacquard")->trigger();
+        press("warpSystemAdd");
+        press("weftSystemAdd");
+    }
+    void withDialog(std::function<void(CompoundDialog&)> use)
+    {
+        withNextDialog([use = std::move(use)](QDialog& dialog) { use(dynamic_cast<CompoundDialog&>(dialog)); });
+    }
+
+private Q_SLOTS:
+    void initTestCase() { prepareApplication(); }
+    void init() { openWindow(); }
+    void cleanup() { closeWindow(); }
+
+    void systemsAreAddedChangedAndRemoved()
+    {
+        action("textile.jacquard")->trigger();
+        const double before = data().endsPerCm;
+        QVERIFY(!find<QLineEdit>("warpSystemOrder").isVisible());
+        QVERIFY(!find<QAbstractButton>("warpSystemRemove").isEnabled());
+        press("warpSystemAdd");
+        QCOMPARE(data().warpSystems(), 2);
+        QVERIFY(find<QLineEdit>("warpSystemOrder").isVisible());
+        QCOMPARE(find<QLineEdit>("warpSystemOrder").text(), u"1 2"_s);
+        QCOMPARE(find<QComboBox>("warpSystems").currentIndex(), 1);
+        QVERIFY(qAbs(find<QDoubleSpinBox>("warpSystemDensity").value() - before) < 0.01);
+
+        type("warpSystemName", u"Arka çözgü"_s);
+        QCOMPARE(data().extraWarps[0].name, std::string("Arka çözgü"));
+        QCOMPARE(find<QComboBox>("warpSystems").currentText(), u"2: Arka çözgü"_s);
+        type("warpSystemOrder", u"1, 1 2"_s);
+        QCOMPARE(data().warpOrder, (SystemOrder{0, 0, 1}));
+        QVERIFY(qAbs(data().endsPerCm - before * 1.5) < 0.01);
+        // What makes no sense is put back.
+        for (const QString& wrong : {u"1 1"_s, u"1 2 3"_s, u"x"_s, QString()}) {
+            type("warpSystemOrder", wrong);
+            QCOMPARE(data().warpOrder, (SystemOrder{0, 0, 1}));
+            QCOMPARE(find<QLineEdit>("warpSystemOrder").text(), u"1 1 2"_s);
+        }
+        find<QDoubleSpinBox>("warpSystemDensity").setValue(10.0);
+        QVERIFY(qAbs(data().endsPerCm - 30.0) < 0.01);
+
+        press("warpSystemRemove");
+        QCOMPARE(data().warpSystems(), 1);
+        for (int i = 0; i < 5; ++i)
+            action("edit.undo")->trigger();
+        QCOMPARE(data(), defaultTextileData(document().state()));
+    }
+
+    void aDoubleClothIsMadeStoredAndShown()
+    {
+        twoSystems();
+        action("textile.assign")->trigger();
+        auto& colors = find<QTreeWidget>("jacquardColors");
+        QTRY_VERIFY(colors.topLevelItemCount() > 0);
+        colors.topLevelItem(0)->setSelected(true); // the ground
+        withDialog([](CompoundDialog& dialog) {
+            const auto box = [&](const char* name) { return dialog.findChild<QComboBox*>(QLatin1StringView(name)); };
+            QVERIFY(!dialog.findChild<QLabel*>(u"compoundPicture"_s)->pixmap().isNull());
+            QCOMPARE(dialog.findChild<SectionView*>()->section().runs.size(), std::size_t{2});
+            box("faceWeave")->setCurrentIndex(box("faceWeave")->findData(u"twill22z"_s));
+            box("binding")->setCurrentIndex(1);
+            box("bindingWeave")->setCurrentIndex(box("bindingWeave")->findData(u"sateen5"_s));
+            dialog.findChild<QPushButton*>(u"compoundBuild"_s)->click();
+            auto* table = dialog.findChild<QTableWidget*>(u"compoundTable"_s);
+            QCOMPARE(table->item(0, 0)->text(), u"Twill 2/2 Z"_s);
+            QCOMPARE(table->item(0, 1)->text(), u"warp above"_s);
+            // One crossing by hand.
+            table->setCurrentCell(1, 1);
+            box("crossingWeave")->setCurrentIndex(box("crossingWeave")->findData(u"basket22"_s));
+            Q_EMIT box("crossingWeave")->activated(box("crossingWeave")->currentIndex());
+            QCOMPARE(table->item(1, 1)->text(), u"Basket 2 x 2"_s);
+            dialog.findChild<QLineEdit*>(u"compoundName"_s)->setText(u"Çift kat"_s);
+            dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        find<QAction>("compoundNew").trigger();
+        QCOMPARE(data().compounds.size(), std::size_t{1});
+        QCOMPARE(data().groundWeave, data().compounds[0].id);
+        QCOMPARE(data().compounds[0].at(1, 0).weave, std::string("sateen5"));
+        QCOMPARE(data().compounds[0].at(1, 1).weave, std::string("basket22"));
+        QCOMPARE(find<QTreeWidget>("jacquardColors").topLevelItem(0)->text(2), u"Çift kat"_s);
+
+        const QTemporaryDir folder;
+        const QString path = folder.filePath(u"double.loompixel"_s);
+        QVERIFY(project::save(document().state(), path).ok());
+        QCOMPARE(textileDataOf(project::load(path).value().state).value(), data());
+
+        action("textile.preview")->trigger();
+        auto* preview = m_window->findChild<JacquardPreviewWindow*>();
+        auto* look = preview->findChild<QComboBox*>(u"previewLook"_s);
+        auto* cut = preview->findChild<QComboBox*>(u"previewCut"_s);
+        PlanView& view = preview->view();
+        QTRY_VERIFY(view.threadsAt(view.positionOf({40, 40})).has_value());
+        view.setScale({16, 1});
+        view.showPlace({80, 60, 1, 1});
+        QCOMPARE(*view.threadsAt(view.positionOf({80, 60})), (Point{80, 60}));
+        const QImage face = view.grab().toImage();
+        look->setCurrentIndex(1); // the back
+        view.showPlace({81, 61, 1, 1});
+        QCOMPARE(view.threadsAt(view.positionOf({81, 61}))->x / 2, 40);
+        QVERIFY(view.grab().toImage() != face);
+        cut->setCurrentIndex(1);
+        auto* section = preview->findChild<SectionView*>();
+        QVERIFY(section->isVisible());
+        QTest::mouseClick(view.viewport(), Qt::LeftButton, {}, view.positionOf({81, 61}).toPoint());
+        QCOMPARE(section->section().runs.front().thread, 60);
+        cut->setCurrentIndex(2);
+        QVERIFY(!section->section().alongWeft);
+
+        action("edit.undo")->trigger();
+        QVERIFY(data().compounds.empty());
+    }
+
+    void aDraftOfAllThreadsIsTakenApart()
+    {
+        twoSystems();
+        TextileData next = data();
+        next.weaves.push_back({"w", "Whole", Weave::fromText("1000/1110/0010/1011").value()});
+        next.groundWeave = "w";
+        DocumentState state = document().snapshot();
+        state.extensions[kTextileExtension] = writeTextileData(next);
+        QVERIFY(document().apply(state, "Weave"));
+        action("textile.assign")->trigger();
+        find<QTreeWidget>("jacquardColors").topLevelItem(0)->setSelected(true);
+        withDialog([](CompoundDialog& dialog) { dialog.accept(); });
+        find<QAction>("compoundSplit").trigger();
+        const TextileData after = data();
+        QCOMPARE(after.compounds.size(), std::size_t{1});
+        const CompoundWeave& compound = after.compounds[0];
+        QCOMPARE(compound.at(0, 0).weave, std::string("plain"));
+        QCOMPARE(compound.at(0, 1).kind, Crossing::Kind::WarpAbove);
+        QCOMPARE(compound.at(1, 0).kind, Crossing::Kind::WarpBelow);
+        QCOMPARE(after.draftOf(compound.id)->reduced(), after.findWeave("w")->reduced());
+
+        find<QAction>("compoundDelete").trigger();
+        QVERIFY(data().compounds.empty());
+        QCOMPARE(data().groundWeave, std::string("plain"));
+    }
+
+    void cancellingChangesNothing()
+    {
+        twoSystems();
+        const TextileData before = data();
+        withDialog([](CompoundDialog& dialog) {
+            dialog.findChild<QPushButton*>(u"compoundBuild"_s)->click();
+            dialog.reject();
+        });
+        find<QAction>("compoundNew").trigger();
+        QCOMPARE(data(), before);
+    }
+};
+
+QTEST_MAIN(CompoundTest)
+#include "CompoundTest.moc"

@@ -8,9 +8,6 @@ namespace {
 
 constexpr double kClearance = 1.0; ///< between the centres of threads that cross
 constexpr double kLayer = 3.0;     ///< between the middle of two layers
-/// Systems that cross on one side at nearly all points only touch there; the
-/// few other points are bindings between layers.
-constexpr double kRare = 0.08;
 constexpr int kSampledRounds = 64;
 
 int wrapped(int value, int count)
@@ -63,6 +60,21 @@ CrossSection crossSection(const LiftPlan& plan, const TextileData& data, bool al
         const std::size_t i = c * runSystems + r;
         return total[i] > 0.0 ? above[i] / total[i] : 0.5;
     };
+    // Two systems weave with each other if one of them changes sides with no other
+    // system more often. The rest are layers that at most are bound to each other.
+    const auto change = [&](std::size_t c, std::size_t r) { return std::min(share(c, r), 1.0 - share(c, r)); };
+    std::vector<bool> weaveTogether(cutSystems * runSystems, false);
+    for (std::size_t c = 0; c < cutSystems; ++c) {
+        for (std::size_t r = 0; r < runSystems; ++r) {
+            double mostOfCut = 0.0;
+            double mostOfRun = 0.0;
+            for (std::size_t other = 0; other < runSystems; ++other)
+                mostOfCut = std::max(mostOfCut, change(c, other));
+            for (std::size_t other = 0; other < cutSystems; ++other)
+                mostOfRun = std::max(mostOfRun, change(other, r));
+            weaveTogether[c * runSystems + r] = change(c, r) >= std::min(mostOfCut, mostOfRun) - 1e-9;
+        }
+    }
     // The height of a system: how much of the others it lies above.
     std::vector<double> cutLevel(cutSystems, 0.0);
     std::vector<double> runLevel(runSystems, 0.0);
@@ -91,9 +103,11 @@ CrossSection crossSection(const LiftPlan& plan, const TextileData& data, bool al
         for (const CrossSection::Run& run : section.runs) {
             const auto r = static_cast<std::size_t>(run.system);
             const bool isAbove = cutAbove(thread, run.thread);
-            if (isAbove && share(c, r) < kRare)
+            if (weaveTogether[c * runSystems + r])
+                continue;
+            if (isAbove && share(c, r) < 0.5)
                 y = std::max(y, runLevel[r] + kClearance);
-            else if (!isAbove && share(c, r) > 1.0 - kRare)
+            else if (!isAbove && share(c, r) > 0.5)
                 y = std::min(y, runLevel[r] - kClearance);
         }
         section.cuts.push_back({thread, static_cast<int>(c), cutColors[static_cast<std::size_t>(thread)], {i + 0.5, y}});

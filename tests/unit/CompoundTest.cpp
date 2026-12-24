@@ -436,6 +436,22 @@ TEST(CrossSection, SeparatesTheLayers)
     EXPECT_GT(cut.runs[0].heights[1], cut.runs[1].heights[1]) << "the face pick stays in front of the back pick";
 }
 
+TEST(CrossSection, TheEndOfTheBackRisesWhereTheLayersAreBound)
+{
+    DoubleCloth cloth;
+    cloth.backEndsUp = "sateen5";
+    const TextileData data = doubleClothData(cloth);
+    const LiftPlan plan = planOf(data, {10, 10});
+    const CrossSection cut = crossSection(plan, data, true, 0, 20, 0);
+    int risen = 0;
+    for (std::size_t i = 1; i < 20; i += 2) {
+        const bool bound = plan.isWarpUp(static_cast<int>(i), 0);
+        risen += bound ? 1 : 0;
+        EXPECT_EQ(cut.cuts[i].center.y > 0, bound) << "the face pick stays where it is";
+    }
+    EXPECT_EQ(risen, 2);
+}
+
 TEST(CrossSection, AgreesWithThePlanInBothDirections)
 {
     std::mt19937 random(5);

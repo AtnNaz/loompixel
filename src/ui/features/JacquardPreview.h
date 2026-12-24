@@ -1,5 +1,6 @@
 #pragma once
 
+#include "textile/ClothView.h"
 #include "textile/JacquardJob.h"
 #include "textile/PlanRenderer.h"
 
@@ -10,10 +11,12 @@
 #include <memory>
 #include <optional>
 
+class QComboBox;
 class QLabel;
 
 namespace loom::ui {
 
+class SectionView;
 class TextileWorkspace;
 
 /// Shows a lift plan or the cloth it makes at any scale. Drag to move, turn the
@@ -39,6 +42,7 @@ public:
 Q_SIGNALS:
     void scaleChanged();
     void hovered(std::optional<loom::Point> threads);
+    void clicked(loom::Point threads);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -54,6 +58,11 @@ private:
     // Everything here is in device pixels, so that threads stay sharp.
     [[nodiscard]] double pixelRatio() const { return devicePixelRatioF(); }
     [[nodiscard]] QSize room() const;
+    /// Threads that a square of the picture stands for: single ones, or cells of a
+    /// cloth with several systems. The back is seen mirrored.
+    [[nodiscard]] Size units() const;
+    [[nodiscard]] Rect unitsOf(const Rect& threads) const;
+    [[nodiscard]] bool isLayered() const { return m_cloth && m_look != PlanLook::Lift; }
     [[nodiscard]] Size imageSize() const;
     [[nodiscard]] QPoint origin() const; ///< of the viewport within the picture
     void updateScrollBars();
@@ -62,11 +71,13 @@ private:
 
     std::shared_ptr<const JacquardJob> m_job;
     std::unique_ptr<PlanRenderer> m_renderer;
+    std::unique_ptr<ClothView> m_cloth; ///< only with several thread systems
     PlanLook m_look = PlanLook::Cloth;
     PlanScale m_scale;
     bool m_fitted = true;
     std::optional<Rect> m_place;
     std::optional<QPointF> m_drag;
+    QPointF m_press;
     int m_wheel = 0; ///< turned, but not yet a whole step
 };
 
@@ -82,9 +93,13 @@ public:
 private:
     void refresh();
     void showHovered(std::optional<Point> threads);
+    void showSection();
 
     TextileWorkspace& m_workspace;
     PlanView* m_view;
+    QComboBox* m_cut;
+    SectionView* m_section;
+    Point m_place; ///< threads at which the cloth is cut
     QLabel* m_zoom;
     QLabel* m_status;
     QTimer m_delay;

@@ -5,7 +5,9 @@
 #include "ui/ColorPanel.h"
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
+#include "ui/features/CompoundDialog.h"
 #include "ui/features/TextileWorkspace.h"
+#include "ui/features/ThreadSystemsEdit.h"
 
 #include <QAction>
 #include <QComboBox>
@@ -17,6 +19,7 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QLocale>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPointer>
@@ -273,10 +276,15 @@ QWidget* JacquardPanel::createClothPage()
     };
     density(u"jacquardEndsPerCm"_s, tr("Ends per cm:"), &TextileData::endsPerCm);
     density(u"jacquardPicksPerCm"_s, tr("Picks per cm:"), &TextileData::picksPerCm);
-    form->addRow(tr("Ends per pixel:"),
-                 integer(u"jacquardEndsPerPixel"_s, 1, TextileData::kMaxFactor, "Change Threads per Pixel", &TextileData::endsPerPixel));
-    form->addRow(tr("Picks per pixel:"),
-                 integer(u"jacquardPicksPerPixel"_s, 1, TextileData::kMaxFactor, "Change Threads per Pixel", &TextileData::picksPerPixel));
+    QSpinBox* endsPerPixel
+        = integer(u"jacquardEndsPerPixel"_s, 1, TextileData::kMaxFactor, "Change Threads per Pixel", &TextileData::endsPerPixel);
+    QSpinBox* picksPerPixel
+        = integer(u"jacquardPicksPerPixel"_s, 1, TextileData::kMaxFactor, "Change Threads per Pixel", &TextileData::picksPerPixel);
+    const QString rounds = tr("With several systems: how often their order repeats within one pixel");
+    endsPerPixel->setToolTip(rounds);
+    picksPerPixel->setToolTip(rounds);
+    form->addRow(tr("Ends per pixel:"), endsPerPixel);
+    form->addRow(tr("Picks per pixel:"), picksPerPixel);
     QSpinBox* hooks = integer(u"jacquardHooks"_s, 0, TextileData::kMaxHooks, "Change Hooks", &TextileData::hooks);
     hooks->setSpecialValueText(tr("one per end"));
     hooks->setToolTip(tr("Hooks that the harness uses for one repeat of the design"));
@@ -285,22 +293,12 @@ QWidget* JacquardPanel::createClothPage()
                  integer(u"jacquardRepeatsAcross"_s, 1, TextileData::kMaxRepeatsAcross, "Change Repeats", &TextileData::repeatsAcross));
 
     m_repeat = note(u"jacquardRepeat"_s);
-    m_warp = new ThreadSequenceEdit(m_workspace.host().editor(), tr("Warp colours"));
-    m_warp->setObjectName(u"jacquardWarp"_s);
-    m_weft = new ThreadSequenceEdit(m_workspace.host().editor(), tr("Weft colours"));
-    m_weft->setObjectName(u"jacquardWeft"_s);
-    connect(m_warp, &ThreadSequenceEdit::changed, this, [this] {
-        m_workspace.change("Change Warp Colours", [this](TextileData& data) { data.warp = m_warp->sequence(); });
-    });
-    connect(m_weft, &ThreadSequenceEdit::changed, this, [this] {
-        m_workspace.change("Change Weft Colours", [this](TextileData& data) { data.weft = m_weft->sequence(); });
-    });
+    m_warp = new ThreadSystemsEdit(m_workspace, true);
+    m_weft = new ThreadSystemsEdit(m_workspace, false);
     auto* layout = new QVBoxLayout(page);
     layout->addLayout(form);
     layout->addWidget(m_repeat);
-    layout->addWidget(new QLabel(tr("Warp colours, repeated from the left:")));
     layout->addWidget(m_warp);
-    layout->addWidget(new QLabel(tr("Weft colours, repeated from the top:")));
     layout->addWidget(m_weft);
     layout->addStretch();
     return page;
@@ -337,6 +335,31 @@ QWidget* JacquardPanel::createWeavesPage()
     auto* buttons = new QHBoxLayout;
     buttons->addWidget(clear);
     buttons->addWidget(edit);
+    auto* compound = new QToolButton;
+    compound->setObjectName(u"compoundMenu"_s);
+    compound->setText(tr("Compound Weave"));
+    compound->setToolTip(tr("Weaves for a cloth with several warp or weft systems"));
+    compound->setPopupMode(QToolButton::InstantPopup);
+    compound->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    auto* menu = new QMenu(compound);
+    const auto command = [&](const QString& name, const QString& text, auto handler) {
+        QAction* action = menu->addAction(text, this, handler);
+        action->setObjectName(name);
+        return action;
+    };
+    command(u"compoundNew"_s, tr("New…"), [this] { newCompound(); });
+    QAction* split = command(u"compoundSplit"_s, tr("From the Selected Weave…"), [this] { splitWeave(); });
+    split->setToolTip(tr("Takes a draft of all threads apart into base weaves"));
+    QAction* change = command(u"compoundEdit"_s, tr("Edit…"), [this] { editWeave(selectedWeave()); });
+    QAction* remove = command(u"compoundDelete"_s, tr("Delete"), [this] { deleteCompound(); });
+    connect(menu, &QMenu::aboutToShow, this, [this, split, change, remove] {
+        const TextileData& data = m_workspace.data();
+        const std::string id = selectedWeave();
+        split->setEnabled(data.isLayered() && data.findWeave(id));
+        change->setEnabled(data.findCompound(id));
+        remove->setEnabled(data.findCompound(id));
+    });
+    compound->setMenu(menu);
     auto* form = new QFormLayout;
     form->addRow(tr("The weave:"), m_origin);
     auto* assign = new QFormLayout;
@@ -347,6 +370,7 @@ QWidget* JacquardPanel::createWeavesPage()
     layout->addWidget(m_colorNote);
     layout->addLayout(assign);
     layout->addLayout(buttons);
+    layout->addWidget(compound);
 
     const auto selectionChanged = [this, clear, edit] {
         const QList<QTreeWidgetItem*> items = m_colors->selectedItems();
@@ -374,11 +398,8 @@ QWidget* JacquardPanel::createWeavesPage()
         });
     });
     const auto editSelected = [this] {
-        const QList<QTreeWidgetItem*> items = m_colors->selectedItems();
-        if (items.isEmpty())
-            return;
-        const std::string own = items.front()->data(0, kWeaveRole).toString().toStdString();
-        Q_EMIT weaveEditRequested(own.empty() ? m_workspace.data().groundWeave : own);
+        if (!m_colors->selectedItems().isEmpty())
+            editWeave(selectedWeave());
     };
     connect(edit, &QPushButton::clicked, this, editSelected);
     connect(m_colors, &QTreeWidget::itemDoubleClicked, this, editSelected);
@@ -510,15 +531,15 @@ void JacquardPanel::showData()
     for (const auto& load : m_loaders)
         load(data);
     m_loading = false;
-    m_warp->setSequence(data.warp);
-    m_weft->setSequence(data.weft);
+    m_warp->showData();
+    m_weft->showData();
     m_origin->setCurrentIndex(m_origin->findData(static_cast<int>(data.origin)));
     m_machineName->setText(QString::fromStdString(data.machine.name));
     m_saveMachine->setEnabled(!data.machine.name.empty());
     m_repeat->clear();
     if (const DocumentSession* session = m_workspace.session()) {
-        const int ends = session->document().size().width * data.endsPerPixel;
-        const int picks = session->document().size().height * data.picksPerPixel;
+        const int ends = session->document().size().width * data.threadsPerPixelX();
+        const int picks = session->document().size().height * data.threadsPerPixelY();
         const QLocale locale;
         m_repeat->setText(tr("One repeat: %1 ends × %2 picks, %3 × %4 cm.")
                               .arg(ends)
@@ -619,7 +640,7 @@ void JacquardPanel::showColors()
             item->setData(0, kColorRole, key);
             item->setText(1, share);
             item->setData(0, kWeaveRole, QString::fromStdString(weave));
-            if (const Weave* draft = data.findWeave(weave)) {
+            if (const std::optional<Weave> draft = data.draftOf(weave)) {
                 item->setIcon(2, weaveIcon(*draft, 16));
                 item->setText(2, engineText(data.weaveName(weave)));
             } else {
@@ -654,6 +675,110 @@ void JacquardPanel::showColors()
                                  : tr("The ground is woven where the design is transparent or a colour has no weave of its own."));
     }
     Q_EMIT m_colors->itemSelectionChanged(); // blocked while the list was filled
+}
+
+std::string JacquardPanel::selectedWeave() const
+{
+    const QList<QTreeWidgetItem*> items = m_colors->selectedItems();
+    const std::string own = items.isEmpty() ? std::string() : items.front()->data(0, kWeaveRole).toString().toStdString();
+    return own.empty() ? m_workspace.data().groundWeave : own;
+}
+
+void JacquardPanel::editWeave(const std::string& id)
+{
+    if (const CompoundWeave* compound = m_workspace.data().findCompound(id))
+        editCompound(*compound, false);
+    else
+        Q_EMIT weaveEditRequested(id);
+}
+
+void JacquardPanel::newCompound()
+{
+    const TextileData& data = m_workspace.data();
+    if (!m_workspace.isUsable())
+        return;
+    // Plain weave where the first systems cross; the other threads lie behind.
+    CompoundWeave compound;
+    compound.warps = data.warpSystems();
+    compound.wefts = data.weftSystems();
+    compound.crossings.assign(static_cast<std::size_t>(compound.warps) * static_cast<std::size_t>(compound.wefts), Crossing{});
+    for (int weft = 1; weft < compound.wefts; ++weft)
+        compound.at(0, weft).kind = Crossing::Kind::WarpAbove;
+    compound.at(0, 0) = {Crossing::Kind::Weave, "plain", 0, 0, false};
+    if (compound.warps > 1 && compound.wefts > 1)
+        compound.crossings = doubleCloth({}, compound.warps, compound.wefts).crossings;
+    compound.id = newWeaveId().toStdString();
+    compound.name = tr("Compound weave %1").arg(data.compounds.size() + 1).toStdString();
+    editCompound(std::move(compound), true);
+}
+
+void JacquardPanel::splitWeave()
+{
+    const TextileData& data = m_workspace.data();
+    const std::string id = selectedWeave();
+    const Weave* draft = data.findWeave(id);
+    if (!draft || !data.isLayered())
+        return;
+    const Result<std::vector<Weave>> parts = decomposeWeave(*draft, data.warpOrder, data.weftOrder);
+    if (!parts) {
+        m_workspace.host().showStatus(engineText(parts.error().message));
+        return;
+    }
+    TextileData next = data;
+    CompoundWeave compound;
+    compound.id = newWeaveId().toStdString();
+    compound.name = boundedName(tr("%1, taken apart").arg(engineText(data.weaveName(id)))).toStdString();
+    compound.warps = data.warpSystems();
+    compound.wefts = data.weftSystems();
+    compound.crossings.clear();
+    for (std::size_t i = 0; i < parts.value().size(); ++i) {
+        const Weave& part = parts.value()[i];
+        Crossing crossing;
+        if (part.ends() == 1 && part.picks() == 1) {
+            crossing.kind = part.isWarpUp(0, 0) ? Crossing::Kind::WarpAbove : Crossing::Kind::WarpBelow;
+        } else {
+            crossing.kind = Crossing::Kind::Weave;
+            crossing.weave = weaveIdFor(part, next,
+                                        tr("Part %1 of %2").arg(i + 1).arg(engineText(data.weaveName(id))));
+        }
+        compound.crossings.push_back(std::move(crossing));
+    }
+    editCompound(std::move(compound), true, next.weaves);
+}
+
+void JacquardPanel::editCompound(CompoundWeave compound, bool assign, std::optional<std::vector<DesignWeave>> weaves)
+{
+    const QPointer<JacquardPanel> guard(this);
+    const QPointer<DocumentSession> session = m_workspace.session();
+    const std::string id = compound.id;
+    CompoundDialog dialog(m_workspace, std::move(compound), window(), std::move(weaves));
+    if (dialog.exec() != QDialog::Accepted || !guard || session != m_workspace.session())
+        return;
+    m_workspace.change(assign ? "Create Compound Weave" : "Change Compound Weave", [&](TextileData& data) {
+        data.weaves = dialog.data().weaves;
+        data.compounds = dialog.data().compounds;
+        if (!assign)
+            return;
+        // A new one goes to the colours that are selected.
+        for (const QTreeWidgetItem* item : m_colors->selectedItems()) {
+            const QString key = item->data(0, kColorRole).toString();
+            if (key.isEmpty())
+                data.groundWeave = id;
+            else if (const auto color = colorFromHex(key.toStdString()))
+                data.assign(*color, id);
+        }
+    });
+}
+
+void JacquardPanel::deleteCompound()
+{
+    const std::string id = selectedWeave();
+    m_workspace.change("Delete Compound Weave", [&](TextileData& data) {
+        std::erase_if(data.compounds, [&](const CompoundWeave& item) { return item.id == id; });
+        std::erase_if(data.assignments, [&](const WeaveAssignment& item) { return item.weave == id; });
+        if (data.groundWeave == id)
+            data.groundWeave = TextileData{}.groundWeave;
+    });
 }
 
 void JacquardPanel::assignSelected()
