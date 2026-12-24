@@ -118,6 +118,7 @@ PixelEdit::PixelEdit(Document& document, Layer& layer, std::string name)
     , m_layer(layer.id)
     , m_name(std::move(name))
     , m_selection(document.m_state.selection)
+    , m_protected(document.m_protected)
     , m_layout(document.m_state.rapport, document.m_state.size)
     , m_wraps(document.m_state.rapport.drawAcross)
     , m_captured(static_cast<std::size_t>(layer.pixels.columns()) * static_cast<std::size_t>(layer.pixels.rows()))
@@ -147,7 +148,7 @@ void PixelEdit::capture(int y, int x0, int x1)
 template <typename Source>
 void PixelEdit::writeLocal(int y, int x0, int x1, const Source& source)
 {
-    if (!m_selection) {
+    if (!m_selection && m_protected.empty()) {
         capture(y, x0, x1);
         for (int x = x0; x < x1;) {
             int end = x + 1;
@@ -159,8 +160,14 @@ void PixelEdit::writeLocal(int y, int x0, int x1, const Source& source)
         }
         return;
     }
+    const auto coverageAt = [&](int x) -> std::uint8_t {
+        // Asked of the original, so that a stroke can cross its own colour.
+        if (!m_protected.empty() && std::find(m_protected.begin(), m_protected.end(), original(x, y)) != m_protected.end())
+            return 0;
+        return m_selection ? m_selection->pixel(x, y) : std::uint8_t{255};
+    };
     for (int x = x0; x < x1;) {
-        const std::uint8_t coverage = m_selection->pixel(x, y);
+        const std::uint8_t coverage = coverageAt(x);
         if (coverage == 0) {
             ++x;
             continue;
@@ -172,7 +179,7 @@ void PixelEdit::writeLocal(int y, int x0, int x1, const Source& source)
         const Rgba8 color = mixed(x, coverage);
         int end = x + 1;
         for (; end < x1; ++end) {
-            const std::uint8_t next = m_selection->pixel(end, y);
+            const std::uint8_t next = coverageAt(end);
             if (next == 0 || mixed(end, next) != color)
                 break;
         }

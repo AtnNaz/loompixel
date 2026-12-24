@@ -247,7 +247,8 @@ TEST(Pile, YarnsOfTheFramesCount)
     EXPECT_NEAR(r.yarns[1].length.value, (12 * 2.0 + 48 * 2.5) / 1000.0, 1e-9);
     // A flat woven design has no frames.
     data.construction = Construction::FlatWoven;
-    for (const ColorResult& color : analyzeProduction(measured, data).colors)
+    const ProductionResult flat = analyzeProduction(measured, data);
+    for (const ColorResult& color : flat.colors)
         EXPECT_FALSE(color.dead);
 }
 

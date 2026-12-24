@@ -7,6 +7,8 @@
 #include "rendering/Compositor.h"
 #include "reports/ReportText.h"
 
+#include <QRegularExpression>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -213,6 +215,31 @@ QImage renderPicture(const ReportContent& content, const PictureSource& source, 
     const QSize size = wanted.boundedTo(QSize(source.area.width, source.area.height));
     return source.repeat ? renderRepeated(content, source, size, context)
                          : renderDesign(content, source.area, source.colorway, size, context);
+}
+
+QString formulaText(const std::string& formula)
+{
+    QString text = QString::fromStdString(formula);
+    static const QRegularExpression sum(QStringLiteral("^sum of (\\d+) values"));
+    if (const QRegularExpressionMatch match = sum.match(text); match.hasMatch())
+        text.replace(0, match.capturedLength(), engineText("sum of %1 values").arg(match.captured(1)));
+    // Longer phrases first, as some are part of others.
+    const std::pair<const char*, QString> words[] = {
+        {"no colour takes yarn", engineText("no colour takes yarn")},
+        {"nothing uses it", engineText("nothing uses it")},
+        {"1 tuft per pixel", engineText("1 tuft per pixel")},
+        {"from the frames", engineText("from the frames")},
+        {"dead tufts", engineText("dead tufts")},
+        {"2 carpets", engineText("2 carpets")},
+        {"tufts/m", engineText("tufts/m")},
+        {"threads/cm", engineText("threads/cm")},
+        {"no yarn", engineText("no yarn")},
+        {"pieces", engineText("pieces")},
+        {"per m²", engineText("per m²")},
+    };
+    for (const auto& [english, shown] : words)
+        text.replace(QString::fromUtf8(english), shown);
+    return text;
 }
 
 } // namespace loom::reports

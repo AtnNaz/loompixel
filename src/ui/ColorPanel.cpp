@@ -1,5 +1,7 @@
 #include "ui/ColorPanel.h"
 
+#include "ui/GeneratedNames.h"
+
 #include <QColorDialog>
 #include <QHBoxLayout>
 #include <QHelpEvent>
@@ -54,6 +56,12 @@ void SwatchGrid::setCurrent(std::optional<std::size_t> index)
     if (index == m_current)
         return;
     m_current = index;
+    update();
+}
+
+void SwatchGrid::setProtected(std::vector<Rgba8> colors)
+{
+    m_protected = std::move(colors);
     update();
 }
 
@@ -121,6 +129,20 @@ void SwatchGrid::paintEvent(QPaintEvent*)
         painter.fillRect(cell, color);
         painter.setPen(colors.color(QPalette::Mid));
         painter.drawRect(cell.adjusted(0, 0, -1, -1));
+        if (std::find(m_protected.begin(), m_protected.end(), m_palette.entries[i].color) != m_protected.end()) {
+            // A small padlock that shows on every colour.
+            painter.setRenderHint(QPainter::Antialiasing);
+            const QPointF at = cell.center() + QPointF(0.5, 2.0);
+            for (const auto& [ink, width] : {std::pair{Qt::black, 3.5}, std::pair{Qt::white, 1.5}}) {
+                painter.setPen(QPen(ink, width));
+                painter.setBrush(Qt::NoBrush);
+                painter.drawArc(QRectF(at.x() - 3, at.y() - 8, 6, 9), 0, 180 * 16);
+                painter.setBrush(ink);
+                painter.drawRect(QRectF(at.x() - 4.5, at.y() - 2.5, 9, 6));
+            }
+            painter.setBrush(Qt::NoBrush);
+            painter.setRenderHint(QPainter::Antialiasing, false);
+        }
         if (m_current == i) {
             painter.setPen(QPen(colors.color(QPalette::Highlight), 2));
             painter.drawRect(cell);
@@ -155,6 +177,10 @@ ColorPanel::ColorPanel(EditorState& editor, QWidget* parent)
     , m_swatches(new SwatchGrid)
     , m_add(new QToolButton)
     , m_remove(new QToolButton)
+    , m_protect(new QToolButton)
+    , m_protectedNote(new QLabel)
+    , m_unprotect(new QToolButton)
+    , m_protectedRow(new QWidget)
 {
     m_colorButton->setFixedSize(44, 32);
     m_colorButton->setToolTip(tr("Choose the drawing colour"));
@@ -165,9 +191,23 @@ ColorPanel::ColorPanel(EditorState& editor, QWidget* parent)
     m_remove->setText(tr("Remove"));
     m_remove->setToolTip(tr("Remove the selected colour from the palette. The design does not change."));
 
+    m_protect->setText(tr("Protect"));
+    m_protect->setCheckable(true);
+    m_protect->setObjectName(QStringLiteral("protectColor"));
+    m_protect->setToolTip(tr("Drawing leaves this colour alone where the current layer has it. Choose a colour and press the button; "
+                             "several colours can be protected."));
+    m_protectedNote->setObjectName(QStringLiteral("protectedNote"));
+    m_unprotect->setText(tr("Protect None"));
+    m_unprotect->setObjectName(QStringLiteral("protectNone"));
+    auto* protectedLayout = new QHBoxLayout(m_protectedRow);
+    protectedLayout->setContentsMargins(0, 0, 0, 0);
+    protectedLayout->addWidget(m_protectedNote, 1);
+    protectedLayout->addWidget(m_unprotect);
+
     auto* colorRow = new QHBoxLayout;
     colorRow->addWidget(m_colorButton);
     colorRow->addWidget(m_hex, 1);
+    colorRow->addWidget(m_protect);
     auto* paletteRow = new QHBoxLayout;
     paletteRow->addWidget(m_paletteName, 1);
     paletteRow->addWidget(m_add);
@@ -178,6 +218,7 @@ ColorPanel::ColorPanel(EditorState& editor, QWidget* parent)
     scroll->setWidget(m_swatches);
     auto* layout = new QVBoxLayout(this);
     layout->addLayout(colorRow);
+    layout->addWidget(m_protectedRow);
     layout->addLayout(paletteRow);
     layout->addWidget(scroll, 1);
 
@@ -190,6 +231,12 @@ ColorPanel::ColorPanel(EditorState& editor, QWidget* parent)
     });
     connect(m_add, &QToolButton::clicked, this, &ColorPanel::addCurrentColor);
     connect(m_remove, &QToolButton::clicked, this, &ColorPanel::removeSelected);
+    connect(m_protect, &QToolButton::clicked, this, &ColorPanel::toggleProtection);
+    connect(m_unprotect, &QToolButton::clicked, this, [this] {
+        if (m_session)
+            m_session->document().setProtectedColors({});
+        updateProtection();
+    });
     connect(m_swatches, &SwatchGrid::activated, this, [this](std::size_t index) {
         if (m_session)
             m_editor.setColor(m_session->document().state().palette.entries[index].color);
@@ -231,13 +278,40 @@ void ColorPanel::updateColor()
             m_swatches->setCurrent(palette.indexOf(color));
     }
     m_remove->setEnabled(m_session && m_swatches->current().has_value());
+    updateProtection();
+}
+
+void ColorPanel::toggleProtection()
+{
+    if (!m_session)
+        return;
+    std::vector<Rgba8> colors = m_session->document().protectedColors();
+    const Rgba8 color = m_editor.color();
+    if (std::erase(colors, color) == 0)
+        colors.push_back(color);
+    m_session->document().setProtectedColors(std::move(colors));
+    updateProtection();
+}
+
+void ColorPanel::updateProtection()
+{
+    const std::vector<Rgba8> colors = m_session ? m_session->document().protectedColors() : std::vector<Rgba8>{};
+    m_protect->setEnabled(m_session);
+    m_protect->setChecked(std::find(colors.begin(), colors.end(), m_editor.color()) != colors.end());
+    m_swatches->setProtected(colors);
+    m_protectedRow->setVisible(!colors.empty());
+    QStringList names;
+    for (const Rgba8 color : colors)
+        names << QString::fromStdString(toHex(color));
+    m_protectedNote->setText(tr("Protected: %1").arg(names.size() > 3 ? QString::number(names.size()) : names.join(QStringLiteral(", "))));
+    m_protectedNote->setToolTip(names.join(u'\n'));
 }
 
 void ColorPanel::updatePalette()
 {
     m_add->setEnabled(m_session);
     m_swatches->setPalette(m_session ? m_session->document().state().palette : Palette{});
-    m_paletteName->setText(m_session ? QString::fromStdString(m_session->document().state().palette.name)
+    m_paletteName->setText(m_session ? shownName(m_session->document().state().palette.name)
                                      : tr("No document"));
     updateColor();
 }

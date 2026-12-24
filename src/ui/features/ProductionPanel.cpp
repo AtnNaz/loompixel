@@ -3,6 +3,7 @@
 #include "files/SaveFile.h"
 #include "production/PileStorage.h"
 #include "reports/ReportContent.h"
+#include "reports/ReportText.h"
 #include "ui/ColorPanel.h"
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
@@ -717,7 +718,7 @@ void ProductionPanel::showResults()
     };
     const auto add = [&](QTreeWidgetItem* parent, const QString& path, const QString& title, const Quantity& quantity) {
         auto* item = new QTreeWidgetItem(parent, {title, reports::quantityText(quantity, locale), engineText(kindLabel(quantity.kind))});
-        QStringList note{QString::fromStdString(quantity.formula)};
+        QStringList note{reports::formulaText(quantity.formula)};
         for (const std::string& missing : quantity.missing)
             note << engineText(missing);
         note.removeAll(QString());

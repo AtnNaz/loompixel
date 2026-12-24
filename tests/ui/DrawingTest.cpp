@@ -8,6 +8,7 @@
 #include <QComboBox>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QToolButton>
 
 #include <memory>
 #include <string>
@@ -225,6 +226,30 @@ private Q_SLOTS:
         QTest::keyClick(&viewport(), Qt::Key_Escape);
         QTest::mouseRelease(&viewport(), Qt::LeftButton, {}, at(10, 20));
         QCOMPARE(inked(), 81);
+    }
+
+    void protectedColoursStay()
+    {
+        const Rgba8 blue{0, 0, 200, 255};
+        DocumentState state = document().snapshot();
+        for (int y = 0; y < 100; ++y)
+            state.layers[0].pixels.fillSpan(y, 40, 50, blue);
+        QVERIFY(document().apply(state, "Stripe"));
+        auto* protect = m_window->findChild<QToolButton*>(QStringLiteral("protectColor"));
+        m_window->editor().setColor(blue);
+        QVERIFY(!protect->isChecked());
+        protect->click();
+        QVERIFY(protect->isChecked());
+        m_window->editor().setColor(kInk);
+        QVERIFY(!protect->isChecked());
+        m_window->editor().setTool("pencil");
+        drag({20, 30}, {70, 30});
+        QCOMPARE(pixel(35, 30), kInk);
+        QCOMPARE(pixel(45, 30), blue);
+        QCOMPARE(pixel(55, 30), kInk);
+        m_window->findChild<QToolButton*>(QStringLiteral("protectNone"))->click();
+        drag({20, 60}, {70, 60});
+        QCOMPARE(pixel(45, 60), kInk);
     }
 };
 

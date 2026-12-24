@@ -121,6 +121,7 @@ loom_add_module(ui QT
         ui/ColorPanel.cpp ui/ColorPanel.h
         ui/DesignPanel.cpp ui/DesignPanel.h
         ui/EngineText.h
+        ui/GeneratedNames.cpp ui/GeneratedNames.h
         ui/FeatureHost.h
         ui/Icons.cpp ui/Icons.h
         ui/MainWindow.cpp ui/MainWindow.h

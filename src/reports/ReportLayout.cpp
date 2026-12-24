@@ -784,7 +784,7 @@ private:
         QList<Row> rows;
         for (const auto& [name, quantity] : values) {
             Row row{Cell{name}, Cell{m_c.valueText(*quantity)}, Cell{m_c.kindText(quantity->kind)}};
-            QStringList note{QString::fromStdString(quantity->formula)};
+            QStringList note{formulaText(quantity->formula)};
             for (const std::string& missing : quantity->missing)
                 note << engineText(missing);
             note.removeAll(QString());
@@ -820,10 +820,10 @@ private:
                     Cell{color.dead ? reportText("Dead yarn") : m_c.number(color.share * 100.0, 2) + u" %"_s},
                     Cell{m_c.valueText(color.length)}, Cell{m_c.valueText(color.mass)}};
             if (block.formulas)
-                row << Cell{QString::fromStdString(color.length.formula)
+                row << Cell{formulaText(color.length.formula)
                             + (color.mass.formula.empty() || color.mass.formula == color.length.formula
                                    ? QString()
-                                   : u'\n' + QString::fromStdString(color.mass.formula))};
+                                   : u'\n' + formulaText(color.mass.formula))};
             rows << row;
         }
         QList<Column> columns{{reportText("Colour"), 1.5}, {reportText("Yarn"), 1.6}, {reportText("Share"), 1.0, true},

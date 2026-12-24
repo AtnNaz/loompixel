@@ -111,7 +111,7 @@ private:
         put(m_summary, row, 2, quantity, formula, format);
         m_summary.setText(row, 3, unit);
         m_summary.setText(row, 4, m_c.kindText(quantity.kind));
-        const QString note = quantity.available() ? QString::fromStdString(quantity.formula) : remark(quantity);
+        const QString note = quantity.available() ? formulaText(quantity.formula) : remark(quantity);
         m_summary.setText(row, 5, note, wrapping());
         return XlsxSheet::address(row, 2);
     }

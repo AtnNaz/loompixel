@@ -1,5 +1,7 @@
 #include "ui/features/LayerTreeModel.h"
 
+#include "ui/GeneratedNames.h"
+
 #include "ui/Icons.h"
 #include "ui/features/LayerThumbnails.h"
 
@@ -68,7 +70,7 @@ std::vector<LayerTreeModel::Row> LayerTreeModel::rowsOf(const DocumentState& sta
         const LayerGroup* group = state.findGroup(layer.group);
         Row row;
         row.item = StackItem::ofLayer(layer.id);
-        row.name = QString::fromStdString(layer.name);
+        row.name = shownName(layer.name);
         row.visible = layer.visible;
         row.locked = layer.locked;
         row.active = layer.id == state.activeLayer;
@@ -82,7 +84,7 @@ std::vector<LayerTreeModel::Row> LayerTreeModel::rowsOf(const DocumentState& sta
         if (rows.empty() || rows.back().item != StackItem::ofGroup(group->id)) {
             Row head;
             head.item = StackItem::ofGroup(group->id);
-            head.name = QString::fromStdString(group->name);
+            head.name = shownName(group->name);
             head.visible = group->visible;
             head.locked = group->locked;
             head.opacity = percent(group->opacity);

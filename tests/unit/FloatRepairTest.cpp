@@ -140,7 +140,9 @@ TEST(FloatRepair, KeepsColoursAndTheSelection)
     c.state.selection = selection;
     options.keepColors.clear();
     options.selectionOnly = true;
-    for (const BindingPoint& point : repairFloats(c.state, c.data, c.plan, options).value().points)
+    const Repair selected = repairFloats(c.state, c.data, c.plan, options).value();
+    EXPECT_FALSE(selected.points.empty());
+    for (const BindingPoint& point : selected.points)
         EXPECT_EQ(point.end, 2);
 }
 

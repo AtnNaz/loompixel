@@ -24,7 +24,8 @@ public:
     PixelEdit& operator=(const PixelEdit&) = delete;
 
     /// Sets pixels [x0, x1) of row y. Where the selection covers a pixel only
-    /// partly, the colour is mixed in accordingly. If the document's rapport
+    /// partly, the colour is mixed in accordingly. Pixels of a protected colour stay
+    /// as they are. If the document's rapport
     /// asks for it, spans beyond the canvas continue on the opposite edge.
     void fillSpan(int y, int x0, int x1, Rgba8 color);
     /// The same for a row of individual pixels.
@@ -59,6 +60,7 @@ private:
     LayerId m_layer;
     std::string m_name;
     std::shared_ptr<const MaskGrid> m_selection;
+    std::vector<Rgba8> m_protected;
     RapportLayout m_layout;
     bool m_wraps = false;
     std::vector<std::int32_t> m_captured; ///< index into m_saved + 1, or 0, per tile
@@ -85,6 +87,10 @@ public:
     [[nodiscard]] const DocumentState& state() const { return m_state; }
     [[nodiscard]] DocumentState snapshot() const { return m_state; }
     [[nodiscard]] Size size() const { return m_state.size; }
+    /// Colours that drawing leaves alone where the layer has them. A setting for the
+    /// work on this document, neither saved nor undone; edits that are open keep theirs.
+    [[nodiscard]] const std::vector<Rgba8>& protectedColors() const { return m_protected; }
+    void setProtectedColors(std::vector<Rgba8> colors) { m_protected = std::move(colors); }
     /// What the canvas shows: state(), or the preview while there is one.
     [[nodiscard]] const DocumentState& displayState() const { return m_preview ? *m_preview : m_state; }
     [[nodiscard]] const Layer* activeLayer() const { return m_state.findLayer(m_state.activeLayer); }
@@ -156,6 +162,7 @@ private:
     UndoStack::StateId m_savedState = 0;
     PixelEdit* m_edit = nullptr;
     bool m_locked = false;
+    std::vector<Rgba8> m_protected;
     std::unique_ptr<DocumentState> m_preview;
     std::vector<DocumentObserver*> m_observers;
 };

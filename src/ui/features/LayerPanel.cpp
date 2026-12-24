@@ -2,6 +2,7 @@
 
 #include "ui/CanvasView.h"
 #include "ui/EngineText.h"
+#include "ui/GeneratedNames.h"
 #include "ui/features/LayerMetadataDialog.h"
 #include "ui/features/LayerThumbnails.h"
 #include "ui/features/LayerTreeModel.h"
@@ -607,7 +608,7 @@ void LayerPanel::editMetadata()
         return;
     const LayerId id = layer->id;
     const QPointer<DocumentSession> session = m_session;
-    LayerMetadataDialog dialog(QString::fromStdString(layer->name), layer->metadata, m_host.window());
+    LayerMetadataDialog dialog(shownName(layer->name), layer->metadata, m_host.window());
     if (dialog.exec() == QDialog::Accepted && session && session == m_session && prepare())
         apply(setLayerMetadata(m_session->document().snapshot(), id, dialog.metadata()), "Layer Metadata");
 }

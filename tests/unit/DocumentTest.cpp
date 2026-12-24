@@ -193,3 +193,48 @@ TEST(Document, PropertiesAndPaletteAreUndoable)
     EXPECT_EQ(document.state().palette, before);
     EXPECT_EQ(document.state().properties, DesignProperties{});
 }
+
+TEST(ProtectedColors, DrawingLeavesThemAlone)
+{
+    using namespace loom;
+    constexpr Rgba8 red{200, 0, 0, 255};
+    constexpr Rgba8 blue{0, 0, 200, 255};
+    DocumentState state = DocumentState::create({20, 4}, kWhite);
+    state.layers[0].pixels.fillSpan(1, 5, 8, red);
+    state.layers[0].pixels.fillSpan(1, 10, 12, blue);
+    Document document(state);
+    document.setProtectedColors({red});
+    const auto row = [&] {
+        std::string text;
+        for (int x = 0; x < 20; ++x) {
+            const Rgba8 c = document.state().layers[0].pixels.pixel(x, 1);
+            text += c == red ? 'r' : c == blue ? 'b' : c == kBlack ? 'k' : '.';
+        }
+        return text;
+    };
+    auto edit = document.beginPixelEdit(document.state().activeLayer, "Draw");
+    edit->fillSpan(1, 2, 14, kBlack);
+    EXPECT_EQ(row(), "..kkkrrrkkkkkk......");
+    // Red that this stroke has drawn itself may be drawn over.
+    edit->fillSpan(1, 0, 3, red);
+    edit->fillSpan(1, 1, 9, blue);
+    EXPECT_EQ(row(), "rbbbbrrrbkkkkk......");
+    EXPECT_TRUE(edit->commit());
+    document.undo();
+    EXPECT_EQ(row(), ".....rrr..bb........");
+
+    // Together with a selection both hold.
+    auto mask = std::make_shared<MaskGrid>(Size{20, 4});
+    mask->fillSpan(1, 4, 7, 255);
+    DocumentState next = document.snapshot();
+    next.selection = mask;
+    ASSERT_TRUE(document.apply(next, "Select"));
+    edit = document.beginPixelEdit(document.state().activeLayer, "Draw");
+    edit->fillSpan(1, 0, 20, kBlack);
+    EXPECT_EQ(row(), "....krrr..bb........");
+    edit->cancel();
+    document.setProtectedColors({});
+    edit = document.beginPixelEdit(document.state().activeLayer, "Draw");
+    edit->fillSpan(1, 0, 20, kBlack);
+    EXPECT_EQ(row(), "....kkkr..bb........");
+}

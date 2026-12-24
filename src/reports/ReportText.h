@@ -16,4 +16,8 @@ namespace loom::reports {
     return text.empty() ? QString() : QCoreApplication::translate("Engine", text.c_str());
 }
 
+/// A formula of the production module with its few words in the language of the
+/// interface.
+[[nodiscard]] QString formulaText(const std::string& formula);
+
 } // namespace loom::reports

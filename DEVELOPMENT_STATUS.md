@@ -20,6 +20,7 @@ Version 0.4.0, 25 December 2026. Windows x64 is the primary platform.
 - Layers with groups, blending, locks and metadata; undo limited by memory, not steps
 - Pencil, soft, pattern, motif and symmetry brushes, shapes, polygon, Bezier, spline, flood
   fill, structures, weaves, patterns and gradients as fills, also with only the given colours
+- Colours can be protected: drawing leaves them alone
 - Selections by shape, colour and wand; free transform, skew, perspective, warp,
   kaleidoscope
 - Resizing with smooth outlines but no new colours; size variants of a carpet that keep
@@ -62,14 +63,14 @@ heights and mixed pile.
   not be reached.
 - Colour profiles are ignored, and 16-bit images are reduced to 8 bits per channel.
 - No code signing: Windows SmartScreen and macOS Gatekeeper will warn.
-- Formulas in the production panel and in reports are in English.
 
 ## Checked, and how
 
-534 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
+538 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
 themselves with simulated mouse and keyboard. Weaving functions have examples that were
 worked out by hand in `tests/unit` (Compound, Harness, FloatRepair, Pile, Yarn, PlannedCloth,
-WifReader). Damaged and hostile files are part of the tests.
+WifReader). Damaged and hostile files are part of the tests. All tests also pass under the
+address and undefined-behaviour sanitizers.
 
 Not verified on a real system: signing out of Windows with unsaved work, and 125 to 175 %
 display scaling on Windows.

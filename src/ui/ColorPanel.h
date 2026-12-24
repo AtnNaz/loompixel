@@ -7,6 +7,7 @@
 #include <QWidget>
 
 #include <optional>
+#include <vector>
 
 class QLabel;
 class QLineEdit;
@@ -24,6 +25,8 @@ public:
 
     void setPalette(const Palette& palette);
     void setCurrent(std::optional<std::size_t> index);
+    /// These colours are marked with a lock.
+    void setProtected(std::vector<Rgba8> colors);
     [[nodiscard]] std::optional<std::size_t> current() const { return m_current; }
 
     [[nodiscard]] bool hasHeightForWidth() const override { return true; }
@@ -46,6 +49,7 @@ private:
     [[nodiscard]] std::optional<std::size_t> indexAt(QPoint position) const;
 
     Palette m_palette;
+    std::vector<Rgba8> m_protected;
     std::optional<std::size_t> m_current;
 };
 
@@ -59,8 +63,11 @@ public:
     void setSession(DocumentSession* session);
     void chooseColor();
     void addCurrentColor();
+    /// Keeps drawing off the drawing colour in this document, or allows it again.
+    void toggleProtection();
 
 private:
+    void updateProtection();
     void updateColor();
     void updatePalette();
     void removeSelected();
@@ -74,6 +81,10 @@ private:
     SwatchGrid* m_swatches;
     QToolButton* m_add;
     QToolButton* m_remove;
+    QToolButton* m_protect;
+    QLabel* m_protectedNote;
+    QToolButton* m_unprotect;
+    QWidget* m_protectedRow;
 };
 
 [[nodiscard]] QColor toQColor(Rgba8 color);
