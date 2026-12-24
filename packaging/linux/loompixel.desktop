@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LoomPixel
+Comment=Textile, carpet and Jacquard design
+Exec=loompixel %F
+Icon=loompixel
+Categories=Graphics;2DGraphics;RasterGraphics;
+MimeType=application/x-loompixel;image/png;image/jpeg;image/bmp;image/tiff;

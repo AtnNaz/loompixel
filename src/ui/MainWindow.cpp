@@ -1,0 +1,903 @@
+#include "ui/MainWindow.h"
+
+#include "application/ApplicationLog.h"
+#include "fileio/ImageFile.h"
+#include "ui/ActionRegistry.h"
+#include "ui/CanvasDialogs.h"
+#include "ui/CanvasView.h"
+#include "ui/ColorPanel.h"
+#include "ui/DesignPanel.h"
+#include "ui/ShortcutDialog.h"
+#include "ui/ToolPanel.h"
+
+#include <QActionGroup>
+#include <QApplication>
+#include <QCloseEvent>
+#include <QDesktopServices>
+#include <QDir>
+#include <QDockWidget>
+#include <QDragEnterEvent>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QInputDialog>
+#include <QLabel>
+#include <QLocale>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QProgressBar>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QStatusBar>
+#include <QStyleHints>
+#include <QTabWidget>
+#include <QTimer>
+#include <QToolBar>
+#include <QUrl>
+
+#include <algorithm>
+#include <utility>
+
+namespace loom::ui {
+namespace {
+
+using namespace Qt::StringLiterals;
+
+constexpr int kMaxRecentFiles = 10;
+constexpr int kLayoutVersion = 1; // raise when docks or tool bars change
+
+QString message(const Error& error) { return QString::fromStdString(error.message); }
+
+QStringList availableImagePatterns()
+{
+    QStringList patterns{u"*.png"_s, u"*.jpg"_s, u"*.jpeg"_s, u"*.bmp"_s};
+    if (isImageFormatAvailable(ImageFormat::Tiff))
+        patterns << u"*.tif"_s << u"*.tiff"_s;
+    return patterns;
+}
+
+} // namespace
+
+MainWindow::MainWindow(QWidget* parent)
+    : QMainWindow(parent), m_actions(new ActionRegistry(this)), m_tabs(new QTabWidget)
+{
+    setObjectName(u"MainWindow"_s);
+    setAcceptDrops(true);
+    setDockOptions(AnimatedDocks | AllowNestedDocks | AllowTabbedDocks);
+    m_tabs->setDocumentMode(true);
+    m_tabs->setTabsClosable(true);
+    setCentralWidget(m_tabs);
+    resize(1360, 860);
+
+    createActions();
+    createPanels();
+    createMenus();
+    createToolBars();
+    createStatusBar();
+    m_defaultLayout = saveState(kLayoutVersion);
+
+    connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::onCurrentTabChanged);
+    connect(m_tabs, &QTabWidget::tabCloseRequested, this, &MainWindow::closeTab);
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] {
+        if (m_theme == Theme::System)
+            applyTheme(m_theme);
+    });
+
+    loadSettings();
+    onCurrentTabChanged();
+}
+
+MainWindow::~MainWindow()
+{
+    // Views refer to their session's document and must go first.
+    disconnect(m_tabs, nullptr, this, nullptr);
+    for (const Tab& tab : m_documents) {
+        delete tab.view;
+        delete tab.session;
+    }
+}
+
+// -------------------------------------------------------------------- setup
+
+void MainWindow::createActions()
+{
+    const auto on = [this](QAction* action, auto handler) { connect(action, &QAction::triggered, this, handler); };
+    const auto withView = [this](auto operation) {
+        return [this, operation] {
+            if (CanvasView* view = currentView())
+                operation(view->viewport());
+        };
+    };
+    const auto key = [](QKeyCombination combination) { return QList<QKeySequence>{QKeySequence(combination)}; };
+
+    on(m_actions->add(u"file.new"_s, tr("&New…"), QKeySequence::keyBindings(QKeySequence::New), u"new"_s),
+       &MainWindow::newDesign);
+    on(m_actions->add(u"file.open"_s, tr("&Open…"), QKeySequence::keyBindings(QKeySequence::Open), u"open"_s),
+       &MainWindow::openFiles);
+    on(m_actions->add(u"file.close"_s, tr("&Close"), key(Qt::CTRL | Qt::Key_W)),
+       [this] { closeTab(m_tabs->currentIndex()); });
+    on(m_actions->add(u"file.save"_s, tr("&Save"), QKeySequence::keyBindings(QKeySequence::Save), u"save"_s),
+       [this] { save(currentSession()); });
+    on(m_actions->add(u"file.saveAs"_s, tr("Save &As…"), key(Qt::CTRL | Qt::SHIFT | Qt::Key_S)),
+       [this] { saveAs(currentSession()); });
+    on(m_actions->add(u"file.export"_s, tr("&Export Image…"), key(Qt::CTRL | Qt::Key_E), u"export"_s),
+       &MainWindow::exportDesign);
+    QAction* quit = m_actions->add(u"file.quit"_s, tr("&Quit"), key(Qt::CTRL | Qt::Key_Q));
+    quit->setMenuRole(QAction::QuitRole);
+    on(quit, &QWidget::close);
+
+    on(m_actions->add(u"edit.undo"_s, tr("&Undo"), QKeySequence::keyBindings(QKeySequence::Undo), u"undo"_s), [this] {
+        if (DocumentSession* session = currentSession())
+            session->document().undo();
+    });
+    on(m_actions->add(u"edit.redo"_s, tr("&Redo"), QKeySequence::keyBindings(QKeySequence::Redo), u"redo"_s), [this] {
+        if (DocumentSession* session = currentSession())
+            session->document().redo();
+    });
+    on(m_actions->add(u"edit.shortcuts"_s, tr("&Keyboard Shortcuts…")), &MainWindow::editShortcuts);
+
+    on(m_actions->add(u"view.zoomIn"_s, tr("Zoom &In"),
+                      {QKeySequence(Qt::CTRL | Qt::Key_Plus), QKeySequence(Qt::CTRL | Qt::Key_Equal)}, u"zoom-in"_s),
+       withView([](CanvasViewport& v) { v.zoomIn(); }));
+    on(m_actions->add(u"view.zoomOut"_s, tr("Zoom &Out"), key(Qt::CTRL | Qt::Key_Minus), u"zoom-out"_s),
+       withView([](CanvasViewport& v) { v.zoomOut(); }));
+    on(m_actions->add(u"view.zoomFit"_s, tr("&Fit in Window"), key(Qt::CTRL | Qt::Key_0), u"zoom-fit"_s),
+       withView([](CanvasViewport& v) { v.fitToWindow(); }));
+    on(m_actions->add(u"view.zoom100"_s, tr("&Actual Pixels (100%)"), key(Qt::CTRL | Qt::Key_1), u"zoom-100"_s),
+       withView([](CanvasViewport& v) { v.setZoom(1.0); }));
+
+    QAction* pixelGrid = m_actions->add(u"view.pixelGrid"_s, tr("&Pixel Grid"), key(Qt::CTRL | Qt::Key_G), u"grid"_s);
+    pixelGrid->setCheckable(true);
+    connect(pixelGrid, &QAction::toggled, this, [this](bool checked) {
+        ViewStyle style = m_editor.viewStyle();
+        style.pixelGrid.visible = checked;
+        m_editor.setViewStyle(style);
+    });
+    QAction* majorGrid = m_actions->add(u"view.designGrid"_s, tr("&Design Grid"), key(Qt::CTRL | Qt::SHIFT | Qt::Key_G));
+    majorGrid->setCheckable(true);
+    connect(majorGrid, &QAction::toggled, this, [this](bool checked) {
+        ViewStyle style = m_editor.viewStyle();
+        style.majorGrid.visible = checked;
+        m_editor.setViewStyle(style);
+    });
+    connect(&m_editor, &EditorState::viewStyleChanged, this, [this, pixelGrid, majorGrid] {
+        pixelGrid->setChecked(m_editor.viewStyle().pixelGrid.visible);
+        majorGrid->setChecked(m_editor.viewStyle().majorGrid.visible);
+    });
+    on(m_actions->add(u"view.gridSettings"_s, tr("Grid &Settings…")), &MainWindow::editGrid);
+
+    QAction* gpu = m_actions->add(u"view.gpu"_s, tr("Draw with the G&PU"));
+    gpu->setCheckable(true);
+    gpu->setChecked(m_editor.gpuEnabled());
+    connect(gpu, &QAction::toggled, this, &MainWindow::setGpuEnabled);
+
+    on(m_actions->add(u"image.canvasSize"_s, tr("Canvas &Size…"), key(Qt::CTRL | Qt::ALT | Qt::Key_C)),
+       &MainWindow::editCanvasSize);
+
+    on(m_actions->add(u"colors.choose"_s, tr("&Choose Drawing Colour…")), [this] { m_colorPanel->chooseColor(); });
+    on(m_actions->add(u"colors.addToPalette"_s, tr("&Add Colour to Palette")),
+       [this] { m_colorPanel->addCurrentColor(); });
+
+    auto* tools = new QActionGroup(this);
+    const auto addTool = [&](const QString& id, ToolId tool, Qt::Key shortcut, const QString& icon) {
+        QAction* action = m_actions->add(id, toolName(tool), key(shortcut), icon);
+        action->setCheckable(true);
+        action->setChecked(tool == m_editor.tool());
+        tools->addAction(action);
+        on(action, [this, tool] { m_editor.setTool(tool); });
+        connect(&m_editor, &EditorState::toolChanged, action,
+                [action, tool](ToolId current) { action->setChecked(current == tool); });
+    };
+    addTool(u"tools.pencil"_s, ToolId::Pencil, Qt::Key_B, u"pencil"_s);
+    addTool(u"tools.eraser"_s, ToolId::Eraser, Qt::Key_E, u"eraser"_s);
+    addTool(u"tools.picker"_s, ToolId::ColorPicker, Qt::Key_I, u"picker"_s);
+    addTool(u"tools.hand"_s, ToolId::Hand, Qt::Key_H, u"hand"_s);
+    // Comma and period are unmodified keys on Turkish and most other layouts;
+    // the usual brackets are not.
+    on(m_actions->add(u"tools.smaller"_s, tr("&Smaller Brush"), key(Qt::Key_Comma)), [this] { changeBrushSize(-1); });
+    on(m_actions->add(u"tools.larger"_s, tr("&Larger Brush"), key(Qt::Key_Period)), [this] { changeBrushSize(1); });
+
+    on(m_actions->add(u"window.next"_s, tr("&Next Document"), QKeySequence::keyBindings(QKeySequence::NextChild)),
+       [this] { m_tabs->setCurrentIndex((m_tabs->currentIndex() + 1) % std::max(1, m_tabs->count())); });
+    on(m_actions->add(u"window.previous"_s, tr("&Previous Document"),
+                      QKeySequence::keyBindings(QKeySequence::PreviousChild)),
+       [this] {
+           const int count = std::max(1, m_tabs->count());
+           m_tabs->setCurrentIndex((m_tabs->currentIndex() + count - 1) % count);
+       });
+    on(m_actions->add(u"window.resetLayout"_s, tr("&Reset Panel Layout")), &MainWindow::resetLayout);
+
+    on(m_actions->add(u"help.log"_s, tr("Show &Log File")),
+       [] { QDesktopServices::openUrl(QUrl::fromLocalFile(applicationLogPath())); });
+    QAction* about = m_actions->add(u"help.about"_s, tr("&About LoomPixel"));
+    about->setMenuRole(QAction::AboutRole);
+    on(about, &MainWindow::showAbout);
+}
+
+void MainWindow::createPanels()
+{
+    m_toolPanel = new ToolPanel(m_editor);
+    m_colorPanel = new ColorPanel(m_editor);
+    m_designPanel = new DesignPanel;
+    const auto addPanel = [this](const QString& name, const QString& title, QWidget* content) {
+        auto* dock = new QDockWidget(title, this);
+        dock->setObjectName(name);
+        dock->setWidget(content);
+        addDockWidget(Qt::RightDockWidgetArea, dock);
+        return dock;
+    };
+    QDockWidget* tool = addPanel(u"panel.tool"_s, tr("Tool Properties"), m_toolPanel);
+    QDockWidget* color = addPanel(u"panel.color"_s, tr("Colours"), m_colorPanel);
+    QDockWidget* design = addPanel(u"panel.design"_s, tr("Design Properties"), m_designPanel);
+    resizeDocks({tool, color, design}, {120, 340, 240}, Qt::Vertical);
+    resizeDocks({tool}, {290}, Qt::Horizontal);
+}
+
+void MainWindow::createMenus()
+{
+    const auto fill = [this](QMenu* menu, std::initializer_list<const char*> ids) {
+        for (const char* id : ids) {
+            if (*id == '\0')
+                menu->addSeparator();
+            else
+                menu->addAction(findChild<QAction*>(QLatin1StringView(id), Qt::FindDirectChildrenOnly));
+        }
+    };
+    // Menus appear once they have working commands: Design, Rapport, Motifs,
+    // Textile and Production arrive with their modules.
+    QMenu* file = menuBar()->addMenu(tr("&File"));
+    fill(file, {"file.new", "file.open"});
+    m_recentMenu = file->addMenu(tr("Open &Recent"));
+    fill(file, {"", "file.close", "file.save", "file.saveAs", "", "file.export", "", "file.quit"});
+    fill(menuBar()->addMenu(tr("&Edit")), {"edit.undo", "edit.redo", "", "edit.shortcuts"});
+
+    QMenu* view = menuBar()->addMenu(tr("&View"));
+    fill(view, {"view.zoomIn", "view.zoomOut", "view.zoomFit", "view.zoom100", "", "view.pixelGrid",
+                "view.designGrid", "view.gridSettings", ""});
+    QMenu* themes = view->addMenu(tr("&Theme"));
+    auto* themeGroup = new QActionGroup(this);
+    for (const auto& [theme, label] : {std::pair{Theme::System, tr("Follow &System")},
+                                       std::pair{Theme::Light, tr("&Light")}, std::pair{Theme::Dark, tr("&Dark")}}) {
+        QAction* action = themes->addAction(label);
+        action->setCheckable(true);
+        action->setData(themeName(theme));
+        themeGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [this, chosen = theme] { setTheme(chosen); });
+    }
+    connect(themes, &QMenu::aboutToShow, this, [this, themeGroup] {
+        for (QAction* action : themeGroup->actions())
+            action->setChecked(action->data().toString() == themeName(m_theme));
+    });
+    fill(view, {"view.gpu"});
+
+    fill(menuBar()->addMenu(tr("&Image")), {"image.canvasSize"});
+    fill(menuBar()->addMenu(tr("&Colours")), {"colors.choose", "colors.addToPalette"});
+    fill(menuBar()->addMenu(tr("&Tools")), {"tools.pencil", "tools.eraser", "tools.picker", "tools.hand", "",
+                                            "tools.smaller", "tools.larger"});
+    QMenu* windowMenu = menuBar()->addMenu(tr("&Window"));
+    for (const QDockWidget* dock : findChildren<QDockWidget*>())
+        windowMenu->addAction(dock->toggleViewAction());
+    fill(windowMenu, {"", "window.resetLayout", "", "window.next", "window.previous"});
+    fill(menuBar()->addMenu(tr("&Help")), {"help.log", "help.about"});
+}
+
+void MainWindow::createToolBars()
+{
+    const auto action = [this](const char* id) {
+        return findChild<QAction*>(QLatin1StringView(id), Qt::FindDirectChildrenOnly);
+    };
+    QToolBar* main = addToolBar(tr("Main Toolbar"));
+    main->setObjectName(u"toolbar.main"_s);
+    main->setIconSize({20, 20});
+    main->addActions({action("file.new"), action("file.open"), action("file.save"), action("file.export")});
+    main->addSeparator();
+    main->addActions({action("edit.undo"), action("edit.redo")});
+    main->addSeparator();
+    main->addActions({action("view.zoomIn"), action("view.zoomOut"), action("view.zoomFit"), action("view.zoom100"),
+                      action("view.pixelGrid")});
+
+    auto* tools = new QToolBar(tr("Tools"));
+    tools->setObjectName(u"toolbar.tools"_s);
+    tools->setIconSize({24, 24});
+    addToolBar(Qt::LeftToolBarArea, tools);
+    tools->addActions({action("tools.pencil"), action("tools.eraser"), action("tools.picker"), action("tools.hand")});
+}
+
+void MainWindow::createStatusBar()
+{
+    const auto add = [this](int minimumCharacters) {
+        auto* label = new QLabel;
+        label->setMinimumWidth(label->fontMetrics().averageCharWidth() * minimumCharacters);
+        statusBar()->addPermanentWidget(label);
+        return label;
+    };
+    m_statusTask = new QLabel;
+    statusBar()->addWidget(m_statusTask);
+    m_statusBusy = new QProgressBar;
+    m_statusBusy->setRange(0, 0);
+    m_statusBusy->setFixedWidth(90);
+    m_statusBusy->setTextVisible(false);
+    m_statusBusy->hide();
+    statusBar()->addWidget(m_statusBusy);
+    m_statusTool = add(14);
+    m_statusColor = add(11);
+    m_statusPosition = add(16);
+    m_statusCanvas = add(18);
+    m_statusZoom = add(9);
+    m_statusBackend = add(8);
+    m_statusBackend->setToolTip(tr("What draws the canvas"));
+
+    const auto showTool = [this] { m_statusTool->setText(toolName(m_editor.tool())); };
+    const auto showColor
+        = [this] { m_statusColor->setText(QString::fromStdString(toHex(m_editor.toolSettings().color))); };
+    connect(&m_editor, &EditorState::toolChanged, this, showTool);
+    connect(&m_editor, &EditorState::colorChanged, this, showColor);
+    connect(&m_tasks, &FileTasks::activityChanged, this, [this] {
+        const QStringList tasks = m_tasks.activeTasks();
+        m_statusTask->setText(tasks.isEmpty() ? QString() : tasks.join(u", "_s) + u'…');
+        m_statusBusy->setVisible(!tasks.isEmpty());
+    });
+    showTool();
+    showColor();
+}
+
+// ----------------------------------------------------------------- settings
+
+void MainWindow::loadSettings()
+{
+    QSettings settings;
+    m_actions->loadShortcuts(settings);
+    setTheme(themeFromName(settings.value(u"theme"_s).toString()));
+    restoreGeometry(settings.value(u"window/geometry"_s).toByteArray());
+    restoreState(settings.value(u"window/state"_s).toByteArray(), kLayoutVersion);
+
+    ViewStyle style = m_editor.viewStyle();
+    style.pixelGrid.visible = settings.value(u"grid/pixel"_s, true).toBool();
+    style.majorGrid.visible = settings.value(u"grid/design"_s, false).toBool();
+    style.majorGrid.spacingX = std::clamp(settings.value(u"grid/spacingX"_s, 10).toInt(), 1, kMaxCanvasDimension);
+    style.majorGrid.spacingY = std::clamp(settings.value(u"grid/spacingY"_s, 10).toInt(), 1, kMaxCanvasDimension);
+    m_editor.setViewStyle(style);
+
+    // The environment variable helps on machines whose driver misbehaves before
+    // the menu can be reached.
+    const bool forcedCpu = qEnvironmentVariable("LOOMPIXEL_RENDERER") == "cpu"_L1;
+    m_editor.setGpuEnabled(!forcedCpu && settings.value(u"gpu"_s, true).toBool());
+    {
+        QAction* gpu = findChild<QAction*>(u"view.gpu"_s);
+        const QSignalBlocker blocker(gpu);
+        gpu->setChecked(m_editor.gpuEnabled());
+    }
+    m_editor.setTool(ToolId::Pencil);
+    rebuildRecentMenu();
+}
+
+void MainWindow::saveSettings()
+{
+    QSettings settings;
+    settings.setValue(u"window/geometry"_s, saveGeometry());
+    settings.setValue(u"window/state"_s, saveState(kLayoutVersion));
+    const ViewStyle& style = m_editor.viewStyle();
+    settings.setValue(u"grid/pixel"_s, style.pixelGrid.visible);
+    settings.setValue(u"grid/design"_s, style.majorGrid.visible);
+    settings.setValue(u"grid/spacingX"_s, style.majorGrid.spacingX);
+    settings.setValue(u"grid/spacingY"_s, style.majorGrid.spacingY);
+}
+
+void MainWindow::resetLayout() { restoreState(m_defaultLayout, kLayoutVersion); }
+
+void MainWindow::setTheme(Theme theme)
+{
+    m_theme = theme;
+    applyTheme(theme);
+    QSettings().setValue(u"theme"_s, themeName(theme));
+}
+
+void MainWindow::setGpuEnabled(bool enabled)
+{
+    m_editor.setGpuEnabled(enabled);
+    QSettings().setValue(u"gpu"_s, enabled);
+}
+
+void MainWindow::changeEvent(QEvent* event)
+{
+    if (event->type() == QEvent::PaletteChange)
+        m_actions->refreshIcons();
+    QMainWindow::changeEvent(event);
+}
+
+// ---------------------------------------------------------------- documents
+
+DocumentSession* MainWindow::addDocument(DocumentState state, const QString& untitledName, const QString& projectPath)
+{
+    auto* session = new DocumentSession(std::move(state), untitledName, this);
+    session->setFilePath(projectPath);
+    auto* view = new CanvasView(*session, m_editor);
+    m_documents.push_back({view, session});
+
+    connect(session, &DocumentSession::titleChanged, this, [this] {
+        updateTitles();
+        updateActions();
+    });
+    connect(session, &DocumentSession::changed, this, [this, session](const DocumentChange& change) {
+        if (change.canvasSize && session == currentSession())
+            updateViewStatus();
+    });
+    CanvasViewport& viewport = view->viewport();
+    connect(&viewport, &CanvasViewport::viewChanged, this, &MainWindow::updateViewStatus);
+    connect(&viewport, &CanvasViewport::backendChanged, this, &MainWindow::updateViewStatus);
+    connect(&viewport, &CanvasViewport::hoveredPixelChanged, this, &MainWindow::updateHover);
+    connect(&viewport, &CanvasViewport::toolRefused, this, [this](ToolRefusal reason) {
+        const QString text = reason == ToolRefusal::LayerHidden ? tr("The current layer is hidden.")
+            : reason == ToolRefusal::LayerLocked                ? tr("The current layer is locked.")
+                                                                : tr("The design has no layer to draw on.");
+        statusBar()->showMessage(text, 4000);
+    });
+
+    const int index = m_tabs->addTab(view, session->displayName());
+    updateTitles();
+    m_tabs->setCurrentIndex(index);
+    view->viewport().setFocus();
+    return session;
+}
+
+int MainWindow::tabOf(const DocumentSession* session) const
+{
+    const auto it = std::find_if(m_documents.begin(), m_documents.end(),
+                                 [session](const Tab& tab) { return tab.session == session; });
+    return it == m_documents.end() ? -1 : static_cast<int>(it - m_documents.begin());
+}
+
+DocumentSession* MainWindow::currentSession() const
+{
+    const int index = m_tabs->currentIndex();
+    return index < 0 || index >= static_cast<int>(m_documents.size()) ? nullptr
+                                                                      : m_documents[static_cast<std::size_t>(index)].session;
+}
+
+CanvasView* MainWindow::currentView() const
+{
+    const int index = m_tabs->currentIndex();
+    return index < 0 || index >= static_cast<int>(m_documents.size()) ? nullptr
+                                                                      : m_documents[static_cast<std::size_t>(index)].view;
+}
+
+void MainWindow::newDesign()
+{
+    NewDesignDialog dialog(this);
+    if (dialog.exec() == QDialog::Accepted)
+        addDocument(dialog.createState(), tr("Untitled %1").arg(++m_untitledCount));
+}
+
+void MainWindow::openFiles()
+{
+    const QStringList images = availableImagePatterns();
+    const QString filter = tr("All supported files (%1);;LoomPixel projects (*.loompixel);;Images (%2)")
+                               .arg(u"*.loompixel "_s + images.join(u' '), images.join(u' '));
+    openPaths(QFileDialog::getOpenFileNames(this, tr("Open"), lastDirectory(), filter));
+}
+
+void MainWindow::openPaths(const QStringList& paths)
+{
+    for (const QString& path : paths) {
+        const QString absolute = QFileInfo(path).absoluteFilePath();
+        rememberDirectory(absolute);
+        const auto open = std::find_if(m_documents.begin(), m_documents.end(), [&](const Tab& tab) {
+            return !tab.session->filePath().isEmpty() && QFileInfo(tab.session->filePath()) == QFileInfo(absolute);
+        });
+        if (open != m_documents.end()) {
+            m_tabs->setCurrentIndex(static_cast<int>(open - m_documents.begin()));
+            continue;
+        }
+        m_tasks.open(absolute, this, [this, absolute](Result<project::Loaded> result) {
+            const QString name = QFileInfo(absolute).fileName();
+            if (!result) {
+                showError(tr("“%1” could not be opened.").arg(name), message(result.error()));
+                return;
+            }
+            project::Loaded loaded = std::move(result).value();
+            addDocument(std::move(loaded.state), QFileInfo(absolute).completeBaseName(),
+                        isProjectPath(absolute) ? absolute : QString());
+            addRecentFile(absolute);
+            if (!loaded.warnings.isEmpty())
+                showError(tr("“%1” was opened with warnings.").arg(name), loaded.warnings.join(u'\n'));
+        });
+    }
+}
+
+void MainWindow::save(DocumentSession* session, std::function<void(bool)> done)
+{
+    if (!session)
+        return;
+    if (session->filePath().isEmpty())
+        saveAs(session, std::move(done));
+    else
+        saveTo(session, session->filePath(), std::move(done));
+}
+
+void MainWindow::saveAs(DocumentSession* session, std::function<void(bool)> done)
+{
+    if (!session)
+        return;
+    const QPointer<DocumentSession> guard = session;
+    const QString suggested = session->filePath().isEmpty()
+        ? QDir(lastDirectory()).filePath(session->displayName() + u".loompixel"_s)
+        : session->filePath();
+    QString path = QFileDialog::getSaveFileName(this, tr("Save Project"), suggested,
+                                                tr("LoomPixel projects (*.loompixel)"));
+    if (path.isEmpty() || !guard) {
+        if (done)
+            done(false);
+        return;
+    }
+    if (!isProjectPath(path)) {
+        path += u".loompixel"_s;
+        // The dialog only asked about the name without the extension.
+        if (QFileInfo::exists(path)
+            && QMessageBox::question(this, tr("Save Project"),
+                                     tr("“%1” already exists. Replace it?").arg(QFileInfo(path).fileName()))
+                != QMessageBox::Yes) {
+            if (done)
+                done(false);
+            return;
+        }
+    }
+    rememberDirectory(path);
+    saveTo(session, path, std::move(done));
+}
+
+void MainWindow::saveTo(DocumentSession* session, const QString& path, std::function<void(bool)> done)
+{
+    if (session->isSaving()) {
+        statusBar()->showMessage(tr("This design is already being saved."), 4000);
+        if (done)
+            done(false);
+        return;
+    }
+    if (const int index = tabOf(session); index >= 0)
+        m_documents[static_cast<std::size_t>(index)].view->viewport().finishInteraction();
+    session->save(m_tasks, path, [this, path, done = std::move(done)](const Status& status) {
+        if (status) {
+            addRecentFile(path);
+            statusBar()->showMessage(tr("Saved %1").arg(QFileInfo(path).fileName()), 4000);
+        } else {
+            showError(tr("“%1” could not be saved.").arg(QFileInfo(path).fileName()), message(status.error()));
+        }
+        if (done)
+            done(status.ok());
+    });
+}
+
+void MainWindow::confirmClose(DocumentSession* session, std::function<void(bool)> done)
+{
+    m_documents[static_cast<std::size_t>(tabOf(session))].view->viewport().finishInteraction();
+    if (session->isSaving()) {
+        statusBar()->showMessage(tr("Wait until the design has been saved."), 4000);
+        done(false);
+        return;
+    }
+    if (!session->document().isModified()) {
+        done(true);
+        return;
+    }
+    m_tabs->setCurrentIndex(tabOf(session));
+    QMessageBox box(QMessageBox::Warning, tr("Unsaved Changes"),
+                    tr("Save the changes to “%1” before closing?").arg(session->displayName()),
+                    QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, this);
+    box.setInformativeText(tr("Unsaved changes are lost if you do not save them."));
+    box.setDefaultButton(QMessageBox::Save);
+    switch (box.exec()) {
+    case QMessageBox::Save: save(session, std::move(done)); break;
+    case QMessageBox::Discard: done(true); break;
+    default: done(false); break;
+    }
+}
+
+void MainWindow::closeTab(int index)
+{
+    if (index < 0 || index >= static_cast<int>(m_documents.size()))
+        return;
+    DocumentSession* session = m_documents[static_cast<std::size_t>(index)].session;
+    confirmClose(session, [this, session](bool mayClose) {
+        if (mayClose)
+            removeTab(session);
+    });
+}
+
+void MainWindow::removeTab(const DocumentSession* session)
+{
+    const int index = tabOf(session);
+    if (index < 0)
+        return;
+    const Tab tab = m_documents[static_cast<std::size_t>(index)];
+    m_documents.erase(m_documents.begin() + index);
+    m_tabs->removeTab(index);
+    onCurrentTabChanged();
+    delete tab.view; // before the session it refers to
+    tab.session->deleteLater(); // may be calling us from its own save callback
+}
+
+void MainWindow::closeEvent(QCloseEvent* event)
+{
+    if (m_quitConfirmed) {
+        saveSettings();
+        event->accept();
+        return;
+    }
+    event->ignore();
+    if (!std::exchange(m_quitting, true))
+        QTimer::singleShot(0, this, &MainWindow::continueQuit);
+}
+
+/// Closes one document after another. A save finishes in the background and
+/// then resumes here; "Cancel" or a failed save stops quitting.
+void MainWindow::continueQuit()
+{
+    if (m_documents.empty()) {
+        m_quitConfirmed = true;
+        close();
+        return;
+    }
+    DocumentSession* session = m_documents.back().session;
+    confirmClose(session, [this, session](bool mayClose) {
+        if (!mayClose) {
+            m_quitting = false;
+            return;
+        }
+        removeTab(session);
+        QTimer::singleShot(0, this, &MainWindow::continueQuit);
+    });
+}
+
+void MainWindow::exportDesign()
+{
+    DocumentSession* session = currentSession();
+    if (!session)
+        return;
+    currentView()->viewport().finishInteraction();
+
+    struct Choice {
+        ImageFormat format;
+        QString filter;
+        QString suffix;
+    };
+    QList<Choice> choices{{ImageFormat::Png, tr("PNG image (*.png)"), u".png"_s}};
+    if (isImageFormatAvailable(ImageFormat::Tiff))
+        choices.append({ImageFormat::Tiff, tr("TIFF image (*.tif *.tiff)"), u".tif"_s});
+    choices.append({ImageFormat::Jpeg, tr("JPEG image (*.jpg *.jpeg)"), u".jpg"_s});
+    choices.append({ImageFormat::Bmp, tr("BMP image (*.bmp)"), u".bmp"_s});
+    QStringList filters;
+    for (const Choice& choice : std::as_const(choices))
+        filters << choice.filter;
+
+    const QString base = QFileInfo(session->displayName()).completeBaseName();
+    QString selected;
+    QString path = QFileDialog::getSaveFileName(this, tr("Export Image"), QDir(lastDirectory()).filePath(base + u".png"_s),
+                                                filters.join(u";;"_s), &selected);
+    if (path.isEmpty() || session != currentSession())
+        return;
+
+    ExportOptions options;
+    if (const auto format = imageFormatFromPath(path)) {
+        options.format = *format;
+    } else {
+        const Choice& choice = choices[std::max<qsizetype>(0, filters.indexOf(selected))];
+        options.format = choice.format;
+        path += choice.suffix;
+        if (QFileInfo::exists(path)
+            && QMessageBox::question(this, tr("Export Image"),
+                                     tr("“%1” already exists. Replace it?").arg(QFileInfo(path).fileName()))
+                != QMessageBox::Yes)
+            return;
+    }
+    if (options.format == ImageFormat::Jpeg) {
+        bool accepted = false;
+        options.jpegQuality
+            = QInputDialog::getInt(this, tr("JPEG Quality"),
+                                   tr("Quality (1–100). JPEG changes colours slightly and adds new ones; use PNG or\n"
+                                      "TIFF when exact colours matter."),
+                                   options.jpegQuality, 1, 100, 1, &accepted);
+        if (!accepted || session != currentSession())
+            return;
+    }
+    rememberDirectory(path);
+    m_tasks.exportImage(session->document().snapshot(), path, options, this, [this, path](const Status& status) {
+        const QString name = QFileInfo(path).fileName();
+        if (status)
+            statusBar()->showMessage(tr("Exported %1").arg(name), 4000);
+        else
+            showError(tr("“%1” could not be exported.").arg(name), message(status.error()));
+    });
+}
+
+// ----------------------------------------------------------------- commands
+
+void MainWindow::editCanvasSize()
+{
+    DocumentSession* session = currentSession();
+    if (!session)
+        return;
+    CanvasSizeDialog dialog(session->document().size(), this);
+    if (dialog.exec() == QDialog::Accepted && session == currentSession())
+        session->document().resizeCanvas(dialog.newSize(), dialog.contentOffset());
+}
+
+void MainWindow::editGrid()
+{
+    GridSettingsDialog dialog(m_editor.viewStyle(), this);
+    if (dialog.exec() == QDialog::Accepted)
+        m_editor.setViewStyle(dialog.style());
+}
+
+void MainWindow::editShortcuts()
+{
+    ShortcutDialog dialog(*m_actions, this);
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    QSettings settings;
+    m_actions->saveShortcuts(settings);
+    m_actions->loadShortcuts(settings); // refreshes tool tips
+}
+
+void MainWindow::showAbout()
+{
+    const QString backend = currentView() ? currentView()->viewport().backendName() : tr("no open design");
+    QMessageBox::about(this, tr("About LoomPixel"),
+                       tr("<h3>LoomPixel %1</h3><p>Textile, carpet, rug and Jacquard design.</p>"
+                          "<p>Qt %2<br>Canvas drawing: %3</p>")
+                           .arg(QStringLiteral(LOOM_VERSION), QLatin1StringView(qVersion()), backend));
+}
+
+void MainWindow::changeBrushSize(int direction)
+{
+    BrushTip tip = m_editor.toolSettings().tip;
+    tip.size += direction * std::max(1, tip.size / 10);
+    m_editor.setBrushTip(tip);
+}
+
+// ------------------------------------------------------------ recent, state
+
+void MainWindow::addRecentFile(const QString& path)
+{
+    QSettings settings;
+    QStringList recent = settings.value(u"recentFiles"_s).toStringList();
+    recent.removeAll(path);
+    recent.prepend(path);
+    settings.setValue(u"recentFiles"_s, recent.mid(0, kMaxRecentFiles));
+    rebuildRecentMenu();
+}
+
+void MainWindow::rebuildRecentMenu()
+{
+    m_recentMenu->clear();
+    const QStringList recent = QSettings().value(u"recentFiles"_s).toStringList();
+    for (const QString& path : recent) {
+        QString label = QFileInfo(path).fileName();
+        label.replace(u'&', u"&&"_s);
+        QAction* action = m_recentMenu->addAction(label, this, [this, path] { openPaths({path}); });
+        action->setToolTip(QDir::toNativeSeparators(path));
+    }
+    m_recentMenu->setToolTipsVisible(true);
+    if (!recent.isEmpty()) {
+        m_recentMenu->addSeparator();
+        // Queued: the handler clears the menu that is still on screen.
+        connect(m_recentMenu->addAction(tr("&Clear List")), &QAction::triggered, this,
+                [this] {
+                    QSettings().remove(u"recentFiles"_s);
+                    rebuildRecentMenu();
+                },
+                Qt::QueuedConnection);
+    }
+    m_recentMenu->setEnabled(!recent.isEmpty());
+}
+
+QString MainWindow::lastDirectory() const
+{
+    const QString stored = QSettings().value(u"lastDirectory"_s).toString();
+    return !stored.isEmpty() && QDir(stored).exists()
+        ? stored
+        : QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+}
+
+void MainWindow::rememberDirectory(const QString& path)
+{
+    QSettings().setValue(u"lastDirectory"_s, QFileInfo(path).absolutePath());
+}
+
+void MainWindow::onCurrentTabChanged()
+{
+    DocumentSession* session = currentSession();
+    m_colorPanel->setSession(session);
+    m_designPanel->setSession(session);
+    updateHover(std::nullopt);
+    updateTitles();
+    updateActions();
+    updateViewStatus();
+}
+
+void MainWindow::updateActions()
+{
+    const DocumentSession* session = currentSession();
+    const auto action = [this](const char* id) {
+        return findChild<QAction*>(QLatin1StringView(id), Qt::FindDirectChildrenOnly);
+    };
+    for (const char* id : {"file.close", "file.save", "file.saveAs", "file.export", "view.zoomIn", "view.zoomOut",
+                           "view.zoomFit", "view.zoom100", "image.canvasSize", "colors.addToPalette"})
+        action(id)->setEnabled(session != nullptr);
+    for (const char* id : {"window.next", "window.previous"})
+        action(id)->setEnabled(m_documents.size() > 1);
+
+    QAction* undo = action("edit.undo");
+    QAction* redo = action("edit.redo");
+    undo->setEnabled(session && session->document().canUndo());
+    redo->setEnabled(session && session->document().canRedo());
+    undo->setText(undo->isEnabled() ? tr("&Undo %1").arg(QString::fromStdString(session->document().undoName()))
+                                    : tr("&Undo"));
+    redo->setText(redo->isEnabled() ? tr("&Redo %1").arg(QString::fromStdString(session->document().redoName()))
+                                    : tr("&Redo"));
+}
+
+void MainWindow::updateTitles()
+{
+    for (std::size_t i = 0; i < m_documents.size() && static_cast<int>(i) < m_tabs->count(); ++i) {
+        const DocumentSession& session = *m_documents[i].session;
+        QString label = session.displayName();
+        label.replace(u'&', u"&&"_s);
+        m_tabs->setTabText(static_cast<int>(i), session.document().isModified() ? label + u" •"_s : label);
+        m_tabs->setTabToolTip(static_cast<int>(i), QDir::toNativeSeparators(session.filePath()));
+    }
+    const DocumentSession* session = currentSession();
+    setWindowFilePath(session ? session->filePath() : QString());
+    setWindowTitle(session ? session->displayName() + u"[*] – LoomPixel"_s : u"LoomPixel"_s);
+    setWindowModified(session && session->document().isModified());
+}
+
+void MainWindow::updateViewStatus()
+{
+    CanvasView* view = currentView();
+    if (!view) {
+        for (QLabel* label : {m_statusCanvas, m_statusZoom, m_statusBackend})
+            label->clear();
+        return;
+    }
+    const ViewTransform& transform = view->viewport().view();
+    const double percent = transform.zoom() * 100.0;
+    m_statusZoom->setText(QLocale().toString(percent, 'f', percent < 10.0 ? 1 : 0) + u" %"_s);
+    m_statusCanvas->setText(tr("%1 × %2 px").arg(transform.canvas().width).arg(transform.canvas().height));
+    m_statusBackend->setText(view->viewport().backendName());
+}
+
+void MainWindow::updateHover(std::optional<Point> pixel)
+{
+    m_statusPosition->setText(pixel ? tr("X %1  Y %2").arg(pixel->x).arg(pixel->y) : QString());
+}
+
+void MainWindow::showError(const QString& title, const QString& text)
+{
+    auto* box = new QMessageBox(QMessageBox::Warning, u"LoomPixel"_s, title, QMessageBox::Ok, this);
+    box->setInformativeText(text);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open(); // non-blocking: several files may fail one after another
+}
+
+void MainWindow::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (event->mimeData()->hasUrls())
+        event->acceptProposedAction();
+}
+
+void MainWindow::dropEvent(QDropEvent* event)
+{
+    QStringList paths;
+    for (const QUrl& url : event->mimeData()->urls()) {
+        if (url.isLocalFile() && (isProjectPath(url.toLocalFile()) || imageFormatFromPath(url.toLocalFile())))
+            paths << url.toLocalFile();
+    }
+    if (paths.isEmpty()) {
+        statusBar()->showMessage(tr("Only LoomPixel projects and images can be opened."), 4000);
+        return;
+    }
+    event->acceptProposedAction();
+    openPaths(paths);
+}
+
+} // namespace loom::ui

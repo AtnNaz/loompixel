@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  QT_VERSION: "6.8.3"
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_msvc2022_64
+          modules: qtshadertools qtimageformats
+          cache: true
+      - name: Install WiX
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add --global WixToolset.UI.wixext/5.0.2
+      - name: Build, test and package
+        shell: pwsh
+        # Without a GPU, Direct3D 11 runs on WARP; it has to be there.
+        env:
+          LOOM_REQUIRE_GPU: "1"
+        run: ./scripts/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -Preset ci -Package
+      - name: Install the MSI and start the program
+        shell: pwsh
+        run: ./scripts/test-windows-package.ps1 -Msi (Get-ChildItem dist/*.msi).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoomPixel-windows-x64
+          path: |
+            dist/*.msi
+            dist/startup.png
+          if-no-files-found: error
+      - name: Keep the WiX log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-package-logs
+          path: dist/_CPack_Packages/**/*.log
+          if-no-files-found: ignore
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    # Windows comes first and runs every time. These runners cost extra on private
+    # repositories, so they run on request and for releases.
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x86_64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: qtshadertools qtimageformats
+          cache: true
+      - run: brew install ninja
+      - name: Build
+        # Homebrew's libtiff is built for the runner's own macOS version and
+        # would not run on older ones, so use Qt's TIFF plugin.
+        run: |
+          cmake --preset ci -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DLOOM_WITH_LIBTIFF=OFF
+          cmake --build --preset ci
+      - run: ctest --preset ci --parallel 4
+      - name: Package (DMG)
+        run: cpack --config build/ci/CPackConfig.cmake -B dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoomPixel-macos-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  linux:
+    name: Linux x86_64
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          modules: qtshadertools qtimageformats
+          cache: true
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgl1-mesa-dev libegl1-mesa-dev libtiff-dev
+      - name: Build and test
+        run: |
+          cmake --preset ci
+          cmake --build --preset ci
+          ctest --preset ci --parallel 4

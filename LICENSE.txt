@@ -1,0 +1,9 @@
+LoomPixel
+Copyright (c) 2026 the LoomPixel authors. All rights reserved.
+
+No licence to copy, modify or redistribute this software has been granted yet.
+
+LoomPixel uses these third-party components under their own licences:
+
+  Qt 6      GNU LGPL version 3        https://www.qt.io/licensing
+  libtiff   libtiff licence (BSD-like) https://libtiff.gitlab.io/libtiff/

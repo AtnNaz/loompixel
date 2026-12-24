@@ -1,0 +1,7 @@
+/build/
+/dist/
+.DS_Store
+CMakeUserPresets.json
+compile_commands.json
+.cache/
+*.user

@@ -1,0 +1,224 @@
+#include "fileio/ImageFile.h"
+
+#include "core/Parallel.h"
+#include "fileio/TiffCodec.h"
+#include "rendering/Compositor.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QImageReader>
+#include <QImageWriter>
+#include <QSaveFile>
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+namespace loom {
+namespace {
+
+using namespace Qt::StringLiterals;
+
+constexpr double kInchesPerMeter = 1.0 / 0.0254;
+
+const char* qtFormatName(ImageFormat format)
+{
+    switch (format) {
+    case ImageFormat::Png: return "png";
+    case ImageFormat::Jpeg: return "jpg";
+    case ImageFormat::Bmp: return "bmp";
+    case ImageFormat::Tiff: return "tiff";
+    }
+    return "";
+}
+
+Error tooLarge()
+{
+    return {ErrorCode::LimitExceeded,
+            u"The image is larger than %1 pixels per side."_s.arg(kMaxCanvasDimension).toStdString()};
+}
+
+Result<QImage> readImage(const QString& path)
+{
+    QFile file(path);
+    if (!file.exists())
+        return Error{ErrorCode::FileNotFound, "The file does not exist."};
+    if (!file.open(QIODevice::ReadOnly))
+        return Error{ErrorCode::ReadFailed, file.errorString().toStdString()};
+    if (tiff::isAvailable() && imageFormatFromPath(path) == ImageFormat::Tiff)
+        return tiff::read(file, kMaxCanvasDimension);
+
+    // Qt refuses images above 256 MB by default. The canvas limit applies here.
+    QImageReader::setAllocationLimit(0);
+    QImageReader reader(&file);
+    reader.setDecideFormatFromContent(true);
+    reader.setAutoTransform(true);
+    if (const QSize size = reader.size(); size.width() > kMaxCanvasDimension || size.height() > kMaxCanvasDimension)
+        return tooLarge();
+    QImage image;
+    if (!reader.read(&image))
+        return Error{ErrorCode::ReadFailed, reader.errorString().toStdString()};
+    return image;
+}
+
+Palette paletteFrom(const QImage& indexed)
+{
+    Palette palette;
+    palette.name = "Image colours";
+    std::set<QRgb> seen;
+    for (const QRgb rgb : indexed.colorTable()) {
+        if (qAlpha(rgb) == 0 || !seen.insert(rgb).second)
+            continue;
+        const Rgba8 color{static_cast<std::uint8_t>(qRed(rgb)), static_cast<std::uint8_t>(qGreen(rgb)),
+                          static_cast<std::uint8_t>(qBlue(rgb)), static_cast<std::uint8_t>(qAlpha(rgb))};
+        palette.entries.push_back({color, toHex(color)});
+    }
+    return palette;
+}
+
+bool isOpaque(const QImage& rgba)
+{
+    for (int y = 0; y < rgba.height(); ++y) {
+        const auto* row = reinterpret_cast<const Rgba8*>(rgba.constScanLine(y));
+        if (std::any_of(row, row + rgba.width(), [](Rgba8 c) { return c.a != 255; }))
+            return false;
+    }
+    return true;
+}
+
+void placeOn(QImage& rgba, Rgba8 background)
+{
+    for (int y = 0; y < rgba.height(); ++y) {
+        auto* row = reinterpret_cast<Rgba8*>(rgba.scanLine(y));
+        for (int x = 0; x < rgba.width(); ++x) {
+            const Rgba8 c = row[x];
+            const unsigned rest = 255u - c.a;
+            const auto mix = [&](unsigned above, unsigned below) {
+                return static_cast<std::uint8_t>((above * c.a + below * rest + 127) / 255);
+            };
+            row[x] = {mix(c.r, background.r), mix(c.g, background.g), mix(c.b, background.b), 255};
+        }
+    }
+}
+
+} // namespace
+
+std::optional<ImageFormat> imageFormatFromPath(const QString& path)
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix == "png"_L1)
+        return ImageFormat::Png;
+    if (suffix == "jpg"_L1 || suffix == "jpeg"_L1)
+        return ImageFormat::Jpeg;
+    if (suffix == "bmp"_L1)
+        return ImageFormat::Bmp;
+    if (suffix == "tif"_L1 || suffix == "tiff"_L1)
+        return ImageFormat::Tiff;
+    return std::nullopt;
+}
+
+bool isImageFormatAvailable(ImageFormat format)
+{
+    if (format == ImageFormat::Tiff && tiff::isAvailable())
+        return true;
+    const QByteArray name = qtFormatName(format);
+    return QImageReader::supportedImageFormats().contains(name) && QImageWriter::supportedImageFormats().contains(name);
+}
+
+Result<DocumentState> importImage(const QString& path)
+{
+    Result<QImage> decoded = readImage(path);
+    if (!decoded)
+        return decoded.error();
+    QImage image = std::move(decoded).value();
+    if (image.isNull())
+        return Error{ErrorCode::CorruptData, "The image is empty."};
+    if (image.width() > kMaxCanvasDimension || image.height() > kMaxCanvasDimension)
+        return tooLarge();
+
+    const Size size{image.width(), image.height()};
+    DocumentState state;
+    state.size = size;
+    state.palette = Palette::defaultPalette();
+    if (image.format() == QImage::Format_Indexed8) {
+        if (Palette own = paletteFrom(image); !own.entries.empty())
+            state.palette = std::move(own);
+    }
+    if (image.dotsPerMeterX() > 0 && image.dotsPerMeterY() > 0) {
+        state.properties.pixelsPerInchX = image.dotsPerMeterX() / kInchesPerMeter;
+        state.properties.pixelsPerInchY = image.dotsPerMeterY() / kInchesPerMeter;
+    }
+
+    image.convertTo(QImage::Format_RGBA8888);
+    if (image.isNull())
+        return Error{ErrorCode::OutOfMemory, "There is not enough memory for the image."};
+
+    const QString name = QFileInfo(path).completeBaseName();
+    Layer layer;
+    layer.id = 1;
+    layer.name = name.toStdString();
+    layer.pixels = TileGrid(size);
+    layer.pixels.writeRect(Rect::fromSize(size), reinterpret_cast<const Rgba8*>(image.constBits()),
+                           image.bytesPerLine() / static_cast<qsizetype>(sizeof(Rgba8)));
+    state.layers.push_back(std::move(layer));
+    state.activeLayer = 1;
+    state.metadata.title = name.toStdString();
+    return state;
+}
+
+Result<QImage> flattenToImage(const DocumentState& state)
+{
+    QImage image(state.size.width, state.size.height, QImage::Format_RGBA8888);
+    if (image.isNull())
+        return Error{ErrorCode::OutOfMemory, "There is not enough memory to flatten the design."};
+    auto* pixels = reinterpret_cast<Rgba8*>(image.bits());
+    const auto stride = static_cast<std::ptrdiff_t>(image.bytesPerLine() / static_cast<qsizetype>(sizeof(Rgba8)));
+    const int bands = (state.size.height + kTileSize - 1) / kTileSize;
+    parallelFor(static_cast<std::size_t>(bands), [&](std::size_t band) {
+        const int top = static_cast<int>(band) * kTileSize;
+        const int height = std::min(kTileSize, state.size.height - top);
+        compositeStraight(state, {0, top, state.size.width, height}, pixels + top * stride, stride);
+    });
+    image.setDotsPerMeterX(static_cast<int>(std::lround(state.properties.pixelsPerInchX * kInchesPerMeter)));
+    image.setDotsPerMeterY(static_cast<int>(std::lround(state.properties.pixelsPerInchY * kInchesPerMeter)));
+    return image;
+}
+
+Status exportImage(const DocumentState& state, const QString& path, const ExportOptions& options)
+{
+    if (!isImageFormatAvailable(options.format))
+        return Error{ErrorCode::UnsupportedFormat, "This build cannot write that image format."};
+    Result<QImage> flattened = flattenToImage(state);
+    if (!flattened)
+        return flattened.error();
+    QImage image = std::move(flattened).value();
+    if (!isOpaque(image)) {
+        if (!supportsTransparency(options.format)) {
+            placeOn(image, options.background);
+            image.convertTo(QImage::Format_RGB888);
+        }
+    } else {
+        image.convertTo(QImage::Format_RGB888);
+    }
+    if (image.isNull())
+        return Error{ErrorCode::OutOfMemory, "There is not enough memory to export the design."};
+
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly))
+        return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
+    if (options.format == ImageFormat::Tiff && tiff::isAvailable()) {
+        if (Status written = tiff::write(image, file); !written)
+            return written;
+    } else {
+        QImageWriter writer(&file, qtFormatName(options.format));
+        if (options.format == ImageFormat::Jpeg)
+            writer.setQuality(options.jpegQuality);
+        if (!writer.write(image))
+            return Error{ErrorCode::WriteFailed, writer.errorString().toStdString()};
+    }
+    if (!file.commit())
+        return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
+    return okStatus();
+}
+
+} // namespace loom

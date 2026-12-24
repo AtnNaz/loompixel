@@ -1,0 +1,10 @@
+<!-- Merged by CPack into the component that installs LoomPixel.exe. -->
+<CPackWiXPatch>
+  <CPackWiXFragment Id="CM_CP_bin.LoomPixel.exe">
+    <ProgId Id="LoomPixel.Project" Description="LoomPixel Project" Icon="CM_FP_bin.LoomPixel.exe">
+      <Extension Id="loompixel" ContentType="application/x-loompixel">
+        <Verb Id="open" Command="Open" TargetFile="CM_FP_bin.LoomPixel.exe" Argument="&quot;%1&quot;"/>
+      </Extension>
+    </ProgId>
+  </CPackWiXFragment>
+</CPackWiXPatch>
