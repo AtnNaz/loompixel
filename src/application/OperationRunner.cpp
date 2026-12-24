@@ -1,8 +1,8 @@
 #include "application/OperationRunner.h"
 
+#include "application/Background.h"
 #include "core/Logger.h"
 
-#include <QtConcurrentRun>
 
 #include <new>
 
@@ -58,8 +58,7 @@ void OperationRunner::start(DocumentSession& session, Work work, const CancelFla
             return Error{ErrorCode::Internal, e.what()};
         }
     };
-    QtConcurrent::run(&m_pool, std::move(guarded))
-        .then(this, [done = std::move(done)](QFuture<Result<DocumentState>> future) { done(future.takeResult()); });
+    runInBackground(&m_pool, this, std::move(guarded), std::move(done));
 }
 
 void OperationRunner::run(DocumentSession& session, const std::string& id, const ParamSet& parameters,

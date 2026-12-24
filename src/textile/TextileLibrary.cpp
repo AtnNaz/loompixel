@@ -1,6 +1,7 @@
 #include "textile/TextileLibrary.h"
 
 #include "database/Database.h"
+#include "files/SaveFile.h"
 #include "textile/TextileJson.h"
 
 #include <QByteArray>
@@ -8,7 +9,6 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QStringList>
 #include <QUuid>
 
@@ -52,7 +52,7 @@ Status write(QLatin1StringView name, QLatin1StringView format, const QString& fi
 {
     root.insert("format"_L1, format);
     root.insert("version"_L1, 1);
-    QSaveFile file(folder(name).filePath(
+    SaveFile file(folder(name).filePath(
         fileName.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) + u".json"_s : fileName));
     const QByteArray data = QJsonDocument(root).toJson();
     if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())

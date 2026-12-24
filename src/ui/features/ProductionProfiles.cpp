@@ -1,12 +1,12 @@
 #include "ui/features/ProductionProfiles.h"
 
 #include "database/Database.h"
+#include "files/SaveFile.h"
 
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QUuid>
 
 #include <algorithm>
@@ -72,7 +72,7 @@ Status saveProfile(const QString& directory, const QString& name, production::Pr
                            {u"version"_s, 1},
                            {u"name"_s, title},
                            {u"data"_s, QJsonDocument::fromJson(QByteArray::fromStdString(production::toJson(data))).object()}};
-    QSaveFile file(path);
+    SaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(root).toJson()) < 0 || !file.commit())
         return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
     return okStatus();

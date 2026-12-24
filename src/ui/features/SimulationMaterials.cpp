@@ -1,6 +1,7 @@
 #include "ui/features/SimulationMaterials.h"
 
 #include "database/Database.h"
+#include "files/SaveFile.h"
 #include "ui/EngineText.h"
 
 #include <QCoreApplication>
@@ -9,7 +10,6 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QUuid>
 
 #include <algorithm>
@@ -158,7 +158,7 @@ Status SimulationMaterials::write(const simulation::Material& material) const
 {
     if (!QDir().mkpath(m_directory))
         return Error{ErrorCode::WriteFailed, "The folder for materials cannot be created."};
-    QSaveFile file(pathOf(material.id));
+    SaveFile file(pathOf(material.id));
     const QByteArray json = toJson(material);
     if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
         return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};

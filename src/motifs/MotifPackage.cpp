@@ -1,6 +1,7 @@
 #include "motifs/MotifPackage.h"
 
 #include "fileio/Crc32.h"
+#include "files/SaveFile.h"
 #include "motifs/Motif.h"
 
 #include <QFile>
@@ -8,7 +9,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QSet>
 #include <QtEndian>
 
@@ -119,7 +119,7 @@ Result<NewMotif> parseMotif(const QByteArray& payload)
 
 Status save(const MotifLibrary& library, const QStringList& ids, const QString& path)
 {
-    QSaveFile file(path);
+    SaveFile file(path);
     const auto writeError = [&file] {
         return Error{ErrorCode::WriteFailed, u"Could not write the package: %1"_s.arg(file.errorString()).toStdString()};
     };

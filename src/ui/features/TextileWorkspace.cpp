@@ -1,5 +1,6 @@
 #include "ui/features/TextileWorkspace.h"
 
+#include "application/Background.h"
 #include "textile/TextileJson.h"
 #include "textile/WeaveTools.h"
 #include "ui/CanvasView.h"
@@ -11,7 +12,6 @@
 #include <QPixmap>
 #include <QSignalBlocker>
 #include <QUuid>
-#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <optional>
@@ -106,7 +106,7 @@ void TextileWorkspace::reset()
 template <typename Work, typename Done>
 void TextileWorkspace::inBackground(Work work, Done done)
 {
-    QtConcurrent::run(&m_files, std::move(work)).then(this, std::move(done));
+    runInBackground(&m_files, this, std::move(work), std::move(done));
 }
 
 void TextileWorkspace::loadLibrary()

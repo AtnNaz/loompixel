@@ -1,5 +1,6 @@
 #include "textile/JacquardFiles.h"
 
+#include "files/SaveFile.h"
 #include "textile/TextileJson.h"
 
 #include <QBuffer>
@@ -9,7 +10,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 
 #include <cmath>
 #include <memory>
@@ -164,7 +164,7 @@ void registerFileExporters(JacquardExporterRegistry& registry)
 Status exportJacquardFile(const JacquardExporter& exporter, const JacquardJob& job, const ParamSet& settings,
                           const QString& path, const OperationContext& context)
 {
-    QSaveFile file(path);
+    SaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return Error{ErrorCode::WriteFailed, "The file cannot be written. Check the folder and its permissions."};
     const ByteSink sink = [&file](std::string_view bytes) {

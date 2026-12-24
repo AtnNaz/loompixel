@@ -1,5 +1,6 @@
 // The Rapport menu and panel: arrangement of the repeats, and tools for seams.
 
+#include "application/Background.h"
 #include "ui/features/Features.h"
 
 #include "pattern_fill/RapportOperations.h"
@@ -31,7 +32,6 @@
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
-#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <atomic>
@@ -406,7 +406,7 @@ private:
         stopTask();
         const auto cancelled = m_task = std::make_shared<std::atomic<bool>>(false);
         const UndoStack::StateId before = session->document().stateId();
-        QtConcurrent::run([work, cancelled, state = session->document().snapshot()]() -> Result<T> {
+        auto guarded = [work, cancelled, state = session->document().snapshot()]() -> Result<T> {
             OperationContext context;
             context.cancelled = [cancelled] { return cancelled->load(); };
             try {
@@ -414,11 +414,12 @@ private:
             } catch (const std::bad_alloc&) {
                 return Error{ErrorCode::OutOfMemory, "There is not enough memory for this operation."};
             }
-        }).then(this, [this, cancelled, session, before, done = std::move(done)](QFuture<Result<T>> future) {
+        };
+        runInBackground(QThreadPool::globalInstance(), this, std::move(guarded),
+                        [this, cancelled, session, before, done = std::move(done)](Result<T> result) {
             if (*cancelled || !session)
                 return;
             m_task.reset();
-            Result<T> result = future.takeResult();
             if (result)
                 done(*session, before, std::move(result).value());
             else

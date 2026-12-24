@@ -3,6 +3,7 @@
 #include "core/Parallel.h"
 #include "document/Document.h"
 #include "fileio/Crc32.h"
+#include "files/SaveFile.h"
 
 #include <QByteArray>
 #include <QFile>
@@ -10,7 +11,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QtEndian>
 
 #include <algorithm>
@@ -540,7 +540,7 @@ Result<Loaded> read(QIODevice& device)
 
 Status save(const DocumentState& state, const QString& path, bool keepBackup)
 {
-    QSaveFile file(path);
+    SaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return writeError(file);
     if (Status written = write(state, file); !written)

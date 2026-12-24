@@ -2,6 +2,7 @@
 
 #include "fileio/ImageFile.h"
 #include "fileio/TiffCodec.h"
+#include "files/SaveFile.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -17,7 +18,6 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QVBoxLayout>
@@ -75,7 +75,7 @@ Status exportSimulation(const SimulationExport& request, const OperationContext&
     image.setDotsPerMeterX(dotsPerMeter);
     image.setDotsPerMeterY(dotsPerMeter);
 
-    QSaveFile file(request.path);
+    SaveFile file(request.path);
     if (!file.open(QIODevice::WriteOnly))
         return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
     const bool tiff = imageFormatFromPath(request.path) == ImageFormat::Tiff;

@@ -8,6 +8,7 @@
 #include "ui/MainWindow.h"
 #include "ui/ShortcutDialog.h"
 
+#include <QLineEdit>
 #include <QApplication>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -288,6 +289,31 @@ private Q_SLOTS:
         QCOMPARE(m_window->findChild<QTabWidget*>()->count(), 2);
     }
 
+    void plusAndMinusZoomWithoutControl()
+    {
+        m_window->activateWindow();
+        viewport().setFocus();
+        QTRY_VERIFY(viewport().hasFocus());
+        const double before = viewport().view().zoom();
+        QTest::keyClick(&viewport(), Qt::Key_Plus);
+        QVERIFY(viewport().view().zoom() > before);
+        QTest::keyClick(&viewport(), Qt::Key_Minus);
+        QCOMPARE(viewport().view().zoom(), before);
+        QTest::keyClick(&viewport(), Qt::Key_Plus, Qt::KeypadModifier);
+        QVERIFY(viewport().view().zoom() > before);
+        QTest::keyClick(&viewport(), Qt::Key_Minus, Qt::KeypadModifier);
+        QCOMPARE(viewport().view().zoom(), before);
+
+        // In a text field they are ordinary characters.
+        QLineEdit field(m_window.get());
+        field.show();
+        field.setFocus();
+        QTRY_VERIFY(field.hasFocus());
+        QTest::keyClicks(&field, u"a+b-c"_s);
+        QCOMPARE(field.text(), u"a+b-c"_s);
+        QCOMPARE(viewport().view().zoom(), before);
+    }
+
     void visitingAShortcutKeepsItsAlternatives()
     {
         ShortcutDialog dialog(m_window->actionRegistry());
@@ -300,7 +326,7 @@ private Q_SLOTS:
         list->setFocus();
         editor->setKeySequence(QKeySequence(Qt::CTRL | Qt::Key_7));
         dialog.accept();
-        const QList<QKeySequence> expected{QKeySequence(Qt::CTRL | Qt::Key_7), QKeySequence(Qt::CTRL | Qt::Key_Equal)};
+        const QList<QKeySequence> expected{QKeySequence(Qt::CTRL | Qt::Key_7), QKeySequence(Qt::Key_Equal)};
         QCOMPARE(action("view.zoomIn")->shortcuts(), expected);
     }
 

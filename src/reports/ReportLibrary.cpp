@@ -1,10 +1,10 @@
 #include "reports/ReportLibrary.h"
 
 #include "database/Database.h"
+#include "files/SaveFile.h"
 
 #include <QDir>
 #include <QFile>
-#include <QSaveFile>
 #include <QUuid>
 
 #include <algorithm>
@@ -33,7 +33,7 @@ Result<ReportTemplate> readTemplateFile(const QString& path)
 
 Status writeTemplateFile(const ReportTemplate& report, const QString& path)
 {
-    QSaveFile file(path);
+    SaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(templateToJson(report)) < 0 || !file.commit())
         return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
     return okStatus();

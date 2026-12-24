@@ -175,9 +175,9 @@ void MainWindow::createActions()
     on(m_actions->add(u"edit.shortcuts"_s, tr("&Keyboard Shortcuts…")), &MainWindow::editShortcuts);
 
     on(m_actions->add(u"view.zoomIn"_s, tr("Zoom &In"),
-                      {QKeySequence(Qt::CTRL | Qt::Key_Plus), QKeySequence(Qt::CTRL | Qt::Key_Equal)}, u"zoom-in"_s),
+                      {QKeySequence(Qt::Key_Plus), QKeySequence(Qt::Key_Equal)}, u"zoom-in"_s),
        withView([](CanvasViewport& v) { v.zoomIn(); }));
-    on(m_actions->add(u"view.zoomOut"_s, tr("Zoom &Out"), key(Qt::CTRL | Qt::Key_Minus), u"zoom-out"_s),
+    on(m_actions->add(u"view.zoomOut"_s, tr("Zoom &Out"), key(Qt::Key_Minus), u"zoom-out"_s),
        withView([](CanvasViewport& v) { v.zoomOut(); }));
     on(m_actions->add(u"view.zoomFit"_s, tr("&Fit in Window"), key(Qt::CTRL | Qt::Key_0), u"zoom-fit"_s),
        withView([](CanvasViewport& v) { v.fitToWindow(); }));

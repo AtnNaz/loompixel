@@ -15,6 +15,7 @@ operations     described, parameterised commands on whole designs      no Qt
 document       state, commands, undo, observers                        no Qt
 rapport        geometry of repeats                                     no Qt
 raster         tiled copy-on-write pixels                              no Qt
+files          safe replacement of files                               Qt Core
 colors   core  colours, palettes, geometry, units, threads, logging    no Qt
 ```
 
@@ -78,5 +79,11 @@ they are decompressed, a checksum each and early detection of truncation. A chun
 file does that in few lines without another dependency. See
 [FILE_FORMAT.md](FILE_FORMAT.md).
 
-**Menus contain only what works.** The Design, Rapport, Motifs, Textile and
-Production menus are missing until their modules exist.
+**Menus contain only what works.** Each feature module adds its own commands; a
+build without a module has no entries for it.
+
+**Own helpers for saving and background work.** Files are written with `SaveFile`
+(`src/files`), because Windows refuses to replace a file that a virus scanner or
+cloud folder is reading. Background work goes through `runInBackground()`
+(`src/application/Background.h`), because `QFuture::then()` calls its handler in the
+middle of the caller when the work has finished already.

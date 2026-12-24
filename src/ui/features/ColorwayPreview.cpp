@@ -1,5 +1,6 @@
 #include "ui/features/ColorwayPreview.h"
 
+#include "application/Background.h"
 #include "colorways/Colorway.h"
 #include "ui/EngineText.h"
 
@@ -8,7 +9,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
-#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <exception>
@@ -167,11 +167,10 @@ void ColorwayPreview::refresh()
             return Error{ErrorCode::Internal, e.what()};
         }
     };
-    QtConcurrent::run(&m_pool, std::move(work)).then(this, [this, cancelled](QFuture<Result<DocumentState>> future) {
+    runInBackground(&m_pool, this, std::move(work), [this, cancelled](Result<DocumentState> result) {
         if (*cancelled || !m_session)
             return;
         m_cancelled.reset();
-        Result<DocumentState> result = future.takeResult();
         if (!result) {
             finish(engineText(result.error().message));
             return;

@@ -70,13 +70,15 @@ qt_add_shaders(loom_gpu "loom_shaders"
         gpu/shaders/grid.frag
         gpu/shaders/tile.frag)
 
+add_subdirectory(files)
+
 loom_add_module(fileio QT
     SOURCES
         fileio/Crc32.h
         fileio/ImageFile.cpp fileio/ImageFile.h
         fileio/ProjectFile.cpp fileio/ProjectFile.h
         fileio/TiffCodec.cpp fileio/TiffCodec.h
-    DEPENDS loom::document loom::rendering Qt6::Core Qt6::Gui)
+    DEPENDS loom::document loom::files loom::rendering Qt6::Core Qt6::Gui)
 if(LOOM_WITH_LIBTIFF AND TIFF_FOUND)
     target_link_libraries(loom_fileio PRIVATE TIFF::TIFF)
     target_compile_definitions(loom_fileio PRIVATE LOOM_HAVE_LIBTIFF)
@@ -85,6 +87,7 @@ endif()
 loom_add_module(application QT
     SOURCES
         application/ApplicationLog.cpp application/ApplicationLog.h
+        application/Background.h
         application/DocumentSession.cpp application/DocumentSession.h
         application/EditorState.cpp application/EditorState.h
         application/FileTasks.cpp application/FileTasks.h

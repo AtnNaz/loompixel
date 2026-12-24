@@ -2,13 +2,13 @@
 
 #include "core/Parallel.h"
 #include "fileio/TiffCodec.h"
+#include "files/SaveFile.h"
 #include "rendering/Compositor.h"
 
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QImageWriter>
-#include <QSaveFile>
 #include <QtEndian>
 
 #include <algorithm>
@@ -248,7 +248,7 @@ Status exportImage(const DocumentState& state, const QString& path, const Export
     if (image.isNull())
         return Error{ErrorCode::OutOfMemory, "There is not enough memory to export the design."};
 
-    QSaveFile file(path);
+    SaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
     if (options.format == ImageFormat::Tiff && tiff::isAvailable()) {

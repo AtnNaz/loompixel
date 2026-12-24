@@ -1,6 +1,7 @@
 #include "macros/MacroFile.h"
 
 #include "colors/Color.h"
+#include "files/SaveFile.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -9,7 +10,6 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QJsonValue>
-#include <QSaveFile>
 
 #include <algorithm>
 #include <cmath>
@@ -220,7 +220,7 @@ Result<QByteArray> serialize(const Macro& macro)
 
 Status writeBytes(const QByteArray& json, const QString& path)
 {
-    QSaveFile file(path);
+    SaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
         return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
     return okStatus();

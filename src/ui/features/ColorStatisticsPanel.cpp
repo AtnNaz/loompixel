@@ -1,5 +1,6 @@
 #include "ui/features/ColorStatisticsPanel.h"
 
+#include "files/SaveFile.h"
 #include "ui/ColorPanel.h"
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
@@ -17,7 +18,6 @@
 #include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QSaveFile>
 #include <QStyle>
 #include <QTableView>
 #include <QToolButton>
@@ -496,7 +496,7 @@ void ColorStatisticsPanel::exportCsv(const QString& path)
     m_host.fileTasks().runTask( // quitting waits for file tasks
         tr("Exporting %1").arg(QFileInfo(path).fileName()), this,
         [statistics = m_shown, properties = session->document().state().properties, path]() -> Status {
-            QSaveFile file(path);
+            SaveFile file(path);
             if (!file.open(QIODevice::WriteOnly) || file.write(statisticsCsv(statistics->counts, properties)) < 0
                 || !file.commit())
                 return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};

@@ -2,12 +2,12 @@
 
 #include "colorways/ColorIndexMap.h"
 #include "fileio/ImageFile.h"
+#include "files/SaveFile.h"
 
 #include <QDir>
 #include <QFont>
 #include <QFontMetrics>
 #include <QPainter>
-#include <QSaveFile>
 #include <QSet>
 
 #include <algorithm>
@@ -165,7 +165,7 @@ Status exportColorways(const ColorwayExport& request, const OperationContext& co
         const Result<QImage> sheet = colorwayContactSheet(request);
         if (!sheet)
             return sheet.error();
-        QSaveFile file(files.last());
+        SaveFile file(files.last());
         if (!file.open(QIODevice::WriteOnly) || !sheet.value().save(&file, "PNG") || !file.commit())
             return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
         ++done;

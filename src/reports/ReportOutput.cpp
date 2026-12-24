@@ -1,10 +1,11 @@
 #include "reports/ReportOutput.h"
 
+#include "files/SaveFile.h"
+
 #include <QIODevice>
 #include <QPainter>
 #include <QPdfWriter>
 #include <QPrinter>
-#include <QSaveFile>
 
 #include <algorithm>
 #include <utility>
@@ -50,7 +51,7 @@ Status writePdf(const ReportDocument& document, QIODevice& device, const Operati
 
 Status exportPdf(const ReportDocument& document, const QString& path, const OperationContext& context)
 {
-    QSaveFile file(path);
+    SaveFile file(path);
     if (!file.open(QIODevice::WriteOnly))
         return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
     if (const Status status = writePdf(document, file, context); !status)

@@ -4,6 +4,7 @@
 
 #include "core/Logger.h"
 #include "fileio/ImageFile.h"
+#include "files/SaveFile.h"
 #include "motifs/Motif.h"
 
 #include <QBuffer>
@@ -11,7 +12,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QSaveFile>
 #include <QSet>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -461,7 +461,7 @@ Result<QStringList> MotifLibrary::collectionsOf(const QString& id) const
 
 Status MotifLibrary::writeFile(const QString& id, const QByteArray& png) const
 {
-    QSaveFile file(filePath(id));
+    SaveFile file(filePath(id));
     if (!file.open(QIODevice::WriteOnly) || file.write(png) != png.size() || !file.commit())
         return Error{ErrorCode::WriteFailed, "The motif could not be written: " + file.errorString().toStdString()};
     return okStatus();
@@ -788,7 +788,7 @@ Status MotifLibrary::exportPng(const QString& id, const QString& path) const
     const Result<QByteArray> data = png(id);
     if (!data)
         return data.error();
-    QSaveFile file(path);
+    SaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(data.value()) != data.value().size() || !file.commit())
         return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
     return okStatus();

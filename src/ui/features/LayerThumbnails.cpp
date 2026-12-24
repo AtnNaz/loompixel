@@ -1,9 +1,9 @@
 #include "ui/features/LayerThumbnails.h"
 
+#include "application/Background.h"
 #include "core/Logger.h"
 #include "layers/LayerPixels.h"
 
-#include <QtConcurrentRun>
 
 #include <cstring>
 #include <exception>
@@ -94,7 +94,7 @@ void LayerThumbnails::update()
         return result;
     };
     m_shown = std::make_shared<const Shown>();
-    QtConcurrent::run(std::move(work)).then(this, [this, generation = m_generation](const Update& result) {
+    runInBackground(QThreadPool::globalInstance(), this, std::move(work), [this, generation = m_generation](const Update& result) {
         if (generation != m_generation)
             return;
         m_running = false;

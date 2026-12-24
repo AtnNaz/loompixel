@@ -1,10 +1,10 @@
 #include "reports/ReportWorkbook.h"
 
 #include "core/Units.h"
+#include "files/SaveFile.h"
 #include "reports/ReportText.h"
 #include "reports/XlsxWriter.h"
 
-#include <QSaveFile>
 #include <QStringList>
 
 #include <cstddef>
@@ -418,7 +418,7 @@ QByteArray workbook(const ReportContent& content)
 
 Status exportWorkbook(const ReportContent& content, const QString& path)
 {
-    QSaveFile file(path);
+    SaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(workbook(content)) < 0 || !file.commit())
         return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
     return okStatus();

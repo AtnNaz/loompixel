@@ -1,8 +1,10 @@
 // Pattern and weave fills, the current pattern and the library of patterns.
 
+#include "application/Background.h"
 #include "ui/features/Features.h"
 
 #include "database/Database.h"
+#include "files/SaveFile.h"
 #include "pattern_fill/PatternOperations.h"
 #include "pattern_fill/PatternTile.h"
 #include "ui/CanvasView.h"
@@ -29,12 +31,10 @@
 #include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QThreadPool>
 #include <QToolButton>
 #include <QUuid>
 #include <QVBoxLayout>
-#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <functional>
@@ -108,7 +108,7 @@ bool savePattern(const SavedPattern& pattern)
                            {u"version"_s, 1},
                            {u"name"_s, pattern.name},
                            {u"pattern"_s, QString::fromStdString(data.value())}};
-    QSaveFile file(patternDirectory().filePath(pattern.file));
+    SaveFile file(patternDirectory().filePath(pattern.file));
     if (!file.open(QIODevice::WriteOnly))
         return false;
     file.write(QJsonDocument(root).toJson());
@@ -302,7 +302,7 @@ private:
     template <typename Work, typename Done>
     void inBackground(Work work, Done done)
     {
-        QtConcurrent::run(&m_files, std::move(work)).then(this, std::move(done));
+        runInBackground(&m_files, this, std::move(work), std::move(done));
     }
 
     void reload()

@@ -1,7 +1,9 @@
 # Compiler settings shared by every LoomPixel target.
 add_library(loom_options INTERFACE)
 if(MSVC)
-    target_compile_options(loom_options INTERFACE /W4 /permissive- /utf-8 /Zc:__cplusplus)
+    # C4458: a name hides a class member. Members are called m_..., so it only finds
+    # private ones of Qt, such as QWidget::data.
+    target_compile_options(loom_options INTERFACE /W4 /wd4458 /permissive- /utf-8 /Zc:__cplusplus)
     target_compile_definitions(loom_options INTERFACE NOMINMAX _CRT_SECURE_NO_WARNINGS)
 else()
     target_compile_options(loom_options INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor)

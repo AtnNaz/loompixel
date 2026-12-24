@@ -1,11 +1,11 @@
 #include "application/FileTasks.h"
 
+#include "application/Background.h"
 #include "core/Logger.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QPointer>
-#include <QtConcurrentRun>
 
 #include <new>
 
@@ -39,15 +39,13 @@ void FileTasks::run(const QString& description, QObject* context, std::function<
             log::error("file", name + ": " + result.error().message);
         return result;
     };
-    QtConcurrent::run(&m_pool, std::move(logged))
-        .then(this, [this, description, receiver = QPointer<QObject>(context),
-                     done = std::move(done)](QFuture<Result<T>> future) {
-            m_active.removeOne(description);
-            Q_EMIT activityChanged();
-            Result<T> result = future.takeResult();
-            if (receiver)
-                done(std::move(result));
-        });
+    runInBackground(&m_pool, this, std::move(logged),
+                    [this, description, receiver = QPointer<QObject>(context), done = std::move(done)](Result<T> result) {
+                        m_active.removeOne(description);
+                        Q_EMIT activityChanged();
+                        if (receiver)
+                            done(std::move(result));
+                    });
 }
 
 void FileTasks::open(const QString& path, QObject* context, std::function<void(Result<project::Loaded>)> done)

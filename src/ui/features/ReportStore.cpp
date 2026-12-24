@@ -1,5 +1,6 @@
 #include "ui/features/ReportStore.h"
 
+#include "application/Background.h"
 #include "application/DocumentSession.h"
 #include "reports/ReportOutput.h"
 #include "reports/ReportWorkbook.h"
@@ -10,11 +11,9 @@
 #include <QDateTime>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QFuture>
 #include <QLocale>
 #include <QPointer>
 #include <QSettings>
-#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <memory>
@@ -70,7 +69,7 @@ ReportStore::~ReportStore() { m_pool.waitForDone(); }
 
 void ReportStore::run(QObject* context, std::function<Status()> work, std::function<void()> done, const QString& problem)
 {
-    QtConcurrent::run(&m_pool, std::move(work)).then(this, [this, context = QPointer<QObject>(context), done = std::move(done), problem](Status status) {
+    runInBackground(&m_pool, this, std::move(work), [this, context = QPointer<QObject>(context), done = std::move(done), problem](const Status& status) {
         if (!status)
             m_host.showError(problem, engineText(status.error().message));
         else if (context && done)

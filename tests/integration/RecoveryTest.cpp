@@ -87,13 +87,18 @@ TEST(Recovery, AFailedCopyIsTriedAgainAndNotCountedAsWritten)
     EXPECT_TRUE(recovery.allCopiesWritten()) << "nothing to copy";
     draw(session, 1);
     EXPECT_FALSE(recovery.allCopiesWritten());
-    // The folder is gone, as on a full or disconnected drive.
-    const QString folder = QDir(directory.path()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot).constFirst().filePath();
-    ASSERT_TRUE(QDir().rename(folder, folder + u"-away"_s));
+    recovery.saveCopies();
+    recovery.waitForWrites();
+    EXPECT_TRUE(recovery.allCopiesWritten());
+    // A folder in place of the copy makes the next one fail, as a full drive would.
+    const QDir folder(QDir(directory.path()).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot).constFirst().filePath());
+    const QString copy = folder.filePath(folder.entryList({u"*.loompixel"_s}, QDir::Files).constFirst());
+    ASSERT_TRUE(QFile::remove(copy) && QDir().mkpath(copy));
+    draw(session, 2);
     recovery.saveCopies();
     recovery.waitForWrites();
     EXPECT_FALSE(recovery.allCopiesWritten());
-    ASSERT_TRUE(QDir().rename(folder + u"-away"_s, folder));
+    ASSERT_TRUE(QDir().rmdir(copy));
     recovery.saveCopies();
     recovery.waitForWrites();
     EXPECT_TRUE(recovery.allCopiesWritten()) << "tried again although the design did not change";

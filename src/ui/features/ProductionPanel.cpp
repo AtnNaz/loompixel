@@ -1,5 +1,6 @@
 #include "ui/features/ProductionPanel.h"
 
+#include "files/SaveFile.h"
 #include "reports/ReportContent.h"
 #include "ui/ColorPanel.h"
 #include "ui/EngineText.h"
@@ -24,7 +25,6 @@
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPlainTextEdit>
-#include <QSaveFile>
 #include <QSignalBlocker>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -850,7 +850,7 @@ void ProductionPanel::exportCsv(const QString& path)
             if (!design)
                 return design.error();
             const std::string csv = productionCsv(design.value(), data.value(), analyzeProduction(design.value(), data.value()));
-            QSaveFile file(path);
+            SaveFile file(path);
             if (!file.open(QIODevice::WriteOnly) || file.write(csv.data(), static_cast<qint64>(csv.size())) < 0 || !file.commit())
                 return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
             return okStatus();

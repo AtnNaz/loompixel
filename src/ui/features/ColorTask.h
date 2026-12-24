@@ -1,12 +1,11 @@
 #pragma once
 
+#include "application/Background.h"
 #include "core/Result.h"
 #include "operations/Operation.h"
 
-#include <QFuture>
 #include <QObject>
 #include <QThreadPool>
-#include <QtConcurrentRun>
 
 #include <atomic>
 #include <exception>
@@ -57,13 +56,12 @@ public:
                 return Error{ErrorCode::Internal, e.what()};
             }
         };
-        QtConcurrent::run(&m_pool, std::move(guarded))
-            .then(m_context, [this, flag, done = std::move(done)](QFuture<Result<T>> future) {
-                if (flag != m_cancelled)
-                    return;
-                m_cancelled.reset();
-                done(future.takeResult());
-            });
+        runInBackground(&m_pool, m_context, std::move(guarded), [this, flag, done = std::move(done)](Result<T> result) {
+            if (flag != m_cancelled)
+                return;
+            m_cancelled.reset();
+            done(std::move(result));
+        });
     }
 
 private:

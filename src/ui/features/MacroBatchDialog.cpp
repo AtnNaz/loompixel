@@ -1,6 +1,7 @@
 #include "ui/features/MacroBatchDialog.h"
 
 #include "fileio/ImageFile.h"
+#include "files/SaveFile.h"
 #include "macros/MacroTemplates.h"
 
 #include <QCheckBox>
@@ -20,7 +21,6 @@
 #include <QMessageBox>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -475,7 +475,7 @@ void MacroBatchDialog::saveLog()
     m_host.fileTasks().runTask(
         tr("Saving %1").arg(QFileInfo(path).fileName()), this,
         [path, csv = batchLog(m_runner.results())]() -> Status {
-            QSaveFile file(path);
+            SaveFile file(path);
             if (!file.open(QIODevice::WriteOnly) || file.write(csv) != csv.size() || !file.commit())
                 return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
             return okStatus();

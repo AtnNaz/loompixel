@@ -1,5 +1,6 @@
 #include "macros/MacroLibrary.h"
 
+#include "application/Background.h"
 #include "core/Logger.h"
 #include "macros/MacroFile.h"
 
@@ -7,7 +8,6 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QUuid>
-#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <utility>
@@ -53,17 +53,17 @@ MacroLibrary::~MacroLibrary() { flush(); }
 
 void MacroLibrary::load()
 {
-    QtConcurrent::run(&m_pool, [folder = m_folder] { return readFolder(folder); })
-        .then(this, [this](std::vector<MacroEntry> read) {
-            for (MacroEntry& entry : read) {
-                // What was changed meanwhile is newer than the file.
-                if (!find(entry.id) && !m_removed.contains(entry.id))
-                    m_entries.push_back(std::move(entry));
-            }
-            m_loaded = true;
-            sort();
-            Q_EMIT changed();
-        });
+    const auto read = [folder = m_folder] { return readFolder(folder); };
+    runInBackground(&m_pool, this, read, [this](std::vector<MacroEntry> entries) {
+        for (MacroEntry& entry : entries) {
+            // What was changed meanwhile is newer than the file.
+            if (!find(entry.id) && !m_removed.contains(entry.id))
+                m_entries.push_back(std::move(entry));
+        }
+        m_loaded = true;
+        sort();
+        Q_EMIT changed();
+    });
 }
 
 const MacroEntry* MacroLibrary::find(const QString& id) const
@@ -134,10 +134,11 @@ void MacroLibrary::remove(const QString& id)
         return;
     m_unwritten.remove(id);
     m_removed.insert(id);
-    QtConcurrent::run(&m_pool, [path = pathOf(id)] {
+    const auto removeFile = [path = pathOf(id)] {
         QFile file(path);
         return !file.exists() || file.remove() ? QString() : file.errorString();
-    }).then(this, [this](const QString& problem) {
+    };
+    runInBackground(&m_pool, this, removeFile, [this](const QString& problem) {
         if (!problem.isEmpty())
             Q_EMIT failed(tr("The macro could not be deleted."), problem);
     });
@@ -152,7 +153,7 @@ void MacroLibrary::writePending()
         const MacroEntry* entry = find(id);
         if (!entry)
             continue;
-        QtConcurrent::run(&m_pool, [folder = m_folder, path = pathOf(id), macro = entry->macro] {
+        const auto write = [folder = m_folder, path = pathOf(id), macro = entry->macro] {
             Status written = Error{ErrorCode::WriteFailed, tr("The folder “%1” cannot be created.")
                                                                .arg(QDir::toNativeSeparators(folder))
                                                                .toStdString()};
@@ -162,7 +163,8 @@ void MacroLibrary::writePending()
             if (!written)
                 log::error("macros", path.toStdString() + ": " + written.error().message);
             return written ? QString() : QString::fromStdString(written.error().message);
-        }).then(this, [this, name = entry->macro.name](const QString& problem) {
+        };
+        runInBackground(&m_pool, this, write, [this, name = entry->macro.name](const QString& problem) {
             if (!problem.isEmpty())
                 Q_EMIT failed(tr("The macro “%1” could not be saved.").arg(name), problem);
         });

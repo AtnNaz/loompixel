@@ -2,13 +2,13 @@
 
 #include "core/Logger.h"
 #include "fileio/ProjectFile.h"
+#include "files/SaveFile.h"
 
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QSaveFile>
 #include <QStandardPaths>
 #include <QUuid>
 
@@ -35,7 +35,7 @@ bool writeCopy(const DocumentState& state, const QString& base, const QString& o
         return false;
     }
     // Written last: a copy without this file is incomplete and is ignored.
-    QSaveFile info(base + u".json"_s);
+    SaveFile info(base + u".json"_s);
     if (!info.open(QIODevice::WriteOnly))
         return false;
     info.write(QJsonDocument(QJsonObject{{u"originalPath"_s, originalPath},

@@ -74,6 +74,12 @@ if(WIN32)
     get_target_property(qt_core_location Qt6::Core LOCATION)
     cmake_path(GET qt_core_location PARENT_PATH qt_bin)
     set(qt_path "PATH=path_list_prepend:${qt_bin}")
+    # The offscreen platform does not look for the fonts of Windows itself, and
+    # without any font texts have no size and disappear from reports.
+    cmake_path(CONVERT "$ENV{WINDIR}/Fonts" TO_CMAKE_PATH_LIST windows_fonts)
+    set(offscreen "QT_QPA_PLATFORM=offscreen;QT_QPA_FONTDIR=${windows_fonts}")
+else()
+    set(offscreen "QT_QPA_PLATFORM=offscreen")
 endif()
 
 gtest_discover_tests(loom_unit_tests)
@@ -81,12 +87,20 @@ gtest_discover_tests(loom_unit_tests)
 foreach(part RANGE 3)
     add_test(NAME integration.${part} COMMAND loom_integration_tests)
     set_tests_properties(integration.${part} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;GTEST_TOTAL_SHARDS=4;GTEST_SHARD_INDEX=${part}"
+        ENVIRONMENT "${offscreen};GTEST_TOTAL_SHARDS=4;GTEST_SHARD_INDEX=${part}"
         ENVIRONMENT_MODIFICATION "${qt_path}"
         TIMEOUT 120)
 endforeach()
+if(WIN32)
+    # Reports once more with the fonts and the PDF text of the real platform.
+    add_test(NAME integration.native_reports COMMAND loom_integration_tests --gtest_filter=Report*)
+    set_tests_properties(integration.native_reports PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=windows"
+        ENVIRONMENT_MODIFICATION "${qt_path}"
+        TIMEOUT 120)
+endif()
 set_tests_properties(${ui_tests} PROPERTIES
     # On Windows, Qt Test writes to the debugger unless told there is a console.
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_ASSUME_STDERR_HAS_CONSOLE=1;QT_LOGGING_TO_CONSOLE=1"
+    ENVIRONMENT "${offscreen};QT_ASSUME_STDERR_HAS_CONSOLE=1;QT_LOGGING_TO_CONSOLE=1"
     ENVIRONMENT_MODIFICATION "${qt_path}"
     TIMEOUT 120)

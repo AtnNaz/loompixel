@@ -1,6 +1,7 @@
 #include "colorways/PaletteFile.h"
 
 #include "colorways/LabConversion.h"
+#include "files/SaveFile.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -8,7 +9,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QStringDecoder>
 #include <QStringList>
 #include <QtEndian>
@@ -671,7 +671,7 @@ Status writePaletteFile(const LibraryPalette& palette, const QString& path, Pale
     const Result<QByteArray> data = formatPalette(palette, format);
     if (!data)
         return data.error();
-    QSaveFile file(path);
+    SaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(data.value()) != data.value().size() || !file.commit())
         return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
     return okStatus();
