@@ -1,0 +1,93 @@
+#pragma once
+
+#include "textile/JacquardJob.h"
+#include "textile/PlanRenderer.h"
+
+#include <QAbstractScrollArea>
+#include <QTimer>
+#include <QWidget>
+
+#include <memory>
+#include <optional>
+
+class QLabel;
+
+namespace loom::ui {
+
+class TextileWorkspace;
+
+/// Shows a lift plan or the cloth it makes at any scale. Drag to move, turn the
+/// wheel to zoom. Computes only what is visible.
+class PlanView final : public QAbstractScrollArea {
+    Q_OBJECT
+
+public:
+    explicit PlanView(QWidget* parent = nullptr);
+
+    /// The same scale and position stay if the plan keeps its size.
+    void setJob(std::shared_ptr<const JacquardJob> job);
+    void setLook(PlanLook look);
+    [[nodiscard]] PlanScale scale() const { return m_scale; }
+    void setScale(PlanScale scale); ///< about the middle of the view
+    void fit();
+    /// Frames some threads and moves them into the middle.
+    void showPlace(const Rect& threads);
+    /// The thread crossing at a position of the viewport.
+    [[nodiscard]] std::optional<Point> threadsAt(QPointF position) const;
+    [[nodiscard]] QPointF positionOf(Point threads) const; ///< middle of the crossing
+
+Q_SIGNALS:
+    void scaleChanged();
+    void hovered(std::optional<loom::Point> threads);
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool viewportEvent(QEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+
+private:
+    // Everything here is in device pixels, so that threads stay sharp.
+    [[nodiscard]] double pixelRatio() const { return devicePixelRatioF(); }
+    [[nodiscard]] QSize room() const;
+    [[nodiscard]] Size imageSize() const;
+    [[nodiscard]] QPoint origin() const; ///< of the viewport within the picture
+    void updateScrollBars();
+    void scaleAbout(PlanScale scale, QPointF anchor);
+    void moveTo(double x, double y);
+
+    std::shared_ptr<const JacquardJob> m_job;
+    std::unique_ptr<PlanRenderer> m_renderer;
+    PlanLook m_look = PlanLook::Cloth;
+    PlanScale m_scale;
+    bool m_fitted = true;
+    std::optional<Rect> m_place;
+    std::optional<QPointF> m_drag;
+    int m_wheel = 0; ///< turned, but not yet a whole step
+};
+
+/// The window around it. Follows changes of the design while it is open.
+class JacquardPreviewWindow final : public QWidget {
+    Q_OBJECT
+
+public:
+    JacquardPreviewWindow(TextileWorkspace& workspace, QWidget* parent);
+
+    [[nodiscard]] PlanView& view() { return *m_view; }
+
+private:
+    void refresh();
+    void showHovered(std::optional<Point> threads);
+
+    TextileWorkspace& m_workspace;
+    PlanView* m_view;
+    QLabel* m_zoom;
+    QLabel* m_status;
+    QTimer m_delay;
+};
+
+} // namespace loom::ui

@@ -1,0 +1,258 @@
+#include "textile/TextileJson.h"
+
+#include <QByteArray>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonValue>
+#include <QString>
+
+#include <cmath>
+#include <optional>
+#include <utility>
+
+namespace loom {
+namespace {
+
+using namespace Qt::StringLiterals;
+
+constexpr int kVersion = 1;
+/// More than the largest valid data needs.
+constexpr std::size_t kMaxJsonBytes = std::size_t{64} * 1024 * 1024;
+
+Error corrupt() { return {ErrorCode::CorruptData, "The weaving data of this design is damaged."}; }
+
+QString text(const std::string& value) { return QString::fromStdString(value); }
+
+/// Reads members of an object. Missing ones keep their value; one of a wrong
+/// type makes the whole result invalid.
+class Reader {
+public:
+    explicit Reader(QJsonObject object) : m_object(std::move(object)) {}
+
+    void read(QLatin1StringView key, int& target)
+    {
+        double value = target;
+        read(key, value);
+        if (value != std::floor(value) || std::abs(value) > 1e9)
+            m_valid = false;
+        else
+            target = static_cast<int>(value);
+    }
+    void read(QLatin1StringView key, double& target)
+    {
+        const QJsonValue value = m_object.value(key);
+        if (value.isDouble())
+            target = value.toDouble();
+        else if (!value.isUndefined())
+            m_valid = false;
+    }
+    void read(QLatin1StringView key, std::string& target)
+    {
+        const QJsonValue value = m_object.value(key);
+        if (value.isString())
+            target = value.toString().toStdString();
+        else if (!value.isUndefined())
+            m_valid = false;
+    }
+    [[nodiscard]] QJsonArray array(QLatin1StringView key)
+    {
+        const QJsonValue value = m_object.value(key);
+        if (!value.isArray() && !value.isUndefined())
+            m_valid = false;
+        return value.toArray();
+    }
+    [[nodiscard]] QJsonObject object(QLatin1StringView key)
+    {
+        const QJsonValue value = m_object.value(key);
+        if (!value.isObject() && !value.isUndefined())
+            m_valid = false;
+        return value.toObject();
+    }
+    [[nodiscard]] bool contains(QLatin1StringView key) const { return m_object.contains(key); }
+    [[nodiscard]] bool isValid() const { return m_valid; }
+
+private:
+    QJsonObject m_object;
+    bool m_valid = true;
+};
+
+QJsonArray sequenceToJson(const std::vector<ThreadGroup>& sequence)
+{
+    QJsonArray list;
+    for (const ThreadGroup& group : sequence)
+        list.append(QJsonObject{{u"color"_s, text(toHex(group.color))}, {u"count"_s, group.count}});
+    return list;
+}
+
+std::optional<std::vector<ThreadGroup>> sequenceFromJson(const QJsonArray& list)
+{
+    if (list.size() > static_cast<qsizetype>(TextileData::kMaxThreadGroups))
+        return std::nullopt;
+    std::vector<ThreadGroup> sequence;
+    for (const QJsonValue& value : list) {
+        Reader reader(value.toObject());
+        std::string color;
+        ThreadGroup group;
+        reader.read("color"_L1, color);
+        reader.read("count"_L1, group.count);
+        const std::optional<Rgba8> parsed = colorFromHex(color);
+        if (!reader.isValid() || !parsed)
+            return std::nullopt;
+        group.color = *parsed;
+        sequence.push_back(group);
+    }
+    return sequence;
+}
+
+} // namespace
+
+QJsonObject machineToJson(const MachineProfile& profile)
+{
+    return {{u"name"_s, text(profile.name)},
+            {u"hooks"_s, profile.hooks},
+            {u"repeatsAcross"_s, profile.repeatsAcross},
+            {u"maxWarpFloat"_s, profile.maxWarpFloat},
+            {u"maxWeftFloat"_s, profile.maxWeftFloat},
+            {u"maxWarpColors"_s, profile.maxWarpColors},
+            {u"maxWeftColors"_s, profile.maxWeftColors},
+            {u"minEndsPerCm"_s, profile.minEndsPerCm},
+            {u"maxEndsPerCm"_s, profile.maxEndsPerCm},
+            {u"minPicksPerCm"_s, profile.minPicksPerCm},
+            {u"maxPicksPerCm"_s, profile.maxPicksPerCm},
+            {u"workingWidthCm"_s, profile.workingWidthCm}};
+}
+
+Result<MachineProfile> machineFromJson(const QJsonObject& object)
+{
+    Reader reader(object);
+    MachineProfile profile;
+    reader.read("name"_L1, profile.name);
+    reader.read("hooks"_L1, profile.hooks);
+    reader.read("repeatsAcross"_L1, profile.repeatsAcross);
+    reader.read("maxWarpFloat"_L1, profile.maxWarpFloat);
+    reader.read("maxWeftFloat"_L1, profile.maxWeftFloat);
+    reader.read("maxWarpColors"_L1, profile.maxWarpColors);
+    reader.read("maxWeftColors"_L1, profile.maxWeftColors);
+    reader.read("minEndsPerCm"_L1, profile.minEndsPerCm);
+    reader.read("maxEndsPerCm"_L1, profile.maxEndsPerCm);
+    reader.read("minPicksPerCm"_L1, profile.minPicksPerCm);
+    reader.read("maxPicksPerCm"_L1, profile.maxPicksPerCm);
+    reader.read("workingWidthCm"_L1, profile.workingWidthCm);
+    if (!reader.isValid() || !checkMachineProfile(profile))
+        return Error{ErrorCode::CorruptData, "The machine profile is not valid."};
+    return profile;
+}
+
+std::string writeTextileData(const TextileData& data)
+{
+    QJsonArray weaves;
+    for (const DesignWeave& item : data.weaves)
+        weaves.append(QJsonObject{{u"id"_s, text(item.id)}, {u"name"_s, text(item.name)}, {u"draft"_s, text(item.weave.toText())}});
+    QJsonArray assignments;
+    for (const WeaveAssignment& item : data.assignments)
+        assignments.append(QJsonObject{{u"color"_s, text(toHex(item.color))}, {u"weave"_s, text(item.weave)}});
+    const QJsonObject root{
+        {u"version"_s, kVersion},
+        {u"endsPerCm"_s, data.endsPerCm},
+        {u"picksPerCm"_s, data.picksPerCm},
+        {u"endsPerPixel"_s, data.endsPerPixel},
+        {u"picksPerPixel"_s, data.picksPerPixel},
+        {u"hooks"_s, data.hooks},
+        {u"repeatsAcross"_s, data.repeatsAcross},
+        {u"warp"_s, sequenceToJson(data.warp)},
+        {u"weft"_s, sequenceToJson(data.weft)},
+        {u"origin"_s, data.origin == WeaveOrigin::Area ? u"area"_s : u"cloth"_s},
+        {u"groundWeave"_s, text(data.groundWeave)},
+        {u"weaves"_s, weaves},
+        {u"assignments"_s, assignments},
+        {u"machine"_s, machineToJson(data.machine)},
+    };
+    return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
+}
+
+Result<TextileData> readTextileData(const std::string& json)
+{
+    if (json.size() > kMaxJsonBytes)
+        return corrupt();
+    const QJsonDocument document = QJsonDocument::fromJson(QByteArray::fromStdString(json));
+    if (!document.isObject())
+        return corrupt();
+    Reader root(document.object());
+    int version = 0;
+    root.read("version"_L1, version);
+    if (!root.isValid() || version < 1)
+        return corrupt();
+    if (version > kVersion)
+        return Error{ErrorCode::UnsupportedVersion,
+                     "The weaving data of this design was written by a newer version of LoomPixel."};
+
+    TextileData data;
+    root.read("endsPerCm"_L1, data.endsPerCm);
+    root.read("picksPerCm"_L1, data.picksPerCm);
+    root.read("endsPerPixel"_L1, data.endsPerPixel);
+    root.read("picksPerPixel"_L1, data.picksPerPixel);
+    root.read("hooks"_L1, data.hooks);
+    root.read("repeatsAcross"_L1, data.repeatsAcross);
+    root.read("groundWeave"_L1, data.groundWeave);
+    std::string origin = "cloth";
+    root.read("origin"_L1, origin);
+    if (origin != "cloth" && origin != "area")
+        return corrupt();
+    data.origin = origin == "area" ? WeaveOrigin::Area : WeaveOrigin::Cloth;
+    for (const auto& [key, target] : {std::pair{"warp"_L1, &data.warp}, std::pair{"weft"_L1, &data.weft}}) {
+        if (!root.contains(key))
+            continue;
+        auto sequence = sequenceFromJson(root.array(key));
+        if (!sequence)
+            return corrupt();
+        *target = std::move(*sequence);
+    }
+
+    const QJsonArray weaves = root.array("weaves"_L1);
+    const QJsonArray assignments = root.array("assignments"_L1);
+    if (weaves.size() > static_cast<qsizetype>(TextileData::kMaxWeaves)
+        || assignments.size() > static_cast<qsizetype>(TextileData::kMaxAssignments))
+        return corrupt();
+    for (const QJsonValue& value : weaves) {
+        Reader reader(value.toObject());
+        DesignWeave item;
+        std::string draft;
+        reader.read("id"_L1, item.id);
+        reader.read("name"_L1, item.name);
+        reader.read("draft"_L1, draft);
+        Result<Weave> weave = Weave::fromText(draft);
+        if (!reader.isValid() || !weave)
+            return corrupt();
+        item.weave = std::move(weave).value();
+        data.weaves.push_back(std::move(item));
+    }
+    for (const QJsonValue& value : assignments) {
+        Reader reader(value.toObject());
+        WeaveAssignment item;
+        std::string color;
+        reader.read("color"_L1, color);
+        reader.read("weave"_L1, item.weave);
+        const std::optional<Rgba8> parsed = colorFromHex(color);
+        if (!reader.isValid() || !parsed)
+            return corrupt();
+        item.color = *parsed;
+        data.assignments.push_back(std::move(item));
+    }
+    Result<MachineProfile> machine = machineFromJson(root.object("machine"_L1));
+    if (!machine)
+        return corrupt();
+    data.machine = std::move(machine).value();
+    if (!root.isValid() || !checkTextileData(data))
+        return corrupt();
+    return data;
+}
+
+Result<TextileData> textileDataOf(const DocumentState& state)
+{
+    const auto found = state.extensions.find(kTextileExtension);
+    if (found == state.extensions.end())
+        return defaultTextileData(state);
+    return readTextileData(found->second);
+}
+
+} // namespace loom

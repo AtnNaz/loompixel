@@ -31,8 +31,8 @@ endif()
 add_executable(loom_integration_tests ${integration_sources})
 target_link_libraries(loom_integration_tests PRIVATE
     loom_options loom::application loom::fileio loom::gpu Qt6::GuiPrivate GTest::gtest)
-foreach(module IN ITEMS database motifs macros reports plugins color_operations image_processing colorways textile
-        production simulation)
+foreach(module IN ITEMS database motifs macros reports plugins color_operations image_processing colorways
+        textile textile_files production simulation)
     if(TARGET loom_${module})
         target_link_libraries(loom_integration_tests PRIVATE loom::${module})
     endif()

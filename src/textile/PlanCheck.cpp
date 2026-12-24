@@ -1,0 +1,367 @@
+#include "textile/PlanCheck.h"
+
+#include "core/Parallel.h"
+#include "core/Units.h"
+
+#include <algorithm>
+#include <bit>
+#include <cmath>
+#include <mutex>
+#include <numeric>
+#include <tuple>
+#include <utility>
+
+namespace loom {
+namespace {
+
+constexpr int kSide = LiftPlan::kBlockSide;
+
+/// Longest first, then by position, so that the list is always the same.
+bool worse(const Float& a, const Float& b)
+{
+    return std::tuple(-a.length, a.pick, a.end, a.face) < std::tuple(-b.length, b.pick, b.end, b.face);
+}
+
+void keepWorst(std::vector<Float>& list, std::size_t count)
+{
+    if (list.size() <= count)
+        return;
+    std::nth_element(list.begin(), list.begin() + static_cast<std::ptrdiff_t>(count), list.end(), worse);
+    list.resize(count);
+}
+
+/// What one job finds along its ends or picks.
+struct ThreadScan {
+    bool warp = false;
+    int limit = 0;
+    int longestFace = 0;
+    int longestBack = 0;
+    int loose = 0;
+    std::uint64_t count = 0;
+    std::vector<Float> list;
+
+    void report(int thread, int start, int length, bool warpUp, bool isLoose)
+    {
+        const bool face = warpUp == warp;
+        if (isLoose) {
+            ++loose;
+        } else {
+            int& longest = face ? longestFace : longestBack;
+            longest = std::max(longest, length);
+            if (limit == 0 || length <= limit)
+                return;
+        }
+        ++count;
+        list.push_back({warp, face, warp ? thread : start, warp ? start : thread, length});
+        if (list.size() >= 4 * PlanFloats::kMaxListed)
+            keepWorst(list, PlanFloats::kMaxListed);
+    }
+
+    /// `line` holds `length` bits along the thread.
+    void scan(int thread, const std::uint64_t* line, int length)
+    {
+        const auto bit = [&](int at) { return (line[at / kSide] >> (at % kSide) & 1U) != 0; };
+        std::uint64_t previous = bit(length - 1) ? 1 : 0; // the repeat goes on
+        int first = -1;
+        int start = -1;
+        const int words = (length + kSide - 1) / kSide;
+        for (int w = 0; w < words; ++w) {
+            const std::uint64_t word = line[w];
+            std::uint64_t changes = word ^ (word << 1 | previous);
+            previous = word >> (kSide - 1);
+            if (w == words - 1 && length % kSide != 0)
+                changes &= (std::uint64_t{1} << (length % kSide)) - 1;
+            while (changes != 0) {
+                const int at = w * kSide + std::countr_zero(changes);
+                changes &= changes - 1;
+                if (first < 0)
+                    first = at;
+                else
+                    report(thread, start, at - start, bit(start), false);
+                start = at;
+            }
+        }
+        if (first < 0)
+            report(thread, 0, length, bit(0), true);
+        else
+            report(thread, start, first + length - start, bit(start), false);
+    }
+};
+
+std::string number(std::int64_t value) { return std::to_string(value); }
+
+int leastCommonMultiple(int a, int b)
+{
+    if (a == 0)
+        return 0;
+    const std::int64_t value = std::lcm(std::int64_t{a}, std::int64_t{b});
+    return value > LiftPlan::kMaxThreads ? 0 : static_cast<int>(value);
+}
+
+AxisFit fitAxis(int pixels, int factor, int period)
+{
+    AxisFit fit;
+    fit.threads = pixels * factor;
+    fit.period = period;
+    if (period == 0)
+        return fit;
+    fit.fits = fit.threads % period == 0;
+    const int step = period / std::gcd(period, factor); // in pixels
+    fit.smaller = pixels / step * step;
+    const std::int64_t larger = std::int64_t{(pixels + step - 1) / step} * step;
+    if (larger * factor <= LiftPlan::kMaxThreads)
+        fit.larger = static_cast<int>(larger);
+    return fit;
+}
+
+/// Weaves that occur in the plan, by id.
+std::vector<std::string> usedWeaves(const TextileData& data, const WeaveUse& use)
+{
+    std::vector<std::string> ids;
+    const auto add = [&](const std::string& id) {
+        if (std::find(ids.begin(), ids.end(), id) == ids.end())
+            ids.push_back(id);
+    };
+    if (use.transparent + use.unassigned > 0)
+        add(data.groundWeave);
+    for (std::size_t i = 0; i < data.assignments.size() && i < use.assigned.size(); ++i) {
+        if (use.assigned[i] > 0)
+            add(data.assignments[i].weave);
+    }
+    return ids;
+}
+
+/// The part of the plan that one design pixel became.
+Rect threadsOf(Point pixel, const TextileData& data)
+{
+    return {pixel.x * data.endsPerPixel, pixel.y * data.picksPerPixel, data.endsPerPixel, data.picksPerPixel};
+}
+
+} // namespace
+
+std::string describe(const Finding& finding)
+{
+    std::string text;
+    for (std::size_t i = 0; i < finding.text.size(); ++i) {
+        const char c = finding.text[i];
+        const char next = i + 1 < finding.text.size() ? finding.text[i + 1] : '\0';
+        if (c == '%' && next >= '1' && next <= '9' && static_cast<std::size_t>(next - '1') < finding.values.size()) {
+            text += finding.values[static_cast<std::size_t>(next - '1')];
+            ++i;
+        } else {
+            text += c;
+        }
+    }
+    return text;
+}
+
+std::string shortNumber(double value)
+{
+    const auto hundredths = static_cast<std::int64_t>(std::llround(std::abs(value) * 100.0));
+    std::string text = (value < 0 && hundredths > 0 ? "-" : "") + std::to_string(hundredths / 100);
+    if (const std::int64_t rest = hundredths % 100; rest != 0) {
+        text += '.';
+        text += static_cast<char>('0' + rest / 10);
+        if (rest % 10 != 0)
+            text += static_cast<char>('0' + rest % 10);
+    }
+    return text;
+}
+
+Result<PlanFloats> analyseFloats(const LiftPlan& plan, int maxWarpFloat, int maxWeftFloat, const OperationContext& context)
+{
+    PlanFloats result;
+    if (plan.isEmpty())
+        return result;
+    const int columns = plan.blockColumns();
+    const int rows = plan.blockRows();
+    std::mutex mutex;
+    std::uint64_t marks = 0;
+    const std::size_t jobs = static_cast<std::size_t>(columns + rows); // 64 ends or 64 picks each
+    parallelFor(jobs, [&](std::size_t job) {
+        if (context.isCancelled())
+            return;
+        ThreadScan scan;
+        std::uint64_t up = 0;
+        scan.warp = job < static_cast<std::size_t>(columns);
+        const int across = scan.warp ? static_cast<int>(job) : static_cast<int>(job) - columns;
+        const int blocks = scan.warp ? rows : columns;
+        const int length = scan.warp ? plan.picks() : plan.ends();
+        const int threads = std::min(kSide, (scan.warp ? plan.ends() : plan.picks()) - across * kSide);
+        scan.limit = scan.warp ? maxWarpFloat : maxWeftFloat;
+        std::vector<std::uint64_t> lines(static_cast<std::size_t>(blocks) * kSide);
+        for (int i = 0; i < blocks; ++i) {
+            const LiftPlan::Block block = scan.warp ? transposed(plan.block(across, i)) : plan.block(i, across);
+            for (std::size_t line = 0; line < block.size(); ++line) {
+                lines[line * static_cast<std::size_t>(blocks) + static_cast<std::size_t>(i)] = block[line];
+                if (scan.warp)
+                    up += static_cast<std::uint64_t>(std::popcount(block[line]));
+            }
+        }
+        for (int i = 0; i < threads; ++i)
+            scan.scan(across * kSide + i, lines.data() + static_cast<std::ptrdiff_t>(i) * blocks, length);
+
+        const std::lock_guard lock(mutex);
+        marks += up;
+        FloatAnalysis& total = result.summary;
+        std::vector<Float>& list = scan.warp ? result.warp : result.weft;
+        int& face = scan.warp ? total.warpFace : total.weftFace;
+        int& back = scan.warp ? total.warpBack : total.weftBack;
+        face = std::max(face, scan.longestFace);
+        back = std::max(back, scan.longestBack);
+        (scan.warp ? total.looseEnds : total.loosePicks) += scan.loose;
+        (scan.warp ? result.warpCount : result.weftCount) += scan.count;
+        list.insert(list.end(), scan.list.begin(), scan.list.end());
+        keepWorst(list, PlanFloats::kMaxListed);
+    });
+    if (context.isCancelled())
+        return cancelledError();
+    std::sort(result.warp.begin(), result.warp.end(), worse);
+    std::sort(result.weft.begin(), result.weft.end(), worse);
+    result.summary.warpShare = static_cast<double>(marks) / (static_cast<double>(plan.ends()) * plan.picks());
+    return result;
+}
+
+RepeatFit fitRepeat(Size design, const TextileData& data, const WeaveUse& use)
+{
+    int ends = 1;
+    int picks = 1;
+    for (const std::string& id : usedWeaves(data, use)) {
+        if (const Weave* weave = data.findWeave(id)) {
+            ends = leastCommonMultiple(ends, weave->ends());
+            picks = leastCommonMultiple(picks, weave->picks());
+        }
+    }
+    return {fitAxis(design.width, data.endsPerPixel, ends), fitAxis(design.height, data.picksPerPixel, picks)};
+}
+
+std::vector<Finding> checkPlan(const DocumentState& state, const TextileData& data, const WovenPlan& woven,
+                               const PlanFloats& floats)
+{
+    std::vector<Finding> list;
+    const auto add = [&](Severity severity, std::string text, std::vector<std::string> values = {},
+                         std::optional<Rect> place = std::nullopt) {
+        list.push_back({severity, std::move(text), std::move(values), place});
+    };
+    const MachineProfile& machine = data.machine;
+    const LiftPlan& plan = woven.plan;
+
+    for (const std::string& id : usedWeaves(data, woven.use)) {
+        if (!data.findWeave(id))
+            add(Severity::Error, "The weave \"%1\" is missing. The ground weave is used in its place.", {id});
+    }
+    if (woven.use.firstUnassigned) {
+        const double share = 100.0 * static_cast<double>(woven.use.unassigned) / static_cast<double>(state.size.area());
+        add(Severity::Warning, "Pixels whose colour has no weave: %1 (%2 %). They get the ground weave.",
+            {number(static_cast<std::int64_t>(woven.use.unassigned)), share < 0.01 ? "< 0.01" : shortNumber(share)},
+            threadsOf(*woven.use.firstUnassigned, data));
+    }
+
+    // Hooks and width.
+    const int hooks = data.hooks > 0 ? data.hooks : plan.ends();
+    if (hooks < plan.ends())
+        add(Severity::Error, "One repeat has %1 ends, but the harness uses only %2 hooks for it.",
+            {number(plan.ends()), number(hooks)});
+    else if (hooks > plan.ends())
+        add(Severity::Info, "%2 hooks are set for one repeat of %1 ends; %3 of them stay idle.",
+            {number(plan.ends()), number(hooks), number(hooks - plan.ends())});
+    if (machine.hooks > 0 && std::max(hooks, plan.ends()) > machine.hooks)
+        add(Severity::Error, "One repeat needs %1 hooks, but the machine has %2.",
+            {number(std::max(hooks, plan.ends())), number(machine.hooks)});
+    if (machine.repeatsAcross > 0 && data.repeatsAcross > machine.repeatsAcross)
+        add(Severity::Error, "The cloth has %1 repeats across, but the harness makes only %2.",
+            {number(data.repeatsAcross), number(machine.repeatsAcross)});
+    const double widthCm = plan.ends() / data.endsPerCm;
+    if (machine.workingWidthCm > 0.0 && widthCm * data.repeatsAcross > machine.workingWidthCm)
+        add(Severity::Error, "The cloth is %1 cm wide, but the machine weaves only %2 cm.",
+            {shortNumber(widthCm * data.repeatsAcross), shortNumber(machine.workingWidthCm)});
+
+    // Density.
+    const auto density = [&](double value, double minimum, double maximum, const char* low, const char* high) {
+        if (minimum > 0.0 && value < minimum)
+            add(Severity::Error, low, {shortNumber(value), shortNumber(minimum)});
+        if (maximum > 0.0 && value > maximum)
+            add(Severity::Error, high, {shortNumber(value), shortNumber(maximum)});
+    };
+    density(data.endsPerCm, machine.minEndsPerCm, machine.maxEndsPerCm,
+            "The warp density of %1 ends per cm is below the lowest one of the machine, %2.",
+            "The warp density of %1 ends per cm is above the highest one of the machine, %2.");
+    density(data.picksPerCm, machine.minPicksPerCm, machine.maxPicksPerCm,
+            "The weft density of %1 picks per cm is below the lowest one of the machine, %2.",
+            "The weft density of %1 picks per cm is above the highest one of the machine, %2.");
+    const double heightCm = plan.picks() / data.picksPerCm;
+    const double designWidth = pixelsToLength(state.size.width, state.properties.pixelsPerInchX, LengthUnit::Centimeter);
+    const double designHeight = pixelsToLength(state.size.height, state.properties.pixelsPerInchY, LengthUnit::Centimeter);
+    if (std::abs(widthCm - designWidth) > 0.01 * designWidth || std::abs(heightCm - designHeight) > 0.01 * designHeight)
+        add(Severity::Warning, "One repeat becomes %1 x %2 cm of cloth, but the design is set to %3 x %4 cm.",
+            {shortNumber(widthCm), shortNumber(heightCm), shortNumber(designWidth), shortNumber(designHeight)});
+
+    // Colours.
+    if (const int colors = distinctColors(data.warp); machine.maxWarpColors > 0 && colors > machine.maxWarpColors)
+        add(Severity::Error, "The warp has %1 colours, but the machine takes only %2.",
+            {number(colors), number(machine.maxWarpColors)});
+    if (const int colors = distinctColors(data.weft); machine.maxWeftColors > 0 && colors > machine.maxWeftColors)
+        add(Severity::Error, "The weft has %1 colours, but the machine takes only %2.",
+            {number(colors), number(machine.maxWeftColors)});
+    if (const int length = sequenceLength(data.warp); distinctColors(data.warp) > 1 && plan.ends() % length != 0)
+        add(Severity::Warning, "The warp colours repeat after %1 ends, which does not divide the %2 ends of the design.",
+            {number(length), number(plan.ends())}, Rect{plan.ends() - 1, 0, 1, plan.picks()});
+    if (const int length = sequenceLength(data.weft); distinctColors(data.weft) > 1 && plan.picks() % length != 0)
+        add(Severity::Warning, "The weft colours repeat after %1 picks, which does not divide the %2 picks of the design.",
+            {number(length), number(plan.picks())}, Rect{0, plan.picks() - 1, plan.ends(), 1});
+
+    // Weave repeats. A weave that begins anew in every area needs no fitting size.
+    if (data.origin == WeaveOrigin::Cloth) {
+        const RepeatFit fit = fitRepeat(state.size, data, woven.use);
+        const auto misfit = [&](const AxisFit& axis, const char* text, const char* endless, const Rect& edge) {
+            if (axis.fits)
+                return;
+            if (axis.period == 0)
+                add(Severity::Warning, endless, {}, edge);
+            else
+                add(Severity::Warning, text, {number(axis.threads), number(axis.period)}, edge);
+        };
+        misfit(fit.ends, "The weaves repeat after %2 ends, which does not divide the %1 ends of the design. They break at the "
+                         "left and right edges.",
+               "Together the weaves repeat only after more than 32768 ends. They break at the left and right edges.",
+               Rect{plan.ends() - 1, 0, 1, plan.picks()});
+        misfit(fit.picks, "The weaves repeat after %2 picks, which does not divide the %1 picks of the design. They break at "
+                          "the top and bottom edges.",
+               "Together the weaves repeat only after more than 32768 picks. They break at the top and bottom edges.",
+               Rect{0, plan.picks() - 1, plan.ends(), 1});
+    }
+
+    // Floats.
+    const auto addFloats = [&](const std::vector<Float>& floatsFound, std::uint64_t count, int limit, bool warp) {
+        for (const Float& item : floatsFound) {
+            const int threads = warp ? plan.picks() : plan.ends();
+            const int start = warp ? item.pick : item.end;
+            const Rect place = warp ? Rect{item.end, start, 1, std::min(item.length, threads - start)}
+                                    : Rect{start, item.pick, std::min(item.length, threads - start), 1};
+            const std::string thread = number((warp ? item.end : item.pick) + 1);
+            if (item.length == threads)
+                add(Severity::Error, warp ? "End %1 is never bound." : "Pick %1 is never bound.", {thread}, place);
+            else if (warp)
+                add(Severity::Error,
+                    item.face ? "End %1, pick %3: warp float over %2 picks on the face. The limit is %4."
+                              : "End %1, pick %3: warp float over %2 picks on the back. The limit is %4.",
+                    {thread, number(item.length), number(start + 1), number(limit)}, place);
+            else
+                add(Severity::Error,
+                    item.face ? "Pick %1, end %3: weft float over %2 ends on the face. The limit is %4."
+                              : "Pick %1, end %3: weft float over %2 ends on the back. The limit is %4.",
+                    {thread, number(item.length), number(start + 1), number(limit)}, place);
+        }
+        if (count > floatsFound.size())
+            add(Severity::Error, warp ? "%1 more warp floats are too long. The longest are listed."
+                                      : "%1 more weft floats are too long. The longest are listed.",
+                {number(static_cast<std::int64_t>(count - floatsFound.size()))});
+    };
+    addFloats(floats.warp, floats.warpCount, machine.maxWarpFloat, true);
+    addFloats(floats.weft, floats.weftCount, machine.maxWeftFloat, false);
+
+    std::stable_sort(list.begin(), list.end(), [](const Finding& a, const Finding& b) { return a.severity < b.severity; });
+    return list;
+}
+
+} // namespace loom

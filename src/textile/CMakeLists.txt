@@ -1,0 +1,23 @@
+# The engine is free of Qt; reading and writing JSON, PNG and the libraries is not.
+loom_add_module(textile
+    SOURCES
+        textile/JacquardExporter.cpp textile/JacquardExporter.h
+        textile/JacquardJob.cpp textile/JacquardJob.h
+        textile/LiftPlan.cpp textile/LiftPlan.h
+        textile/LiftPlanBuilder.cpp textile/LiftPlanBuilder.h
+        textile/PlanCheck.cpp textile/PlanCheck.h
+        textile/PlanRenderer.cpp textile/PlanRenderer.h
+        textile/TextileData.cpp textile/TextileData.h
+        textile/WeaveTools.cpp textile/WeaveTools.h
+        textile/WifExporter.cpp textile/WifExporter.h
+    DEPENDS loom::operations loom::rendering loom::pattern_fill loom::color_operations)
+
+loom_add_module(textile_files QT
+    SOURCES
+        textile/JacquardFiles.cpp textile/JacquardFiles.h
+        textile/TextileJson.cpp textile/TextileJson.h
+        textile/TextileLibrary.cpp textile/TextileLibrary.h
+    DEPENDS loom::textile loom::database Qt6::Core Qt6::Gui)
+
+# The caller adds loom::textile by itself, but does not know the second library.
+set(feature_libraries ${feature_libraries} loom::textile_files PARENT_SCOPE)

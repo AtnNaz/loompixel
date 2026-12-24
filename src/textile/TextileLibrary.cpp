@@ -1,0 +1,126 @@
+#include "textile/TextileLibrary.h"
+
+#include "database/Database.h"
+#include "textile/TextileJson.h"
+
+#include <QByteArray>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+#include <QStringList>
+#include <QUuid>
+
+#include <algorithm>
+#include <utility>
+
+namespace loom {
+namespace {
+
+using namespace Qt::StringLiterals;
+
+constexpr qint64 kMaxFileSize = 1024 * 1024;
+constexpr QLatin1StringView kWeaves{"weaves"};
+constexpr QLatin1StringView kMachines{"machines"};
+constexpr QLatin1StringView kWeaveFormat{"loompixel-weave"};
+constexpr QLatin1StringView kMachineFormat{"loompixel-machine"};
+
+QDir folder(QLatin1StringView name)
+{
+    QDir directory(libraryDirectory());
+    directory.mkpath(name);
+    return QDir(directory.filePath(name));
+}
+
+template <typename Visit>
+void readFolder(QLatin1StringView name, QLatin1StringView format, const Visit& visit)
+{
+    const QDir directory = folder(name);
+    for (const QString& entry : directory.entryList({u"*.json"_s}, QDir::Files)) {
+        QFile file(directory.filePath(entry));
+        if (file.size() <= kMaxFileSize && file.open(QIODevice::ReadOnly)) {
+            const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+            if (root["format"_L1].toString() == format && root["version"_L1].toInt() == 1 && visit(entry, root))
+                continue;
+        }
+        qWarning("The library file %s cannot be used.", qUtf8Printable(entry));
+    }
+}
+
+Status write(QLatin1StringView name, QLatin1StringView format, const QString& fileName, QJsonObject root)
+{
+    root.insert("format"_L1, format);
+    root.insert("version"_L1, 1);
+    QSaveFile file(folder(name).filePath(
+        fileName.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) + u".json"_s : fileName));
+    const QByteArray data = QJsonDocument(root).toJson();
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+        return Error{ErrorCode::WriteFailed, "The library folder may be full or write-protected."};
+    return okStatus();
+}
+
+Status remove(QLatin1StringView name, const QString& fileName)
+{
+    const QDir directory = folder(name);
+    if (!directory.exists(fileName) || QFile::remove(directory.filePath(fileName)))
+        return okStatus();
+    return Error{ErrorCode::WriteFailed, "The library folder may be full or write-protected."};
+}
+
+bool validName(const QString& name)
+{
+    const qsizetype bytes = name.toUtf8().size();
+    return bytes > 0 && bytes <= static_cast<qsizetype>(TextileData::kMaxNameLength);
+}
+
+} // namespace
+
+QList<LibraryWeave> loadWeaves()
+{
+    QList<LibraryWeave> list;
+    readFolder(kWeaves, kWeaveFormat, [&](const QString& file, const QJsonObject& root) {
+        const QString name = root["name"_L1].toString();
+        Result<Weave> weave = Weave::fromText(root["draft"_L1].toString().toStdString());
+        if (!validName(name) || !weave || weave.value().ends() > TextileData::kMaxWeaveThreads
+            || weave.value().picks() > TextileData::kMaxWeaveThreads)
+            return false;
+        list.append({file, name, std::move(weave).value()});
+        return true;
+    });
+    std::sort(list.begin(), list.end(),
+              [](const LibraryWeave& a, const LibraryWeave& b) { return a.name.localeAwareCompare(b.name) < 0; });
+    return list;
+}
+
+QList<LibraryMachine> loadMachines()
+{
+    QList<LibraryMachine> list;
+    readFolder(kMachines, kMachineFormat, [&](const QString& file, const QJsonObject& root) {
+        Result<MachineProfile> profile = machineFromJson(root["machine"_L1].toObject());
+        if (!profile || profile.value().name.empty())
+            return false;
+        list.append({file, std::move(profile).value()});
+        return true;
+    });
+    std::sort(list.begin(), list.end(), [](const LibraryMachine& a, const LibraryMachine& b) {
+        return QString::fromStdString(a.profile.name).localeAwareCompare(QString::fromStdString(b.profile.name)) < 0;
+    });
+    return list;
+}
+
+Status saveWeave(LibraryWeave weave)
+{
+    return write(kWeaves, kWeaveFormat, weave.file,
+                 {{u"name"_s, weave.name}, {u"draft"_s, QString::fromStdString(weave.weave.toText())}});
+}
+
+Status saveMachine(LibraryMachine machine)
+{
+    return write(kMachines, kMachineFormat, machine.file, {{u"machine"_s, machineToJson(machine.profile)}});
+}
+
+Status deleteWeave(const QString& file) { return remove(kWeaves, file); }
+Status deleteMachine(const QString& file) { return remove(kMachines, file); }
+
+} // namespace loom
