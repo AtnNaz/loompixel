@@ -53,7 +53,7 @@ void installMotifsFeature(FeatureHost& host)
     };
     QObject::connect(panel, &MotifPanel::selectionChanged, panel, updateActions);
     updateActions();
-    host.addPanel(u"panel.motifs"_s, MotifPanel::tr("Motifs"), panel, true, u"motifs"_s);
+    host.addPanel(u"panel.motifs"_s, MotifPanel::tr("Motifs"), panel, true, u"design"_s);
 
     // A running tool keeps the motif and options it was started with.
     const auto restart = [&host] {

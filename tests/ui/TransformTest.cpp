@@ -80,7 +80,7 @@ private Q_SLOTS:
         };
         for (const char* id : {"transform.flipHorizontal", "transform.rotate", "transform.scale", "transform.skew",
                                "transform.offset", "transform.moveLeft1", "transform.moveDown10"})
-            QVERIFY2(isWith(id, "edit.undo"), id);
+            QVERIFY2(isWith(id, "transform.nudge"), id);
         for (const char* id : {"transform.canvasResize", "transform.canvasRotate90", "transform.canvasFlipVertical"})
             QVERIFY2(isWith(id, "image.canvasSize"), id);
         QCOMPARE(action("transform.moveLeft1")->shortcut(), QKeySequence(Qt::CTRL | Qt::Key_Left));

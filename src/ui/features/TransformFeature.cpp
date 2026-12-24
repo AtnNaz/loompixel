@@ -67,12 +67,11 @@ void installTransformFeature(FeatureHost& host)
     registerTransformOperations(host.operations().registry());
     registerTransformTools(host.editor().tools());
 
-    host.menu(MenuId::Edit)->addSeparator();
     for (const char* id : {"transform.flipHorizontal", "transform.flipVertical", "transform.rotate90", "transform.rotate270",
                            "transform.rotate180", "transform.rotate", "transform.scale", "transform.skew", "transform.offset"})
-        host.addOperationAction(MenuId::Edit, id);
-    host.menu(MenuId::Edit)->addSeparator();
-    host.addOperationAction(MenuId::Edit, "transform.nudge");
+        host.addOperationAction(MenuId::Transform, id);
+    host.menu(MenuId::Transform)->addSeparator();
+    host.addOperationAction(MenuId::Transform, "transform.nudge");
 
     auto* nudger = new Nudger(host);
     struct Direction {
@@ -96,7 +95,7 @@ void installTransformFeature(FeatureHost& host)
         for (const Direction& d : directions) {
             const Point by{d.step.x * distance, d.step.y * distance};
             const Qt::KeyboardModifiers modifiers = distance == 1 ? Qt::ControlModifier : Qt::ControlModifier | Qt::ShiftModifier;
-            host.addAction(MenuId::Edit, u"transform.move%1%2"_s.arg(QLatin1StringView(d.id)).arg(distance),
+            host.addAction(MenuId::Transform, u"transform.move%1%2"_s.arg(QLatin1StringView(d.id)).arg(distance),
                            QCoreApplication::translate("Transform", distance == 1 ? d.one : d.ten),
                            [nudger, by] { nudger->nudge(by.x, by.y); }, {QKeySequence(QKeyCombination(modifiers, d.key))});
         }

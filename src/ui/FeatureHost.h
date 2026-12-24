@@ -22,11 +22,12 @@ namespace loom::ui {
 
 class CanvasViewport;
 
-/// Top-level menus in their order, and two submenus. A menu stays hidden until
+/// Top-level menus in their order, and submenus. A menu stays hidden until
 /// something is added to it.
 enum class MenuId {
     File, Edit, View, Image, Design, Colors, Rapport, Motifs, Tools, Textile, Production, Window, Help,
-    Select, ///< submenu of Edit
+    Select,    ///< submenu of Edit
+    Transform, ///< submenu of Edit
     Layers, ///< submenu of Design
 };
 
@@ -74,7 +75,8 @@ public:
     virtual void askAndRunOperation(const std::string& operation) = 0;
 
     /// Adds a dockable panel on the right, listed in the Window menu. Panels
-    /// with the same `tabGroup` share one place as tabs.
+    /// with the same `tabGroup` share one place as tabs. Use "colors" for colour
+    /// work and "design" for everything else.
     virtual QDockWidget* addPanel(const QString& id, const QString& title, QWidget* content, bool visibleByDefault,
                                   const QString& tabGroup = {})
         = 0;

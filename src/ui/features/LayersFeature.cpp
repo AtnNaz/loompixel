@@ -13,7 +13,7 @@ void installLayersFeature(FeatureHost& host)
     registerLayerOperations(host.operations().registry());
     auto* panel = new LayerPanel(host);
     panel->addCommands();
-    host.addPanel(QStringLiteral("panel.layers"), QCoreApplication::translate("Layers", "Layers"), panel, true);
+    host.addPanel(QStringLiteral("panel.layers"), QCoreApplication::translate("Layers", "Layers"), panel, true, QStringLiteral("design"));
 }
 
 } // namespace loom::ui

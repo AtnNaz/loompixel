@@ -6,6 +6,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QLocale>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
@@ -75,6 +76,7 @@ void installRecoveryFeature(FeatureHost& host)
     // Once the window is on screen and files from the command line are opening.
     QTimer::singleShot(0, recovery, [&host, recovery] { offerRecovery(host, *recovery); });
 
+    host.menu(MenuId::Edit)->addSeparator();
     QAction* preferences = host.addAction(
         MenuId::Edit, QStringLiteral("edit.preferences"), text("&Preferences…"),
         [&host, recovery] {

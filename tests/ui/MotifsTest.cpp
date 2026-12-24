@@ -80,7 +80,7 @@ class MotifsTest final : public loom::test::UiTest {
     void reopen()
     {
         closeWindow();
-        openWindow();
+        openWithPanel();
     }
 
     /// Calls `use` as soon as a dialog of type D is open, however long that takes.
@@ -113,12 +113,20 @@ class MotifsTest final : public loom::test::UiTest {
         QApplication::sendEvent(&target, dropped.get());
     }
 
+    /// The panel shares its place with others as tabs; drawing needs it in front.
+    void openWithPanel()
+    {
+        openWindow();
+        m_window->findChild<QDockWidget*>(QStringLiteral("panel.motifs"))->raise();
+        QApplication::processEvents();
+    }
+
 private Q_SLOTS:
     void initTestCase() { prepareApplication(); }
     void init()
     {
         QVERIFY(QDir(folder()).removeRecursively());
-        openWindow();
+        openWithPanel();
     }
     void cleanup() { closeWindow(); }
 
@@ -354,7 +362,7 @@ private Q_SLOTS:
 
         closeWindow();
         QVERIFY(QDir(folder()).removeRecursively());
-        openWindow();
+        openWithPanel();
         whenDialogOpens<QFileDialog>([package](QFileDialog& dialog) {
             dialog.findChild<QLineEdit*>(u"fileNameEdit"_s)->setText(package);
             static_cast<QDialog&>(dialog).findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Open)->click();
@@ -443,7 +451,7 @@ private Q_SLOTS:
             QVERIFY(library.value().add(many).ok());
         }
         closeWindow();
-        openWindow();
+        openWithPanel();
         QStringList loaded;
         connect(&model(), &MotifModel::thumbnailsNeeded, this, [&](const QStringList& ids) { loaded << ids; });
         QTRY_COMPARE(names().size(), 500);

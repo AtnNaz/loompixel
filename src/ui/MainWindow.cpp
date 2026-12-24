@@ -23,6 +23,7 @@
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QGridLayout>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLocale>
@@ -31,6 +32,8 @@
 #include <QMimeData>
 #include <QPointer>
 #include <QProgressBar>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QScreen>
 #include <QSessionManager>
 #include <QSettings>
@@ -53,7 +56,7 @@ namespace {
 using namespace Qt::StringLiterals;
 
 constexpr int kMaxRecentFiles = 10;
-constexpr int kLayoutVersion = 2; // raise when docks or tool bars change
+constexpr int kLayoutVersion = 3; // raise when docks or tool bars change
 
 QString message(const Error& error) { return engineText(error.message); }
 
@@ -84,6 +87,10 @@ MainWindow::MainWindow(QWidget* parent)
     createPanels();
     createMenus();
     installFeatures(*this);
+    if (auto* layers = findChild<QDockWidget*>(u"panel.layers"_s))
+        layers->raise();
+    if (auto* tool = findChild<QDockWidget*>(u"panel.tool"_s))
+        resizeDocks({tool, m_tabGroups.value(u"colors"_s), m_tabGroups.value(u"design"_s)}, {190, 300, 330}, Qt::Vertical);
     createToolActions();
     createToolBars();
     createStatusBar();
@@ -243,7 +250,14 @@ QDockWidget* MainWindow::addPanel(const QString& id, const QString& title, QWidg
 {
     auto* dock = new QDockWidget(title, this);
     dock->setObjectName(id);
-    dock->setWidget(content);
+    // Scrolling keeps the window usable on small screens: without it, the
+    // panels' heights add up to more than a laptop shows.
+    auto* scroll = new QScrollArea;
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(content);
+    scroll->setMinimumSize(content->minimumSizeHint().width() + scroll->verticalScrollBar()->sizeHint().width(), 60);
+    dock->setWidget(scroll);
     addDockWidget(Qt::RightDockWidgetArea, dock);
     if (!tabGroup.isEmpty()) {
         if (QDockWidget* first = m_tabGroups.value(tabGroup)) {
@@ -277,8 +291,9 @@ QMenu* MainWindow::menu(MenuId id)
 {
     QMenu*& entry = m_menus[static_cast<int>(id)];
     if (!entry) {
-        entry = id == MenuId::Select ? menu(MenuId::Edit)->addMenu(tr("&Select"))
-                                     : menu(MenuId::Design)->addMenu(tr("&Layers"));
+        entry = id == MenuId::Select    ? menu(MenuId::Edit)->addMenu(tr("&Select"))
+            : id == MenuId::Transform ? menu(MenuId::Edit)->addMenu(tr("&Transform"))
+                                      : menu(MenuId::Design)->addMenu(tr("&Layers"));
     }
     entry->menuAction()->setVisible(true);
     return entry;
@@ -346,8 +361,17 @@ void MainWindow::createToolActions()
 {
     auto* bar = new QToolBar(tr("Tools"));
     bar->setObjectName(u"toolbar.tools"_s);
-    bar->setIconSize({24, 24});
+    bar->setIconSize({20, 20});
+    bar->setAllowedAreas(Qt::LeftToolBarArea | Qt::RightToolBarArea);
     addToolBar(Qt::LeftToolBarArea, bar);
+    // Two columns: one would be too long for laptop screens, and the tools at
+    // its end would be hidden.
+    auto* grid = new QWidget;
+    auto* cells = new QGridLayout(grid);
+    cells->setContentsMargins(1, 1, 1, 1);
+    cells->setSpacing(1);
+    bar->addWidget(grid);
+    int cell = 0;
 
     std::vector<const ToolDescriptor*> tools;
     for (const ToolDescriptor& tool : m_editor.tools().all())
@@ -375,11 +399,18 @@ void MainWindow::createToolActions()
         connect(&m_editor, &EditorState::toolChanged, action,
                 [this, action, id = tool->id] { action->setChecked(m_editor.tool().id == id); });
         if (tool->group != previousGroup) {
-            bar->addSeparator();
             menu(MenuId::Tools)->addSeparator();
+            cell += cell % 2; // every group starts a new row
+            cells->setRowMinimumHeight(cell / 2, 5);
+            cell += 2;
             previousGroup = tool->group;
         }
-        bar->addAction(action);
+        auto* button = new QToolButton;
+        button->setDefaultAction(action);
+        button->setAutoRaise(true);
+        button->setIconSize(bar->iconSize());
+        cells->addWidget(button, cell / 2, cell % 2);
+        ++cell;
         menu(MenuId::Tools)->addAction(action);
     }
     menu(MenuId::Tools)->addSeparator();
