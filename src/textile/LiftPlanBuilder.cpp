@@ -3,6 +3,7 @@
 #include "color_operations/ColorTable.h"
 #include "core/Parallel.h"
 #include "rendering/Compositor.h"
+#include "textile/FloatRepair.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -333,6 +334,11 @@ Result<WovenPlan> buildLiftPlan(const DocumentState& state, const TextileData& d
     Result<LiftPlan> plan = LiftPlan::build(weaver.ends(), weaver.picks(), fill, second);
     if (!plan)
         return plan.error();
+    if (!data.bindings.empty() && data.bindingsSize == Size{weaver.ends(), weaver.picks()}) {
+        plan = withBindings(plan.value(), data.bindings, context);
+        if (!plan)
+            return plan.error();
+    }
     return WovenPlan{std::move(plan).value(), weaver.use()};
 }
 

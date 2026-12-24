@@ -10,6 +10,7 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 class QComboBox;
 class QLabel;
@@ -35,6 +36,8 @@ public:
     void fit();
     /// Frames some threads and moves them into the middle.
     void showPlace(const Rect& threads);
+    /// Crossings that get a dot as soon as threads are large enough.
+    void setMarks(std::vector<Point> threads);
     /// The thread crossing at a position of the viewport.
     [[nodiscard]] std::optional<Point> threadsAt(QPointF position) const;
     [[nodiscard]] QPointF positionOf(Point threads) const; ///< middle of the crossing
@@ -43,6 +46,8 @@ Q_SIGNALS:
     void scaleChanged();
     void hovered(std::optional<loom::Point> threads);
     void clicked(loom::Point threads);
+    /// With the control key: the mark of this crossing is to change.
+    void toggled(loom::Point threads);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -76,6 +81,7 @@ private:
     PlanScale m_scale;
     bool m_fitted = true;
     std::optional<Rect> m_place;
+    std::vector<Point> m_marks;
     std::optional<QPointF> m_drag;
     QPointF m_press;
     int m_wheel = 0; ///< turned, but not yet a whole step

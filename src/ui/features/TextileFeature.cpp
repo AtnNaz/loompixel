@@ -9,6 +9,7 @@
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
 #include "ui/features/EdgeStripes.h"
+#include "ui/features/FloatRepairDialog.h"
 #include "ui/features/HarnessDialog.h"
 #include "ui/features/JacquardDialogs.h"
 #include "ui/features/JacquardPanel.h"
@@ -75,10 +76,12 @@ public:
                                           [this] { showPreview(); });
         QAction* fit = host.addAction(MenuId::Textile, u"textile.fitRepeat"_s, Textile::tr("&Fit Size to Weaves…"),
                                       [this] { withPlan([this] { fitRepeat(); }); });
+        QAction* repair = host.addAction(MenuId::Textile, u"textile.repairFloats"_s, Textile::tr("&Repair Long Floats…"),
+                                         [this] { withPlan([this] { repairLongFloats(); }); });
         host.menu(MenuId::Textile)->addSeparator();
         host.addAction(MenuId::Textile, u"textile.export"_s, Textile::tr("&Export for Weaving…"),
                        [this] { withPlan([this] { exportPlan(); }); });
-        for (QAction* action : {check, preview, fit})
+        for (QAction* action : {check, preview, repair, fit})
             m_jacquard->addCheckAction(action);
 
         m_weaveDock = host.addPanel(u"panel.weave"_s, Textile::tr("Weave"), m_weaves, false, u"design"_s);
@@ -205,6 +208,26 @@ private:
         m_preview->show();
         m_preview->raise();
         m_preview->activateWindow();
+    }
+
+    void repairLongFloats()
+    {
+        const QPointer<DocumentSession> session = m_host.currentSession();
+        const TextileWorkspace::JobPtr job = m_workspace->job();
+        if (!session || !job)
+            return;
+        const QPointer<QObject> guard(this);
+        FloatRepairDialog dialog(*m_workspace, session->document().snapshot(), job, m_host.window());
+        if (dialog.exec() != QDialog::Accepted || !guard || !session || session != m_host.currentSession())
+            return;
+        m_workspace->change(dialog.removesAll() ? "Remove Binding Points" : "Repair Long Floats", [&](TextileData& data) {
+            if (dialog.removesAll()) {
+                data.bindings.clear();
+                data.bindingsSize = {};
+            } else {
+                addBindings(data, dialog.points(), {job->plan.ends(), job->plan.picks()});
+            }
+        });
     }
 
     void fitRepeat()

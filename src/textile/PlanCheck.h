@@ -79,10 +79,10 @@ struct FloatRuns {
     };
     int longest = 0;
     std::uint64_t count = 0; ///< longer than the limit
-    std::vector<Run> worst;  ///< at most PlanFloats::kMaxListed of them
+    std::vector<Run> worst;  ///< at most PlanFloats::kMaxListed of them, unless all are asked for
 };
 /// Ends that are set everywhere are left out.
-[[nodiscard]] Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationContext& context = {});
+[[nodiscard]] Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationContext& context = {}, bool all = false);
 
 // ------------------------------------------------------------------ alignment
 

@@ -364,6 +364,11 @@ Status checkTextileData(const TextileData& data)
             || rule.system >= (rule.warp ? data.warpSystems() : data.weftSystems()))
             return invalid("A yarn rule names a thread system that does not exist.");
     }
+    if (data.bindings.size() > TextileData::kMaxBindings || data.bindingsSize.width < 0 || data.bindingsSize.height < 0
+        || std::any_of(data.bindings.begin(), data.bindings.end(), [&](const BindingPoint& point) {
+               return point.end < 0 || point.pick < 0 || point.end >= data.bindingsSize.width || point.pick >= data.bindingsSize.height;
+           }))
+        return invalid("The added binding points are not valid.");
     if (data.harness) {
         if (const Status harness = checkHarnessValues(*data.harness); !harness)
             return harness;

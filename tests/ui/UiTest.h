@@ -96,11 +96,16 @@ protected:
             box->button(button)->click();
         });
     }
-    /// Calls `use` with the modal dialog that is about to open; close it there.
-    static void withNextDialog(std::function<void(QDialog&)> use)
+    /// Calls `use` with the modal dialog that is about to open; close it there. Waits
+    /// for one that opens after some work in the background.
+    static void withNextDialog(std::function<void(QDialog&)> use, int attempts = 1000)
     {
-        QTimer::singleShot(0, qApp, [use = std::move(use)] {
+        QTimer::singleShot(attempts == 1000 ? 0 : 10, qApp, [use = std::move(use), attempts] {
             auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if (!dialog && attempts > 0) {
+                withNextDialog(use, attempts - 1);
+                return;
+            }
             QVERIFY(dialog);
             const QPointer<QDialog> guard = dialog;
             use(*dialog);

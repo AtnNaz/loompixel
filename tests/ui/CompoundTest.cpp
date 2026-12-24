@@ -2,7 +2,9 @@
 
 #include "database/Database.h"
 #include "fileio/ProjectFile.h"
+#include "textile/ClothView.h"
 #include "textile/Harness.h"
+#include "textile/LiftPlanBuilder.h"
 #include "textile/TextileJson.h"
 #include "ui/features/CompoundDialog.h"
 #include "ui/features/JacquardPanel.h"
@@ -243,6 +245,78 @@ private Q_SLOTS:
         QCOMPARE(data(), defaultTextileData(document().state()));
         action("textile.stripes")->trigger();
         QVERIFY(!m_window->findChild<QWidget*>(u"weftStripes"_s));
+    }
+
+    void longFloatsAreRepaired()
+    {
+        TextileData next = data();
+        next.groundWeave = "satin8";
+        next.machine.maxWarpFloat = 4;
+        DocumentState state = document().snapshot();
+        for (int y = 0; y < 100; ++y)
+            state.layers[0].pixels.fillSpan(y, 0, 40, kInk);
+        state.extensions[kTextileExtension] = writeTextileData(next);
+        QVERIFY(document().apply(state, "Weave"));
+        const TextileData before = data();
+        const auto count = [&] { return allLongFloats(buildLiftPlan(document().state(), data()).value().plan, data(), {4, 4, 0, 0}, true).value().size(); };
+        QVERIFY(count() > 1000);
+        withNextDialog([](QDialog& dialog) {
+            auto* ok = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            auto* note = dialog.findChild<QLabel*>(u"repairNote"_s);
+            auto* colors = dialog.findChild<QListWidget*>(u"repairColors"_s);
+            QTRY_VERIFY(ok->isEnabled());
+            QVERIFY(!note->text().contains(u"stay too long"_s));
+            QCOMPARE(dialog.findChild<QTreeWidget*>(u"repairFloats"_s)->topLevelItemCount(), 100);
+            QVERIFY(!dialog.findChild<QPushButton*>(u"repairRemove"_s));
+            // The ink keeps its floats, and that is said.
+            QTRY_COMPARE(colors->count(), 2);
+            const auto items = colors->findItems(QString::fromStdString(toHex(kInk)), Qt::MatchExactly);
+            items.front()->setCheckState(Qt::Checked);
+            QTRY_VERIFY(note->text().contains(u"stay too long"_s));
+            QTRY_VERIFY(ok->isEnabled());
+            auto* view = dialog.findChild<PlanView*>();
+            view->setScale({8, 1});
+            const QImage after = view->grab().toImage();
+            auto* original = dialog.findChild<QPushButton*>(u"repairOriginal"_s);
+            QTest::mousePress(original, Qt::LeftButton);
+            QVERIFY(view->grab().toImage() != after);
+            QTest::mouseRelease(original, Qt::LeftButton);
+            QCOMPARE(view->grab().toImage(), after);
+            ok->click();
+        });
+        action("textile.repairFloats")->trigger();
+        QTRY_VERIFY(!data().bindings.empty());
+        for (const BindingPoint& point : data().bindings)
+            QVERIFY(point.end >= 40);
+        const std::size_t left = count();
+        QVERIFY(left > 0);
+
+        // The rest, one step more; then everything out again.
+        withNextDialog([](QDialog& dialog) {
+            auto* ok = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            QTRY_VERIFY(ok->isEnabled());
+            ok->click();
+        });
+        action("textile.repairFloats")->trigger();
+        QTRY_COMPARE(count(), std::size_t{0});
+        action("edit.undo")->trigger();
+        QCOMPARE(count(), left);
+        withNextDialog([](QDialog& dialog) { dialog.findChild<QPushButton*>(u"repairRemove"_s)->click(); });
+        action("textile.repairFloats")->trigger();
+        QTRY_COMPARE(data(), before);
+
+        // A single mark by hand.
+        action("textile.preview")->trigger();
+        auto* preview = m_window->findChild<JacquardPreviewWindow*>();
+        QTRY_VERIFY(preview->view().threadsAt(preview->view().positionOf({50, 50})).has_value());
+        preview->view().setScale({16, 1});
+        const bool up = buildLiftPlan(document().state(), data()).value().plan.isWarpUp(50, 50);
+        const auto toggle = [&] {
+            QTest::mouseClick(preview->view().viewport(), Qt::LeftButton, Qt::ControlModifier, preview->view().positionOf({50, 50}).toPoint());
+            return !data().bindings.empty();
+        };
+        QTRY_VERIFY(toggle());
+        QCOMPARE(data().bindings, (std::vector<BindingPoint>{{50, 50, !up}}));
     }
 
     void aHarnessIsPlannedAndLookedUp()

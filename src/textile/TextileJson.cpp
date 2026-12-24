@@ -119,7 +119,7 @@ bool needsVersion2(const TextileData& data)
     constexpr std::size_t kMaxGroupsBefore = 1024;
     if (data.warp.size() > kMaxGroupsBefore || data.weft.size() > kMaxGroupsBefore)
         return true;
-    return data.isLayered() || data.warpOrder.size() > 1 || data.weftOrder.size() > 1 || !data.compounds.empty() || !data.yarnRules.empty() || data.harness
+    return data.isLayered() || data.warpOrder.size() > 1 || data.weftOrder.size() > 1 || !data.compounds.empty() || !data.yarnRules.empty() || data.harness || !data.bindings.empty()
         || !data.warpName.empty() || !data.weftName.empty() || data.machine.maxWarpFloatBack > 0
         || data.machine.maxWeftFloatBack > 0;
 }
@@ -414,6 +414,16 @@ std::string writeTextileData(const TextileData& data)
             rules.append(QJsonObject{{u"color"_s, text(toHex(rule.design))}, {u"warp"_s, rule.warp}, {u"system"_s, rule.system},
                                      {u"yarn"_s, text(toHex(rule.yarn))}});
         root.insert(u"yarnRules"_s, rules);
+        if (!data.bindings.empty()) {
+            // One list of numbers: end, pick, 1 for warp up.
+            QJsonArray points;
+            for (const BindingPoint& point : data.bindings) {
+                points.append(point.end);
+                points.append(point.pick);
+                points.append(point.warpUp ? 1 : 0);
+            }
+            root.insert(u"bindings"_s, QJsonObject{{u"ends"_s, data.bindingsSize.width}, {u"picks"_s, data.bindingsSize.height}, {u"points"_s, points}});
+        }
         if (data.harness)
             root.insert(u"harness"_s, harnessToJson(*data.harness));
     }
@@ -476,6 +486,20 @@ Result<TextileData> readTextileData(const std::string& json)
             if (!compoundFromJson(value.toObject(), item))
                 return corrupt();
             data.compounds.push_back(std::move(item));
+        }
+        if (root.contains("bindings"_L1)) {
+            Reader reader(root.object("bindings"_L1));
+            reader.read("ends"_L1, data.bindingsSize.width);
+            reader.read("picks"_L1, data.bindingsSize.height);
+            const QJsonArray points = reader.array("points"_L1);
+            if (!reader.isValid() || points.size() % 3 != 0 || points.size() / 3 > static_cast<qsizetype>(TextileData::kMaxBindings))
+                return corrupt();
+            for (qsizetype i = 0; i < points.size(); i += 3) {
+                const int up = points[i + 2].toInt(-1);
+                if (up != 0 && up != 1)
+                    return corrupt();
+                data.bindings.push_back({points[i].toInt(-1), points[i + 1].toInt(-1), up == 1});
+            }
         }
         if (root.contains("harness"_L1)) {
             Result<HarnessPlan> harness = harnessFromJson(root.object("harness"_L1));

@@ -31,6 +31,14 @@ struct ThreadSystem {
     friend bool operator==(const ThreadSystem&, const ThreadSystem&) = default;
 };
 
+/// A mark of the lift plan that was changed by hand or to shorten a float.
+struct BindingPoint {
+    int end = 0;
+    int pick = 0;
+    bool warpUp = false;
+    friend bool operator==(const BindingPoint&, const BindingPoint&) = default;
+};
+
 /// Which yarn makes a colour of the design visible. With these rules the colours of
 /// the threads can be taken from the design.
 struct YarnRule {
@@ -97,6 +105,7 @@ struct TextileData {
     static constexpr std::size_t kMaxCompounds = 500;
     static constexpr int kMaxShift = 4096;
     static constexpr std::size_t kMaxYarnRules = 8192;
+    static constexpr std::size_t kMaxBindings = 1000000;
 
     double endsPerCm = 40.0; ///< all systems together
     double picksPerCm = 40.0;
@@ -120,6 +129,8 @@ struct TextileData {
     std::vector<DesignWeave> weaves;
     std::vector<CompoundWeave> compounds; ///< every one for all systems of the design
     std::vector<YarnRule> yarnRules;
+    std::vector<BindingPoint> bindings;
+    Size bindingsSize; ///< ends and picks of the plan they belong to; they are not used for another one
     std::optional<HarnessPlan> harness; ///< takes the place of `hooks` and `repeatsAcross`
     MachineProfile machine;
 

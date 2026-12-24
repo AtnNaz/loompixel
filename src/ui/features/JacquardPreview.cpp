@@ -1,5 +1,6 @@
 #include "ui/features/JacquardPreview.h"
 
+#include "textile/FloatRepair.h"
 #include "ui/features/SectionView.h"
 #include "ui/features/TextileWorkspace.h"
 
@@ -102,6 +103,12 @@ void PlanView::setJob(std::shared_ptr<const JacquardJob> job)
         fit();
     }
     updateScrollBars();
+}
+
+void PlanView::setMarks(std::vector<Point> threads)
+{
+    m_marks = std::move(threads);
+    viewport()->update();
 }
 
 void PlanView::setLook(PlanLook look)
@@ -207,6 +214,20 @@ void PlanView::paintEvent(QPaintEvent*)
         m_renderer->render(m_look, m_scale, area, pixels, image.bytesPerLine() / 4);
     image.setDevicePixelRatio(pixelRatio());
     painter.drawImage(QPointF(0, 0), image);
+    constexpr int kDotFrom = 6; // pixels per thread
+    if (!m_marks.empty() && m_scale.pixelsPerThread >= kDotFrom) {
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(Qt::white, 1));
+        painter.setBrush(QColor(220, 40, 40));
+        const double radius = std::max(2.0, m_scale.pixelsPerThread * 0.22 / pixelRatio());
+        const QRectF visible = QRectF(viewport()->rect()).adjusted(-8, -8, 8, 8);
+        for (const Point& mark : m_marks) {
+            if (const QPointF position = positionOf(mark); visible.contains(position))
+                painter.drawEllipse(position, radius, radius);
+        }
+        painter.setRenderHint(QPainter::Antialiasing, false);
+        painter.setBrush(Qt::NoBrush);
+    }
     if (m_place) {
         const double perThread = static_cast<double>(m_scale.pixelsPerThread) / m_scale.threadsPerPixel / pixelRatio();
         const QPointF from = QPointF(corner) / pixelRatio();
@@ -255,8 +276,12 @@ void PlanView::mouseReleaseEvent(QMouseEvent* event)
     viewport()->setCursor(Qt::OpenHandCursor);
     if ((event->position() - m_press).manhattanLength() > 3.0)
         return;
-    if (const std::optional<Point> threads = threadsAt(event->position()))
-        Q_EMIT clicked(*threads);
+    if (const std::optional<Point> threads = threadsAt(event->position())) {
+        if (event->modifiers().testFlag(Qt::ControlModifier))
+            Q_EMIT toggled(*threads);
+        else
+            Q_EMIT clicked(*threads);
+    }
 }
 
 bool PlanView::viewportEvent(QEvent* event)
@@ -346,6 +371,14 @@ JacquardPreviewWindow::JacquardPreviewWindow(TextileWorkspace& workspace, QWidge
         m_place = threads;
         showSection();
     });
+    connect(m_view, &PlanView::toggled, this, [this](Point threads) {
+        const TextileWorkspace::JobPtr job = m_workspace.job();
+        if (!job || !m_workspace.isJobCurrent())
+            return; // the plan that is shown is not the one of the design any more
+        m_workspace.change("Change Lift Mark", [&](TextileData& data) {
+            addBindings(data, {{threads.x, threads.y, !job->plan.isWarpUp(threads.x, threads.y)}}, {job->plan.ends(), job->plan.picks()});
+        });
+    });
     connect(m_view, &PlanView::hovered, this, &JacquardPreviewWindow::showHovered);
 
     m_delay.setSingleShot(true);
@@ -402,7 +435,7 @@ void JacquardPreviewWindow::showHovered(std::optional<Point> threads)
         m_status->setText(text.arg(threads->x + 1).arg(threads->y + 1));
     } else {
         const QLocale locale;
-        m_status->setText(tr("%1 ends × %2 picks. Drag to move, turn the wheel to zoom.")
+        m_status->setText(tr("%1 ends × %2 picks. Drag to move, turn the wheel to zoom. Ctrl+click changes a single lift mark.")
                               .arg(locale.toString(job->plan.ends()), locale.toString(job->plan.picks())));
     }
 }

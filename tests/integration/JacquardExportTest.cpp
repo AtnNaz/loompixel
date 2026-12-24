@@ -407,6 +407,8 @@ TEST(TextileJson, SeveralThreadSystemsSurvive)
     data.compounds.push_back(compound);
     data.groundWeave = "c";
     data.machine.maxWarpFloatBack = 7;
+    data.bindings = {{0, 0, true}, {299, 199, false}};
+    data.bindingsSize = {300, 200};
     data.yarnRules = {{{1, 1, 1, 255}, true, 1, {2, 2, 2, 255}}, {{1, 1, 1, 255}, false, 0, {3, 3, 3, 255}}};
     ASSERT_TRUE(checkTextileData(data).ok());
     const std::string json = writeTextileData(data);
@@ -522,6 +524,9 @@ TEST(TextileJson, RefusesWhatIsNotValid)
              R"({"version": 2, "compounds": [{"id": "a", "name": "a", "crossings": []}]})",
              R"({"version": 2, "compounds": [{"id": "a", "name": "a", "crossings": ["middle"]}]})",
              R"({"version": 2, "compounds": [{"id": "a", "name": "a", "crossings": [{"weave": "plain", "shiftEnds": 1e9}]}]})",
+             R"({"version": 2, "bindings": {"ends": 4, "picks": 4, "points": [1, 2]}})",
+             R"({"version": 2, "bindings": {"ends": 4, "picks": 4, "points": [1, 4, 0]}})",
+             R"({"version": 2, "bindings": {"ends": 4, "picks": 4, "points": [1, 2, 3]}})",
              R"({"version": 1, "machine": []})", R"({"version": 1, "machine": {"hooks": -5}})",
          })
         EXPECT_EQ(readTextileData(text).error().code, ErrorCode::CorruptData) << text;

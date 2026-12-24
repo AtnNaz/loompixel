@@ -36,6 +36,7 @@ struct ThreadScan {
     bool warp = false;
     int faceLimit = 0;
     int backLimit = 0;
+    bool keepAll = false; ///< list every float, not only the worst
     bool onlySet = false; ///< take no notice of cleared marks and of loose threads
     int longestFace = 0;
     int longestBack = 0;
@@ -59,7 +60,7 @@ struct ThreadScan {
         }
         ++count;
         list.push_back({warp, face, warp ? thread : start, warp ? start : thread, length});
-        if (list.size() >= 4 * PlanFloats::kMaxListed)
+        if (!keepAll && list.size() >= 4 * PlanFloats::kMaxListed)
             keepWorst(list, PlanFloats::kMaxListed);
     }
 
@@ -182,7 +183,7 @@ FloatLimits floatLimits(const MachineProfile& machine)
             back(machine.maxWeftFloatBack, machine.maxWeftFloat)};
 }
 
-Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationContext& context)
+Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationContext& context, bool all)
 {
     FloatRuns result;
     std::vector<Float> found;
@@ -194,6 +195,7 @@ Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationConte
         ThreadScan scan;
         scan.warp = true;
         scan.onlySet = true;
+        scan.keepAll = all;
         scan.faceLimit = limit;
         const int column = static_cast<int>(job);
         std::vector<std::uint64_t> lines(static_cast<std::size_t>(blocks) * kSide);
@@ -208,7 +210,8 @@ Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationConte
         result.longest = std::max(result.longest, scan.longestFace);
         result.count += scan.count;
         found.insert(found.end(), scan.list.begin(), scan.list.end());
-        keepWorst(found, PlanFloats::kMaxListed);
+        if (!all)
+            keepWorst(found, PlanFloats::kMaxListed);
     });
     if (context.isCancelled())
         return cancelledError();
@@ -441,6 +444,15 @@ std::vector<Finding> checkPlan(const DocumentState& state, const TextileData& da
                           "the top and bottom edges.",
                "Together the weaves repeat only after more than 32768 picks. They break at the top and bottom edges.",
                Rect{0, plan.picks() - 1, plan.ends(), 1});
+    }
+
+    if (!data.bindings.empty()) {
+        if (data.bindingsSize == Size{plan.ends(), plan.picks()})
+            add(Severity::Info, "%1 binding points were added to the weaves. They stay where they are when the design changes.",
+                {number(static_cast<std::int64_t>(data.bindings.size()))});
+        else
+            add(Severity::Warning, "The %1 binding points that were added belong to a cloth of another size and are not used.",
+                {number(static_cast<std::int64_t>(data.bindings.size()))});
     }
 
     // Floats.

@@ -449,6 +449,8 @@ QWidget* JacquardPanel::createMachinePage()
         box->setObjectName(name);
         box->setRange(0, TextileData::kMaxHooks);
         box->setSpecialValueText(tr("not checked"));
+        if (field == &MachineProfile::maxWarpFloatBack || field == &MachineProfile::maxWeftFloatBack)
+            box->setSpecialValueText(tr("as on the face"));
         bindInteger(box, "Change Machine Profile", [field](TextileData& data) -> int& { return data.machine.*field; });
         form->addRow(label, box);
     };
@@ -466,6 +468,8 @@ QWidget* JacquardPanel::createMachinePage()
     real(u"machineWidth"_s, tr("Working width in cm:"), &MachineProfile::workingWidthCm, 10000.0);
     integer(u"machineWarpFloat"_s, tr("Longest warp float:"), &MachineProfile::maxWarpFloat);
     integer(u"machineWeftFloat"_s, tr("Longest weft float:"), &MachineProfile::maxWeftFloat);
+    integer(u"machineWarpFloatBack"_s, tr("Longest warp float on the back:"), &MachineProfile::maxWarpFloatBack);
+    integer(u"machineWeftFloatBack"_s, tr("Longest weft float on the back:"), &MachineProfile::maxWeftFloatBack);
     integer(u"machineWarpColors"_s, tr("Warp colours:"), &MachineProfile::maxWarpColors);
     integer(u"machineWeftColors"_s, tr("Weft colours (selectors):"), &MachineProfile::maxWeftColors);
     real(u"machineMinEnds"_s, tr("Fewest ends per cm:"), &MachineProfile::minEndsPerCm, TextileData::kMaxDensity);

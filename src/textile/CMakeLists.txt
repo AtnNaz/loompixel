@@ -4,6 +4,7 @@ loom_add_module(textile
         textile/ClothView.cpp textile/ClothView.h
         textile/CompoundWeave.cpp textile/CompoundWeave.h
         textile/CrossSection.cpp textile/CrossSection.h
+        textile/FloatRepair.cpp textile/FloatRepair.h
         textile/Harness.cpp textile/Harness.h
         textile/HarnessLift.cpp textile/HarnessLift.h
         textile/JacquardExporter.cpp textile/JacquardExporter.h

@@ -6,6 +6,7 @@
 #include <bit>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 #include <tuple>
 #include <utility>
 
@@ -298,6 +299,39 @@ void ClothView::render(ClothSide side, PlanScale scale, const Rect& area, Rgba8*
             }
         }
     });
+}
+
+Result<std::vector<Float>> allLongFloats(const LiftPlan& plan, const TextileData& data, const FloatLimits& limits, bool warp,
+                                         const OperationContext& context)
+{
+    std::vector<Float> list;
+    std::optional<LiftPlan> across;
+    if (!warp) {
+        Result<LiftPlan> built = turned(plan, context);
+        if (!built)
+            return built.error();
+        across = std::move(built).value();
+    }
+    const LiftPlan& threads = warp ? plan : *across;
+    const ThreadCells cells = warp ? ThreadCells(data.weftOrder, data.weftSystems()) : ThreadCells(data.warpOrder, data.warpSystems());
+    for (const int thread : neverBound(threads, warp ? data.weftOrder : data.warpOrder, cells.systems()))
+        list.push_back({warp, threads.isWarpUp(thread, 0) == warp, warp ? thread : 0, warp ? 0 : thread, threads.picks()});
+    for (const bool face : {true, false}) {
+        const int limit = warp ? (face ? limits.warpFace : limits.warpBack) : (face ? limits.weftFace : limits.weftBack);
+        if (limit == 0)
+            continue;
+        const Result<LiftPlan> side = sidePlan(threads, cells, face == warp, context);
+        if (!side)
+            return side.error();
+        const Result<FloatRuns> runs = longRuns(side.value(), limit, context, true);
+        if (!runs)
+            return runs.error();
+        for (const FloatRuns::Run& run : runs.value().worst) {
+            const int start = cells.threadAt(run.start, 0);
+            list.push_back({warp, face, warp ? run.thread : start, warp ? start : run.thread, run.length});
+        }
+    }
+    return list;
 }
 
 Result<PlanFloats> analyseLayeredFloats(const LiftPlan& plan, const TextileData& data, const FloatLimits& limits,
