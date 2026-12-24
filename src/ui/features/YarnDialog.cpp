@@ -413,7 +413,7 @@ void YarnDialog::showThreads()
         const YarnLink* link = m_set.linkOf(thread.color);
         QPixmap swatch(16, 16);
         swatch.fill(toQColor(thread.color));
-        auto* color = new QTableWidgetItem(swatch, QString::fromStdString(toHex(thread.color)));
+        auto* color = new QTableWidgetItem(swatch, thread.label);
         auto* use = new QTableWidgetItem(thread.use);
         for (QTableWidgetItem* item : {color, use})
             item->setFlags(Qt::ItemIsEnabled);

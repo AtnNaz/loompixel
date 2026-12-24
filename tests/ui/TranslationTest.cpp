@@ -6,6 +6,7 @@
 #include "ui/HelpWindow.h"
 #include "ui/Translation.h"
 #include "ui/UiTest.h"
+#include "ui/features/TextileWorkspace.h"
 
 #include <QHash>
 #include <QLayout>
@@ -43,6 +44,19 @@ private Q_SLOTS:
         QCOMPARE(shownName("Background selection"), u"Zemin seçimi"_s);
         for (const char* own : {"Layer", "Layer one", "Yaprak", "Background 2x", "", "copy"})
             QCOMPARE(shownName(own), QString::fromUtf8(own));
+    }
+
+    void coloursHaveNames()
+    {
+        Palette palette;
+        palette.entries = {{{28, 43, 79, 255}, "Lacivert"}, {{1, 2, 3, 255}, "#010203"}, {{255, 255, 255, 255}, "White"}};
+        QCOMPARE(colorLabel(palette, {28, 43, 79, 255}), u"Lacivert (#1C2B4F)"_s);
+        QCOMPARE(colorLabel(palette, {1, 2, 3, 255}), u"#010203"_s);
+        QCOMPARE(colorLabel(palette, {9, 9, 9, 255}), u"#090909"_s);
+        QCOMPARE(colorLabel(palette, kWhite), u"Beyaz (#FFFFFF)"_s);
+        const Finding finding{Severity::Error, "No frame has the yarn %2 where the colour %1 needs it: %3 tufts.", {"#1C2B4F", "#090909", "12.5"}, {}};
+        QVERIFY(findingText(finding, &palette).startsWith(u"Lacivert (#1C2B4F)"_s));
+        QVERIFY(findingText(finding).startsWith(u"#1C2B4F"_s));
     }
 
     void formulas()

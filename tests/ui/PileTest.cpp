@@ -117,7 +117,7 @@ private Q_SLOTS:
             press(dialog, "pileFrameAdd");
             press(dialog, "pileFrameAdd");
             auto* yarn = child<QComboBox>(dialog, "pileGroupYarn");
-            const int blue = yarn->findText(QString::fromStdString(toHex(kBlue)));
+            const int blue = yarn->findData(QString::fromStdString(toHex(kBlue)));
             QVERIFY(blue >= 0);
             yarn->setCurrentIndex(blue);
             Q_EMIT yarn->activated(blue);
@@ -138,7 +138,7 @@ private Q_SLOTS:
                 Q_EMIT box->activated(index);
                 QCoreApplication::processEvents();
             };
-            choose("pileYarn", child<QComboBox>(dialog, "pileYarn0")->findText(QString::fromStdString(toHex(kBlue))));
+            choose("pileYarn", child<QComboBox>(dialog, "pileYarn0")->findData(QString::fromStdString(toHex(kBlue))));
             QTRY_COMPARE(child<QComboBox>(dialog, (QByteArray("pileFrame") + QByteArray::number(row)).constData())->count(), 3);
             choose("pileFrame", 2);
             choose("pileKind", 1);
@@ -156,7 +156,7 @@ private Q_SLOTS:
             auto* look = child<QComboBox>(dialog, "pileLook");
             auto* view = dialog.findChild<PileView*>();
             view->fit();
-            choose("pileYarn", child<QComboBox>(dialog, "pileYarn0")->findText(QString::fromStdString(toHex(kWhite))));
+            choose("pileYarn", child<QComboBox>(dialog, "pileYarn0")->findData(QString::fromStdString(toHex(kWhite))));
             choose("pileFrame", 0);
             QTRY_VERIFY(!says(dialog, u"most similar"_s));
             QTest::qWait(250);

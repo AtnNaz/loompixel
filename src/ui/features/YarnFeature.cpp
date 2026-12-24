@@ -7,6 +7,7 @@
 #include "ui/CanvasView.h"
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
+#include "ui/GeneratedNames.h"
 #include "ui/features/Features.h"
 #include "ui/features/YarnDialog.h"
 
@@ -28,14 +29,14 @@ struct Yarns {
 };
 
 /// The colours of all warp and weft threads.
-std::vector<YarnDialog::Thread> threadsOf(const TextileData& data)
+std::vector<YarnDialog::Thread> threadsOf(const TextileData& data, const Palette& palette)
 {
     std::vector<YarnDialog::Thread> threads;
     const auto add = [&](const std::vector<ThreadGroup>& groups, const QString& use) {
         for (const ThreadGroup& group : groups) {
             const auto known = std::find_if(threads.begin(), threads.end(), [&](const YarnDialog::Thread& t) { return t.color == group.color; });
             if (known == threads.end() && threads.size() < YarnSet::kMaxLinks)
-                threads.push_back({group.color, use});
+                threads.push_back({group.color, use, colorLabel(palette, group.color)});
             else if (known != threads.end() && !known->use.contains(use))
                 known->use += u", "_s + use;
         }
@@ -102,7 +103,7 @@ void editYarns(FeatureHost& host)
         set = YarnSet{};
     }
     const QPointer<QWidget> window = host.window();
-    YarnDialog dialog(std::move(set).value(), threadsOf(data.value()), host.lastDirectory(), host.window());
+    YarnDialog dialog(std::move(set).value(), threadsOf(data.value(), session->document().state().palette), host.lastDirectory(), host.window());
     if (dialog.exec() != QDialog::Accepted || !window || !session || session != host.currentSession())
         return;
     if (session->isBusy()) {

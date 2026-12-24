@@ -6,6 +6,7 @@
 #include "ui/CanvasView.h"
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
+#include "ui/GeneratedNames.h"
 
 #include <QRegularExpression>
 #include <QLocale>
@@ -295,7 +296,7 @@ QString boundedName(const QString& text)
     return name;
 }
 
-QString findingText(const Finding& finding)
+QString findingText(const Finding& finding, const Palette* palette)
 {
     std::vector<std::string> values = finding.values;
     // The engine writes numbers with a point.
@@ -303,6 +304,8 @@ QString findingText(const Finding& finding)
     for (std::string& value : values) {
         if (QString text = QString::fromStdString(value); number.match(text).hasMatch())
             value = text.replace(u'.', QLocale().decimalPoint()).toStdString();
+        else if (const std::optional<Rgba8> color = palette && value.starts_with('#') ? colorFromHex(value) : std::nullopt)
+            value = colorLabel(*palette, *color).toStdString();
     }
     return QString::fromStdString(describe({finding.severity, engineText(finding.text).toStdString(), values, finding.place}));
 }

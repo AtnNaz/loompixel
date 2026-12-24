@@ -116,7 +116,8 @@ void selectWeave(QComboBox& box, const std::string& id);
 
 /// A name as the data may hold it: one line, not too long.
 [[nodiscard]] QString boundedName(const QString& text);
-[[nodiscard]] QString findingText(const Finding& finding);
+/// With a palette, colours are shown with their names.
+[[nodiscard]] QString findingText(const Finding& finding, const Palette* palette = nullptr);
 [[nodiscard]] QString newWeaveId();
 /// The id of a preset or a weave of `data` with this draft. If there is none, one
 /// is added under the name.

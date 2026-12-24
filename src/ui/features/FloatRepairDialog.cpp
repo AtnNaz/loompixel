@@ -4,6 +4,7 @@
 #include "textile/ClothView.h"
 #include "ui/ColorPanel.h"
 #include "ui/EngineText.h"
+#include "ui/GeneratedNames.h"
 #include "ui/features/JacquardPreview.h"
 #include "ui/features/TextileWorkspace.h"
 
@@ -174,7 +175,8 @@ void FloatRepairDialog::listColors()
                     continue;
                 QPixmap pixmap(16, 16);
                 pixmap.fill(toQColor(entry.color));
-                auto* item = new QListWidgetItem(pixmap, QString::fromStdString(toHex(entry.color)), m_colors);
+                auto* item = new QListWidgetItem(pixmap, colorLabel(m_design.palette, entry.color), m_colors);
+                item->setData(Qt::UserRole, QString::fromStdString(toHex(entry.color)));
                 item->setCheckState(Qt::Unchecked);
             }
         });
@@ -207,7 +209,7 @@ void FloatRepairDialog::calculate()
     options.selectionOnly = m_selection->isChecked();
     for (int i = 0; i < m_colors->count(); ++i) {
         if (m_colors->item(i)->checkState() == Qt::Checked)
-            options.keepColors.push_back(*colorFromHex(m_colors->item(i)->text().toStdString()));
+            options.keepColors.push_back(*colorFromHex(m_colors->item(i)->data(Qt::UserRole).toString().toStdString()));
     }
     if (!m_all->isChecked())
         options.only = chosen();

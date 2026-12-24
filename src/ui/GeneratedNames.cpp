@@ -1,5 +1,7 @@
 #include "ui/GeneratedNames.h"
 
+#include "ui/EngineText.h"
+
 #include <QCoreApplication>
 #include <QRegularExpression>
 
@@ -38,6 +40,16 @@ QString shownName(const std::string& name)
     if (text == u"Reduced colours"_s)
         return Names::tr("Reduced colours");
     return text;
+}
+
+QString colorLabel(const Palette& palette, Rgba8 color)
+{
+    using namespace Qt::StringLiterals;
+    color.a = 255;
+    const QString code = QString::fromStdString(toHex(color));
+    const auto index = palette.indexOf(color);
+    const QString name = index ? engineText(palette.entries[*index].name).simplified() : QString();
+    return name.isEmpty() || name == code ? code : u"%1 (%2)"_s.arg(name, code);
 }
 
 } // namespace loom::ui

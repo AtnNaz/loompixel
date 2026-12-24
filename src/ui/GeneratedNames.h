@@ -1,5 +1,7 @@
 #pragma once
 
+#include "colors/Palette.h"
+
 #include <QString>
 
 #include <string>
@@ -11,5 +13,9 @@ namespace loom::ui {
 /// Only for showing: the design keeps the English name, so that it does not depend on
 /// the language it was made in.
 [[nodiscard]] QString shownName(const std::string& name);
+
+/// A colour with the name it has in a palette, such as "Indigo (#223A66)"; the code
+/// alone if it has none. Opacity makes no difference.
+[[nodiscard]] QString colorLabel(const Palette& palette, Rgba8 color);
 
 } // namespace loom::ui

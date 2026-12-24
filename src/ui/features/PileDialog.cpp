@@ -2,6 +2,7 @@
 
 #include "ui/ColorPanel.h"
 #include "ui/EngineText.h"
+#include "ui/GeneratedNames.h"
 #include "ui/features/TextileWorkspace.h"
 
 #include <QCheckBox>
@@ -474,7 +475,7 @@ void PileDialog::fillYarns(QComboBox& box, std::optional<Rgba8> chosen) const
     const QSignalBlocker blocker(box);
     box.clear();
     for (const Rgba8 color : knownYarns())
-        box.addItem(swatch(color), hexOf(color), hexOf(color));
+        box.addItem(swatch(color), colorLabel(m_design.palette, color), hexOf(color));
     box.addItem(tr("Other colour…"));
     if (chosen)
         box.setCurrentIndex(box.findData(hexOf(*chosen)));
@@ -508,7 +509,7 @@ void PileDialog::showFrame()
         if (m_name->text() != QString::fromStdString(frame.name))
             m_name->setText(QString::fromStdString(frame.name));
         for (std::size_t i = 0; i < std::min(frame.colors.size(), kMaxListedGroups); ++i)
-            new QListWidgetItem(swatch(frame.colors[i].color), tr("%1 × %2").arg(frame.colors[i].count).arg(hexOf(frame.colors[i].color)), m_groups);
+            new QListWidgetItem(swatch(frame.colors[i].color), tr("%1 × %2").arg(frame.colors[i].count).arg(colorLabel(m_design.palette, frame.colors[i].color)), m_groups);
         if (frame.colors.size() > kMaxListedGroups) {
             auto* more = new QListWidgetItem(tr("… and %1 more groups").arg(frame.colors.size() - kMaxListedGroups), m_groups);
             more->setFlags(Qt::NoItemFlags);
@@ -606,7 +607,7 @@ void PileDialog::showColors()
     for (int row = 0; row < m_colors->rowCount(); ++row) {
         const Rgba8 design = m_designColors[static_cast<std::size_t>(row)];
         const PileRule rule = m_carpet.ruleFor(design);
-        auto* name = new QTableWidgetItem(swatch(design), hexOf(design));
+        auto* name = new QTableWidgetItem(swatch(design), colorLabel(m_design.palette, design));
         name->setFlags(Qt::ItemIsEnabled);
         m_colors->setItem(row, DesignColumn, name);
         const auto edit = [this, design](auto change) {
@@ -862,7 +863,7 @@ void PileDialog::showOutcome(Outcome outcome)
         const auto icon = finding.severity == Severity::Error ? QStyle::SP_MessageBoxCritical
             : finding.severity == Severity::Warning           ? QStyle::SP_MessageBoxWarning
                                                               : QStyle::SP_MessageBoxInformation;
-        auto* item = new QListWidgetItem(style()->standardIcon(icon), findingText(finding), m_findings);
+        auto* item = new QListWidgetItem(style()->standardIcon(icon), findingText(finding, &m_design.palette), m_findings);
         if (finding.place)
             item->setData(Qt::UserRole, QRect(finding.place->x, finding.place->y, finding.place->width, finding.place->height));
     }

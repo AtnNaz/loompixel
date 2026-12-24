@@ -4,6 +4,7 @@
 #include "ui/CanvasView.h"
 #include "ui/ColorPanel.h"
 #include "ui/EngineText.h"
+#include "ui/GeneratedNames.h"
 #include "ui/FeatureHost.h"
 #include "ui/features/CompoundDialog.h"
 #include "ui/features/TextileWorkspace.h"
@@ -667,6 +668,8 @@ void JacquardPanel::showColors()
             item->setSelected(selected.contains(key + u'.'));
             return item;
         };
+        const Palette palette = m_workspace.session() ? m_workspace.session()->document().state().palette : Palette{};
+        const auto named = [&palette](Rgba8 color) { return colorLabel(palette, color); };
         if (m_workspace.session())
             add(tr("Ground"), {}, {}, data.groundWeave);
         std::size_t listed = 0;
@@ -675,7 +678,7 @@ void JacquardPanel::showColors()
             if (listed++ >= kMaxListedColors && !assignment)
                 continue;
             const double share = 100.0 * static_cast<double>(entry.pixels) / total;
-            add(hexOf(entry.color), hexOf(entry.color), locale.toString(share, 'f', share < 0.1 ? 3 : 1) + u" %"_s,
+            add(named(entry.color), hexOf(entry.color), locale.toString(share, 'f', share < 0.1 ? 3 : 1) + u" %"_s,
                 assignment ? assignment->weave : std::string())
                 ->setIcon(0, swatch(entry.color));
         }
@@ -683,7 +686,7 @@ void JacquardPanel::showColors()
             const bool occurs = std::any_of(m_counts.colors.begin(), m_counts.colors.end(),
                                             [&](const ColorCount& count) { return count.color == entry.color; });
             if (!occurs)
-                add(hexOf(entry.color), hexOf(entry.color), tr("not used"), entry.weave)->setIcon(0, swatch(entry.color));
+                add(named(entry.color), hexOf(entry.color), tr("not used"), entry.weave)->setIcon(0, swatch(entry.color));
         }
         m_colorNote->setText(m_counts.colors.size() > kMaxListedColors
                                  ? tr("The design has %1 colours; only the most frequent ones are listed. Reduce the colours "
@@ -825,7 +828,7 @@ void JacquardPanel::showJob()
     m_shown = job;
     for (const Finding& finding : added) {
         auto* item = new QTreeWidgetItem(m_findings);
-        const QString text = findingText(finding);
+        const QString text = findingText(finding, m_workspace.session() ? &m_workspace.session()->document().state().palette : nullptr);
         item->setText(0, text);
         item->setToolTip(0, finding.place ? text + u'\n' + tr("Click to see the place.") : text);
         item->setIcon(0, style()->standardIcon(finding.severity == Severity::Error ? QStyle::SP_MessageBoxCritical

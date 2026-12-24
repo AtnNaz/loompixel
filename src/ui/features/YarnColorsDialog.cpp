@@ -2,6 +2,7 @@
 
 #include "ui/ColorPanel.h"
 #include "ui/EngineText.h"
+#include "ui/GeneratedNames.h"
 #include "ui/features/TextileWorkspace.h"
 #include "ui/features/ThreadSystemsEdit.h"
 
@@ -159,7 +160,7 @@ void YarnColorsDialog::showRules()
         const Rgba8 design = m_colors[row];
         auto* item = new QTreeWidgetItem(m_table);
         item->setIcon(DesignColumn, swatch(design));
-        item->setText(DesignColumn, QString::fromStdString(toHex(design)));
+        item->setText(DesignColumn, colorLabel(m_design.palette, design));
         item->setText(ShareColumn, locale.toString(m_shares[row], 'f', 1) + u" %"_s);
         for (const bool warp : {false, true}) {
             auto* systems = new QComboBox;
@@ -174,7 +175,7 @@ void YarnColorsDialog::showRules()
                 systems->setCurrentIndex(rule ? rule->system + 1 : 0);
                 yarn->setEnabled(rule);
                 yarn->setIcon(rule ? swatch(rule->yarn) : QIcon());
-                yarn->setText(rule ? QString::fromStdString(toHex(rule->yarn)) : QString());
+                yarn->setText(rule ? colorLabel(m_design.palette, rule->yarn) : QString());
             };
             show();
             connect(systems, &QComboBox::activated, this, [this, design, warp, show](int index) {

@@ -34,6 +34,7 @@ public:
     struct Thread {
         Rgba8 color;
         QString use;
+        QString label; ///< name and code of the colour
     };
     YarnDialog(YarnSet set, std::vector<Thread> threads, const QString& directory, QWidget* parent);
     ~YarnDialog() override;
