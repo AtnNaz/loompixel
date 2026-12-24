@@ -27,6 +27,7 @@
 #include <QMimeData>
 #include <QPointer>
 #include <QProgressBar>
+#include <QScreen>
 #include <QSessionManager>
 #include <QSettings>
 #include <QStandardPaths>
@@ -69,7 +70,8 @@ MainWindow::MainWindow(QWidget* parent)
     m_tabs->setDocumentMode(true);
     m_tabs->setTabsClosable(true);
     setCentralWidget(m_tabs);
-    resize(1360, 860);
+    // Leaves room for the window frame on small laptop screens.
+    resize(QSize(1360, 860).boundedTo(screen()->availableSize() - QSize(16, 48)));
 
     createActions();
     createPanels();
@@ -610,9 +612,10 @@ void MainWindow::confirmClose(DocumentSession* session, std::function<void(bool)
     switch (box.exec()) {
     case QMessageBox::Save:
         save(session, [this, session, done = std::move(done)](bool saved) {
-            // The design stays editable while it is being saved. Ask again
-            // rather than lose what was drawn in the meantime.
-            if (saved && session->document().isModified())
+            // The design stays editable while it is being saved. Check again,
+            // which also ends a stroke that is still being drawn, rather than
+            // lose the work done in the meantime.
+            if (saved)
                 confirmClose(session, done);
             else
                 done(saved);

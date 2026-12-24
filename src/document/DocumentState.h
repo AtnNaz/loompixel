@@ -15,6 +15,10 @@ namespace loom {
 /// Largest canvas side, in pixels.
 inline constexpr int kMaxCanvasDimension = 32768;
 
+/// Whether the tile tables of all layers together stay within 256 MB. Even an
+/// empty layer needs a table entry for every tile.
+[[nodiscard]] bool fitsTileBudget(Size canvas, std::size_t layerCount);
+
 using LayerId = std::uint64_t;
 
 enum class BlendMode { Normal };

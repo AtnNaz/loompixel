@@ -3,8 +3,10 @@
 #include "core/Logger.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QLockFile>
 #include <QStandardPaths>
 
@@ -47,6 +49,12 @@ void installApplicationLog()
             const QString previous = directory.filePath(QStringLiteral("loompixel.previous.log"));
             QFile::remove(previous);
             QFile::rename(current, previous);
+            // Left behind by instances that ran next to an earlier owner.
+            const QDateTime limit = QDateTime::currentDateTimeUtc().addDays(-7);
+            for (const QFileInfo& old : directory.entryInfoList({QStringLiteral("loompixel.*.log")}, QDir::Files)) {
+                if (old.lastModified() < limit && old.filePath() != previous)
+                    QFile::remove(old.filePath());
+            }
         } else {
             current = directory.filePath(QStringLiteral("loompixel.%1.log").arg(QCoreApplication::applicationPid()));
         }

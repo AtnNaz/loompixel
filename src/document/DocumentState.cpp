@@ -4,6 +4,13 @@
 
 namespace loom {
 
+bool fitsTileBudget(Size canvas, std::size_t layerCount)
+{
+    constexpr std::int64_t kMaxTileSlots = std::int64_t{16} * 1024 * 1024;
+    const auto tilesAlong = [](int pixels) { return std::int64_t{(pixels + kTileSize - 1) / kTileSize}; };
+    return tilesAlong(canvas.width) * tilesAlong(canvas.height) * static_cast<std::int64_t>(layerCount) <= kMaxTileSlots;
+}
+
 const Layer* DocumentState::findLayer(LayerId id) const
 {
     const auto it = std::find_if(layers.begin(), layers.end(), [id](const Layer& l) { return l.id == id; });

@@ -8,7 +8,8 @@ if(WIN32 OR APPLE)
     # Runs windeployqt or macdeployqt at install time.
     set(deploy_options "")
     if(WIN32)
-        set(deploy_options DEPLOY_TOOL_OPTIONS --no-translations)
+        # Direct3D and the CPU canvas make the 20 MB software OpenGL needless.
+        set(deploy_options DEPLOY_TOOL_OPTIONS --no-opengl-sw)
     endif()
     qt_generate_deploy_app_script(
         TARGET loompixel

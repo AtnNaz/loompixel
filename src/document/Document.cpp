@@ -280,6 +280,9 @@ bool Document::resizeCanvas(Size size, Point offset)
         return false;
     if (size == m_state.size && offset == Point{})
         return false;
+    // The same limit as for loading: whatever can be saved can be opened again.
+    if (!fitsTileBudget(size, m_state.layers.size()))
+        return false;
 
     ResizeCanvasCommand::Version before{m_state.size, {}};
     ResizeCanvasCommand::Version after{size, {}};

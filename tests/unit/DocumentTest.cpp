@@ -172,6 +172,8 @@ TEST(Document, RejectsInvalidValues)
     EXPECT_FALSE(document.resizeCanvas({0, 10}, {}));
     EXPECT_FALSE(document.resizeCanvas({kMaxCanvasDimension + 1, 10}, {}));
     EXPECT_FALSE(document.resizeCanvas({200, 200}, {}));
+    EXPECT_TRUE(fitsTileBudget({kMaxCanvasDimension, kMaxCanvasDimension}, 256));
+    EXPECT_FALSE(fitsTileBudget({kMaxCanvasDimension, kMaxCanvasDimension}, 257));
     DesignProperties properties;
     properties.pixelsPerInchX = 0.0;
     EXPECT_FALSE(document.setProperties(properties, "x"));

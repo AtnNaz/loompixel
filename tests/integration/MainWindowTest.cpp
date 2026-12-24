@@ -239,6 +239,30 @@ private Q_SLOTS:
         QCOMPARE(pixel(20, 40), kInk);
     }
 
+    void aStrokeHeldDuringAClosingSaveIsNotLost()
+    {
+        const QTemporaryDir directory;
+        m_window->currentSession()->setFilePath(directory.filePath(u"held.loompixel"_s));
+        drag({10, 20}, {30, 20});
+        answerNextQuestion(QMessageBox::Save);
+        action("file.close")->trigger();
+        QVERIFY(m_window->currentSession()->isSaving());
+        QTest::mousePress(&viewport(), Qt::LeftButton, {}, at(10, 60));
+        bool askedAgain = false;
+        QTimer watcher;
+        connect(&watcher, &QTimer::timeout, this, [&] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                askedAgain = true;
+                box->button(QMessageBox::Cancel)->click();
+            }
+        });
+        watcher.start(5);
+        QTRY_VERIFY(askedAgain);
+        QVERIFY(m_window->currentSession());
+        QCOMPARE(pixel(10, 60), kInk);
+        QTest::mouseRelease(&viewport(), Qt::LeftButton, {}, at(10, 60));
+    }
+
     void cancellingQuitKeepsEveryDocument()
     {
         drag({10, 20}, {30, 20});
