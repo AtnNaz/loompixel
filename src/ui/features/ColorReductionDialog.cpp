@@ -123,11 +123,14 @@ QWidget* ColorReductionDialog::createOptions()
 {
     m_method = new QComboBox;
     m_method->setObjectName(u"method"_s);
+    // The first one is meant for what this program is for: designs made of yarns.
+    m_method->addItem(tr("Clearly different colours, for yarns"), u"distinct"_s);
     m_method->addItem(tr("Smallest visible difference"), u"kMeans"_s);
     m_method->addItem(tr("Even spread of colours"), u"medianCut"_s);
     m_method->addItem(tr("Palette of the design"), u"palette"_s);
     m_method->setItemData(0, tr("k-means clustering in Lab"), Qt::ToolTipRole);
-    m_method->setItemData(1, tr("Median cut: keeps rare but distinct colours better"), Qt::ToolTipRole);
+    m_method->setItemData(m_method->findData(u"distinct"_s), tr("Large areas with noise stay one colour; small areas of another colour keep theirs"), Qt::ToolTipRole);
+    m_method->setItemData(m_method->findData(u"medianCut"_s), tr("Median cut: keeps rare but distinct colours better"), Qt::ToolTipRole);
     m_preset = new QComboBox;
     m_preset->setObjectName(u"preset"_s);
     for (const int preset : kPresets)
@@ -303,7 +306,9 @@ void ColorReductionDialog::calculate()
     QuantizeRequest request;
     const QString method = m_method->currentData().toString();
     const bool given = method == u"palette";
-    request.method = method == u"medianCut" ? QuantizeMethod::MedianCut : QuantizeMethod::KMeans;
+    request.method = method == u"medianCut" ? QuantizeMethod::MedianCut
+        : method == u"distinct"             ? QuantizeMethod::Distinct
+                                            : QuantizeMethod::KMeans;
     request.count = static_cast<std::size_t>(m_count->value());
     request.existingColorsOnly = m_existing->isChecked();
 

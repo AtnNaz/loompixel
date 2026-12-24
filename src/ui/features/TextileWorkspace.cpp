@@ -7,6 +7,8 @@
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
 
+#include <QRegularExpression>
+#include <QLocale>
 #include <QComboBox>
 #include <QPainter>
 #include <QPixmap>
@@ -295,8 +297,14 @@ QString boundedName(const QString& text)
 
 QString findingText(const Finding& finding)
 {
-    return QString::fromStdString(
-        describe({finding.severity, engineText(finding.text).toStdString(), finding.values, finding.place}));
+    std::vector<std::string> values = finding.values;
+    // The engine writes numbers with a point.
+    static const QRegularExpression number(u"^-?\\d+\\.\\d+$"_s);
+    for (std::string& value : values) {
+        if (QString text = QString::fromStdString(value); number.match(text).hasMatch())
+            value = text.replace(u'.', QLocale().decimalPoint()).toStdString();
+    }
+    return QString::fromStdString(describe({finding.severity, engineText(finding.text).toStdString(), values, finding.place}));
 }
 
 std::string weaveIdFor(const Weave& draft, TextileData& data, const QString& name)

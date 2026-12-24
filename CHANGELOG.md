@@ -22,6 +22,7 @@
 
 **Drawing**
 
+- Colour reduction to clearly different colours, for scans of carpets and cloths
 - Protected colours, gradients also with nothing but the given colours, kaleidoscope,
   resizing that keeps borders, resizing with smooth outlines and no new colours
 

@@ -244,6 +244,72 @@ Groups kMeans(const std::vector<Sample>& points, std::size_t count, const std::v
     return groups;
 }
 
+/// Joins groups until `count` are left. The first `fixed` groups keep their places and
+/// are not joined with each other. Two groups are joined early if they look alike or if
+/// one of them is hardly there: size counts, but far less than in k-means, where it
+/// makes two of one noisy area before it notices a small one of another colour.
+Groups joined(const std::vector<Sample>& points, Groups groups, std::size_t count, const std::vector<Vector3>& fixed)
+{
+    const std::size_t before = static_cast<std::size_t>(*std::max_element(groups.begin(), groups.end())) + 1;
+    std::vector<Sample> centers(std::max(before, fixed.size()));
+    double total = 0.0;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        Sample& center = centers[groups[i]];
+        center.weight += points[i].weight;
+        total += points[i].weight;
+        for (std::size_t axis = 0; axis < 3; ++axis)
+            center.position[axis] += points[i].position[axis] * points[i].weight;
+    }
+    std::vector<std::size_t> target(centers.size());
+    std::iota(target.begin(), target.end(), std::size_t{0});
+    std::vector<std::size_t> alive;
+    for (std::size_t c = 0; c < centers.size(); ++c) {
+        for (double& v : centers[c].position)
+            v /= std::max(centers[c].weight, 1.0);
+        if (c < fixed.size())
+            centers[c].position = fixed[c];
+        if (c < fixed.size() || centers[c].weight > 0.0)
+            alive.push_back(c);
+    }
+    while (alive.size() > count) {
+        double least = std::numeric_limits<double>::infinity();
+        std::pair<std::size_t, std::size_t> pair{0, 0};
+        for (std::size_t i = 0; i < alive.size(); ++i) {
+            for (std::size_t j = i + 1; j < alive.size(); ++j) {
+                if (alive[j] < fixed.size())
+                    continue; // both are fixed
+                const Sample& a = centers[alive[i]];
+                const Sample& b = centers[alive[j]];
+                const double share = (alive[i] < fixed.size() ? b.weight : std::min(a.weight, b.weight)) / total;
+                const double cost = squaredDistance(a.position, b.position) * std::sqrt(share);
+                if (cost < least) {
+                    least = cost;
+                    pair = {i, j};
+                }
+            }
+        }
+        if (!std::isfinite(least))
+            break;
+        Sample& into = centers[alive[pair.first]];
+        const Sample& from = centers[alive[pair.second]];
+        const double weight = into.weight + from.weight;
+        if (alive[pair.first] >= fixed.size()) {
+            for (std::size_t axis = 0; axis < 3; ++axis)
+                into.position[axis] = (into.position[axis] * into.weight + from.position[axis] * from.weight) / weight;
+        }
+        into.weight = weight;
+        target[alive[pair.second]] = alive[pair.first];
+        alive.erase(alive.begin() + static_cast<std::ptrdiff_t>(pair.second));
+    }
+    for (std::uint32_t& group : groups) {
+        std::size_t place = group;
+        while (target[place] != place)
+            place = target[place];
+        group = static_cast<std::uint32_t>(place);
+    }
+    return groups;
+}
+
 struct Representative {
     Rgba8 color;
     std::uint64_t pixels = 0;
@@ -293,7 +359,7 @@ std::vector<Representative> representatives(const std::vector<ColorCount>& color
             // A yarn colour with its soft edges: the yarn colour is meant.
             const bool dominated = colors[group.largest].pixels >= group.pixels - colors[group.largest].pixels;
             color = colors[dominated ? group.largest : group.nearest].color;
-        } else if (request.method == QuantizeMethod::KMeans) {
+        } else if (request.method != QuantizeMethod::MedianCut) {
             color = fromLab({group.sum[0], group.sum[1], group.sum[2]});
         } else {
             const auto byte = [](double v) { return static_cast<std::uint8_t>(std::lround(std::clamp(v, 0.0, 255.0))); };
@@ -359,7 +425,7 @@ std::vector<Rgba8> quantize(const std::vector<ColorCount>& input, const Quantize
         return result;
     }
 
-    const bool lab = request.method == QuantizeMethod::KMeans;
+    const bool lab = request.method != QuantizeMethod::MedianCut;
     std::vector<Vector3> positions(colors.size());
     constexpr std::size_t chunk = 8192;
     parallelFor((colors.size() + chunk - 1) / chunk, [&](std::size_t task) {
@@ -373,7 +439,12 @@ std::vector<Rgba8> quantize(const std::vector<ColorCount>& input, const Quantize
         std::vector<Vector3> fixed;
         for (const Rgba8 color : result)
             fixed.push_back(labVector(color));
-        const Groups groups = kMeans(set.points, request.count, fixed, request.cancelled);
+        // First many small groups, then those that hardly differ are joined.
+        constexpr std::size_t kFineGroups = 96;
+        const bool distinct = request.method == QuantizeMethod::Distinct;
+        Groups groups = kMeans(set.points, distinct ? std::max(kFineGroups, 2 * request.count) : request.count, fixed, request.cancelled);
+        if (distinct && !(request.cancelled && request.cancelled()))
+            groups = joined(set.points, std::move(groups), request.count, fixed);
         if (request.cancelled && request.cancelled())
             return {};
         // Groups around a locked colour are represented by that colour.

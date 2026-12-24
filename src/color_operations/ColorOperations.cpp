@@ -207,6 +207,7 @@ Operation reduceColors()
     operation.parameters = {
         ParamSpec::choice("method", "Method", "kMeans",
                           {{"kMeans", "Smallest visible difference (k-means)"},
+                           {"distinct", "Clearly different colours, for yarns"},
                            {"medianCut", "Even spread of colours (median cut)"},
                            {"palette", "Given palette"}}),
         ParamSpec::integer("count", "Colours", 16, 2, 256).withHelp("Not used with a given palette."),
@@ -237,7 +238,9 @@ Operation reduceColors()
             if (counts.value().colors.empty())
                 return state; // nothing but transparency
             QuantizeRequest request;
-            request.method = method == "medianCut" ? QuantizeMethod::MedianCut : QuantizeMethod::KMeans;
+            request.method = method == "medianCut" ? QuantizeMethod::MedianCut
+                : method == "distinct"            ? QuantizeMethod::Distinct
+                                                  : QuantizeMethod::KMeans;
             request.count = static_cast<std::size_t>(p.integer("count"));
             request.locked = p.colors("keep");
             if (request.locked.size() > request.count)

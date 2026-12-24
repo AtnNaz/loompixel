@@ -4,7 +4,7 @@ This guide explains the functions for weaving and carpets in a few words. Comman
 
 ## 1. From design to cloth
 
-1. Reduce the colours of the design to those of the yarns.
+1. Reduce the colours of the design to those of the yarns with `Colours > Reduce Colours…`. For scans the method **Clearly different colours** suits best: a noisy ground stays one colour, and the colour of a small motif is not lost.
 2. Enter densities and the colours of warp and weft in the panel of `Textile > Jacquard Data`.
 3. Give every colour a weave with `Textile > Assign Weaves to Colours`. You can draw your own in the `Textile > Weave Editor`, or make it with **Make…** from a notation such as “3/1 1/3, step 1”.
 4. `Textile > Check Design for Weaving` lists mistakes with their places; click a finding to see it.

@@ -4,6 +4,7 @@
 #include "colors/ColorScience.h"
 #include "colors/PaletteTools.h"
 
+#include <map>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -189,7 +190,7 @@ TEST(NearestColor, RespectsTheLimitAndEmptyLists)
 TEST(Quantize, FewColorsAreKeptExactly)
 {
     const std::vector<ColorCount> colors{{{1, 2, 3, 255}, 5}, {{9, 9, 9, 128}, 50}, {{9, 9, 9, 255}, 1}, {{200, 0, 0, 255}, 20}};
-    for (const QuantizeMethod method : {QuantizeMethod::MedianCut, QuantizeMethod::KMeans}) {
+    for (const QuantizeMethod method : {QuantizeMethod::MedianCut, QuantizeMethod::KMeans, QuantizeMethod::Distinct}) {
         QuantizeRequest request;
         request.method = method;
         request.count = 3;
@@ -213,7 +214,7 @@ TEST(Quantize, GroupsNoiseAroundTheYarnColors)
             colors.push_back({{near(yarn.r), near(yarn.g), near(yarn.b), 255}, 1 + random() % 5});
         }
     }
-    for (const QuantizeMethod method : {QuantizeMethod::MedianCut, QuantizeMethod::KMeans}) {
+    for (const QuantizeMethod method : {QuantizeMethod::MedianCut, QuantizeMethod::KMeans, QuantizeMethod::Distinct}) {
         QuantizeRequest request;
         request.method = method;
         request.count = 3;
@@ -230,7 +231,7 @@ TEST(Quantize, HoldsTheLimitsAndIsRepeatable)
     for (int i = 0; i < 60000; ++i) // more than are clustered one by one
         all.push_back(randomColor(random));
     const std::vector<ColorCount> colors = counted(all);
-    for (const QuantizeMethod method : {QuantizeMethod::MedianCut, QuantizeMethod::KMeans}) {
+    for (const QuantizeMethod method : {QuantizeMethod::MedianCut, QuantizeMethod::KMeans, QuantizeMethod::Distinct}) {
         for (const bool existing : {true, false}) {
             QuantizeRequest request;
             request.method = method;
@@ -270,7 +271,7 @@ TEST(Quantize, LockedColorsComeFirstAndUnchanged)
     for (int i = 0; i < 500; ++i)
         all.push_back(randomColor(random));
     const Rgba8 locked{1, 254, 3, 255};
-    for (const QuantizeMethod method : {QuantizeMethod::MedianCut, QuantizeMethod::KMeans}) {
+    for (const QuantizeMethod method : {QuantizeMethod::MedianCut, QuantizeMethod::KMeans, QuantizeMethod::Distinct}) {
         QuantizeRequest request;
         request.method = method;
         request.count = 6;
@@ -383,4 +384,40 @@ TEST(PaletteTools, NamesSortByTheTurkishAlphabet)
     std::sort(names.begin(), names.end(), [](const auto& a, const auto& b) { return nameSortKey(a) < nameSortKey(b); });
     EXPECT_EQ(names, (std::vector<std::string>{"Alt\xC4\xB1n", "beyaz", "cam", "\xC3\x87ivit", "\xC4\xB0pek", "Siyah",
                                                "\xC5\x9E" "arap", "Zeytin"}));
+}
+
+TEST(Quantize, FindsTheYarnsOfANoisyScan)
+{
+    using namespace loom;
+    // Six yarns with noise and uneven light; brown covers one hundredth.
+    const Rgba8 yarns[] = {{160, 42, 40, 255}, {28, 44, 80, 255}, {206, 160, 80, 255}, {232, 222, 200, 255}, {70, 100, 75, 255}, {105, 62, 38, 255}};
+    const double shares[] = {0.30, 0.37, 0.10, 0.07, 0.15, 0.01};
+    std::mt19937 random(7);
+    std::normal_distribution<double> noise(0.0, 7.0);
+    std::map<std::uint32_t, std::uint64_t> counts;
+    for (std::size_t yarn = 0; yarn < 6; ++yarn) {
+        for (int i = 0; i < static_cast<int>(200000 * shares[yarn]); ++i) {
+            const double light = 0.93 + 0.12 * (i % 100) / 100.0;
+            const auto value = [&](int v) { return static_cast<std::uint32_t>(std::clamp(v * light + noise(random), 0.0, 255.0)); };
+            ++counts[value(yarns[yarn].r) << 16 | value(yarns[yarn].g) << 8 | value(yarns[yarn].b)];
+        }
+    }
+    std::vector<ColorCount> colors;
+    for (const auto& [key, pixels] : counts)
+        colors.push_back({{static_cast<std::uint8_t>(key >> 16), static_cast<std::uint8_t>(key >> 8 & 0xFF), static_cast<std::uint8_t>(key & 0xFF), 255}, pixels});
+    QuantizeRequest request;
+    request.count = 6;
+    request.method = QuantizeMethod::Distinct;
+    const std::vector<Rgba8> found = quantize(colors, request);
+    ASSERT_EQ(found.size(), 6U);
+    for (const Rgba8 yarn : yarns) {
+        const bool isThere = std::any_of(found.begin(), found.end(), [&](Rgba8 c) { return deltaE2000(toLab(c), toLab(yarn)) < 5.0; });
+        EXPECT_TRUE(isThere) << toHex(yarn);
+    }
+    // Colours to be kept stay as they are and take what looks like them.
+    request.locked = {{30, 40, 84, 255}};
+    const std::vector<Rgba8> kept = quantize(colors, request);
+    ASSERT_EQ(kept.size(), 6U);
+    EXPECT_EQ(kept[0], request.locked[0]);
+    EXPECT_EQ(std::count_if(kept.begin(), kept.end(), [&](Rgba8 c) { return deltaE2000(toLab(c), toLab(yarns[1])) < 8.0; }), 1);
 }

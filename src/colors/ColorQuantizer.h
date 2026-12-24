@@ -18,6 +18,9 @@ struct ColorCount {
 enum class QuantizeMethod {
     MedianCut, ///< splits the RGB cube; keeps rare but distinct colours well
     KMeans,    ///< clusters in Lab; smallest visible error
+    /// Clusters in Lab that differ clearly. A large area with noise or uneven light
+    /// stays one colour, and a small area of another colour keeps its own.
+    Distinct,
 };
 
 struct QuantizeRequest {
