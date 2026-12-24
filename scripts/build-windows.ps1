@@ -64,6 +64,10 @@ if ($toolchain -and (Test-Path $toolchain)) {
     throw "vcpkg was not found. Set VCPKG_ROOT or pass -VcpkgDir; see docs/BUILDING.md."
 }
 
+if (Get-Command ccache.exe -ErrorAction SilentlyContinue) {
+    $configure += "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+}
+
 Invoke-Checked cmake $configure
 Invoke-Checked cmake @("--build", "--preset", $Preset)
 if (-not $SkipTests) { Invoke-Checked ctest @("--preset", $Preset, "--parallel", "4") }

@@ -39,6 +39,15 @@ jobs:
         run: |
           dotnet tool install --global wix --version 5.0.2
           wix extension add --global WixToolset.UI.wixext/5.0.2
+      # Compiled files of earlier runs: after a change, only what it affects is
+      # compiled again.
+      - uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\ccache
+          key: ccache-windows-${{ github.sha }}
+          restore-keys: ccache-windows-
+      - name: Install ccache
+        run: choco install ccache --no-progress -y
       - name: Build, test and package
         shell: pwsh
         # Without a GPU, Direct3D 11 runs on WARP; it has to be there.
