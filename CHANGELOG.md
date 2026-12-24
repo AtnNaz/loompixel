@@ -13,6 +13,7 @@
   marks changed by hand
 - Weave generator (first pick and step); WIF files are read
 - Pile carpets with frames, dead yarn, face to face, cut pile and loops, creel list
+- Frames taken from the design in stripes of a given width; similar yarns joined
 - Yarn library, yarns measured and turned into textures from scans
 
 **Simulation, production, reports**
@@ -28,6 +29,7 @@
 
 **Other**
 
+- Colours are shown with their names from the palette; windows fit on small screens
 - Built-in guide (Help menu) in English and Turkish; names of layers and formulas in Turkish
 
 Projects of older versions open as before. Projects that use the new weaving functions
