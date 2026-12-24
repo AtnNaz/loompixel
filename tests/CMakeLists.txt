@@ -66,6 +66,9 @@ add_executable(loom_benchmark performance/Benchmark.cpp)
 target_link_libraries(loom_benchmark PRIVATE loom_options loom::fileio loom::tools)
 target_include_directories(loom_benchmark PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
+add_executable(loom_simulation_benchmark performance/SimulationBenchmark.cpp)
+target_link_libraries(loom_simulation_benchmark PRIVATE loom_options loom::simulation Qt6::Gui)
+
 if(WIN32)
     # Tests run from the build tree, so they need Qt's DLLs on the PATH.
     get_target_property(qt_core_location Qt6::Core LOCATION)
