@@ -30,10 +30,11 @@ jobs:
           arch: win64_msvc2022_64
           modules: qtshadertools qtimageformats
           cache: true
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: vcpkg-cache
         with:
           path: ~\AppData\Local\vcpkg\archives
-          key: vcpkg-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}
       - name: Install WiX
         run: |
           dotnet tool install --global wix --version 5.0.2
@@ -44,6 +45,12 @@ jobs:
         env:
           LOOM_REQUIRE_GPU: "1"
         run: ./scripts/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -Preset ci -Package
+      - uses: actions/cache/save@v4
+        # Also after a failed build: OpenCV takes ten minutes.
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~\AppData\Local\vcpkg\archives
+          key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}
       - name: Install the MSI and start the program
         shell: pwsh
         run: ./scripts/test-windows-package.ps1 -Msi (Get-ChildItem dist/*.msi).FullName
