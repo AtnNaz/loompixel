@@ -297,7 +297,9 @@ void ColorPanel::updateProtection()
 {
     const std::vector<Rgba8> colors = m_session ? m_session->document().protectedColors() : std::vector<Rgba8>{};
     m_protect->setEnabled(m_session);
-    m_protect->setChecked(std::find(colors.begin(), colors.end(), m_editor.color()) != colors.end());
+    const bool isProtected = std::find(colors.begin(), colors.end(), m_editor.color()) != colors.end();
+    m_protect->setChecked(isProtected);
+    m_protect->setText(isProtected ? QStringLiteral("✓ ") + tr("Protect") : tr("Protect")); // some styles hardly show a pressed button
     m_swatches->setProtected(colors);
     m_protectedRow->setVisible(!colors.empty());
     QStringList names;

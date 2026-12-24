@@ -8,6 +8,7 @@
 #include "ui/ColorPanel.h"
 #include "ui/DesignPanel.h"
 #include "ui/EngineText.h"
+#include "ui/HelpWindow.h"
 #include "ui/OperationDialog.h"
 #include "ui/PreferencesDialog.h"
 #include "ui/ShortcutDialog.h"
@@ -231,6 +232,14 @@ void MainWindow::createActions()
        });
     on(m_actions->add(u"window.resetLayout"_s, tr("&Reset Panel Layout")), &MainWindow::resetLayout);
 
+    on(m_actions->add(u"help.guide"_s, tr("&Weaving Guide"), {QKeySequence(QKeySequence::HelpContents)}), [this] {
+        if (auto* open = findChild<HelpWindow*>()) {
+            open->raise();
+            open->activateWindow();
+        } else {
+            (new HelpWindow(this))->show();
+        }
+    });
     on(m_actions->add(u"help.log"_s, tr("Show &Log File")),
        [] { QDesktopServices::openUrl(QUrl::fromLocalFile(applicationLogPath())); });
     QAction* about = m_actions->add(u"help.about"_s, tr("&About LoomPixel"));
@@ -341,7 +350,7 @@ void MainWindow::createMenus()
     fill(menu(MenuId::Colors), {"colors.choose", "colors.addToPalette"});
     // Panels have added themselves to the Window menu already.
     fill(menu(MenuId::Window), {"", "window.resetLayout", "", "window.next", "window.previous", ""});
-    fill(menu(MenuId::Help), {"help.log", "help.about"});
+    fill(menu(MenuId::Help), {"help.guide", "", "help.log", "help.about"});
 }
 
 void MainWindow::createToolBars()

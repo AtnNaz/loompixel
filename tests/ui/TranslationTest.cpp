@@ -2,9 +2,17 @@
 
 #include "reports/ReportText.h"
 #include "ui/GeneratedNames.h"
+#include "ui/HelpWindow.h"
 #include "ui/Translation.h"
 #include "ui/UiTest.h"
 
+#include <QHash>
+#include <QListWidget>
+#include <QMenu>
+#include <QRegularExpression>
+#include <QScrollBar>
+#include <QSet>
+#include <QTextBrowser>
 #include <QTreeView>
 
 using namespace loom;
@@ -38,6 +46,50 @@ private Q_SLOTS:
                  u"40 ölü ilme × 2.5 mm × (1 + 10 %) ÷ 1000 ÷ 2 halı = 0.055 m"_s);
         QCOMPARE(reports::formulaText("sum of 14 values = 3 g"), u"14 değerin toplamı = 3 g"_s);
         QCOMPARE(reports::formulaText("2 × 10 mm + 3 mm = 23 mm"), u"2 × 10 mm + 3 mm = 23 mm"_s);
+    }
+
+    /// Every command the guide names must be in that menu, in both languages.
+    void theGuideNamesRealCommands()
+    {
+        const auto plain = [](QString text) { return text.remove(u'&'); };
+        QStringList chapters;
+        for (const QString& language : {u"en"_s, u"tr"_s}) {
+            installLanguage(language);
+            openWindow();
+            const QString guide = HelpWindow::guide();
+            QVERIFY(guide.size() > 3000);
+            QVERIFY(guide.contains(language == u"tr"_s ? u"Bu kılavuz"_s : u"This guide"_s));
+            chapters << QString::number(guide.count(u"\n## "_s));
+            QHash<QString, QSet<QString>> commands;
+            for (const QMenu* menu : m_window->findChildren<QMenu*>()) {
+                for (const QAction* command : menu->actions())
+                    commands[plain(menu->title())].insert(plain(command->text()));
+            }
+            static const QRegularExpression named(u"`([^`>]+) > ([^`]+)`"_s);
+            int count = 0;
+            for (auto match = named.globalMatch(guide); match.hasNext();) {
+                const QRegularExpressionMatch found = match.next();
+                if (found.captured(1) == u"Menu"_s || found.captured(1) == u"Menü"_s)
+                    continue; // explains how commands are written
+                ++count;
+                QVERIFY2(commands.value(found.captured(1)).contains(found.captured(2)), qPrintable(found.captured(0)));
+            }
+            QVERIFY(count >= 15);
+
+            action("help.guide")->trigger();
+            auto* window = m_window->findChild<HelpWindow*>();
+            QVERIFY(window);
+            auto* list = window->findChild<QListWidget*>(u"helpChapters"_s);
+            QCOMPARE(list->count(), 11);
+            const auto* bar = window->findChild<QTextBrowser*>(u"helpText"_s)->verticalScrollBar();
+            list->setCurrentRow(5);
+            QVERIFY(bar->value() > 0);
+            const int middle = bar->value();
+            list->setCurrentRow(0);
+            QVERIFY(bar->value() < middle);
+            closeWindow();
+        }
+        QCOMPARE(chapters[0], chapters[1]);
     }
 
     /// A name that was only shown in another language must not be stored.

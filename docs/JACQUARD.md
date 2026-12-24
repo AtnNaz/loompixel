@@ -74,7 +74,10 @@ A harness plan lists **sections** from the left edge of the cloth: straight, poi
 own. Reserved hooks have no ends: empty ones, always or never lifted ones, those that follow a
 weave, and those lifted at the picks of one colour. The plan is looked up in both directions
 and checked for conflicts. *Columns* in the export chooses ends of the design, hooks, or all
-ends of the cloth. What a function needs is up to the user; LoomPixel knows no machine.
+ends of the cloth. With the back facing up only the design and the selvedges are inverted:
+reserved hooks state what is lifted, and ends without a hook stay down. In WIF every end has
+the colour of the end of the design that it follows; selvedges, whose yarn is not stated, get
+that of the first one. What a function needs is up to the user; LoomPixel knows no machine.
 
 ### Memory
 

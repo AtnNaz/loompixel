@@ -122,6 +122,7 @@ loom_add_module(ui QT
         ui/DesignPanel.cpp ui/DesignPanel.h
         ui/EngineText.h
         ui/GeneratedNames.cpp ui/GeneratedNames.h
+        ui/HelpWindow.cpp ui/HelpWindow.h
         ui/FeatureHost.h
         ui/Icons.cpp ui/Icons.h
         ui/MainWindow.cpp ui/MainWindow.h
@@ -142,6 +143,7 @@ list(TRANSFORM LOOM_ICONS PREPEND "${PROJECT_SOURCE_DIR}/assets/")
 qt_add_resources(loom_ui "loom_icons"
     PREFIX "/loompixel"
     BASE "${PROJECT_SOURCE_DIR}/assets"
-    FILES ${LOOM_ICONS} "${PROJECT_SOURCE_DIR}/assets/app/loompixel.svg" "${PROJECT_SOURCE_DIR}/assets/i18n/tr.json")
+    FILES ${LOOM_ICONS} "${PROJECT_SOURCE_DIR}/assets/app/loompixel.svg" "${PROJECT_SOURCE_DIR}/assets/i18n/tr.json"
+        "${PROJECT_SOURCE_DIR}/assets/help/guide.en.md" "${PROJECT_SOURCE_DIR}/assets/help/guide.tr.md")
 
 add_subdirectory(application)
