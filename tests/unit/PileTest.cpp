@@ -161,6 +161,57 @@ TEST(Pile, FramesFromTheDesign)
     EXPECT_FALSE(framesForDesign(state, carpet, 0).ok());
 }
 
+TEST(Pile, StripesAreNotNarrowerThanAsked)
+{
+    // 60 columns with three rare yarns in turn, on a ground that is everywhere.
+    DocumentState state = DocumentState::create({60, 10}, kRed);
+    const Rgba8 rare[] = {kBlue, kGold, {10, 120, 60, 255}};
+    for (int x = 0; x < 60; ++x)
+        state.layers[0].pixels.setPixel(x, x % 10, rare[x % 3]);
+    PileCarpet carpet;
+    const auto narrowestOf = [&](int asked) {
+        const std::vector<PileFrame> frames = framesForDesign(state, carpet, 2, asked).value();
+        int narrowest = 1000;
+        for (const PileFrame& frame : frames) {
+            int total = 0;
+            for (const ThreadGroup& group : frame.colors) {
+                narrowest = std::min(narrowest, frame.colors.size() == 1 ? 1000 : group.count);
+                total += group.count;
+            }
+            EXPECT_TRUE(frame.colors.size() == 1 || total == 60);
+        }
+        return narrowest;
+    };
+    EXPECT_EQ(narrowestOf(1), 1);
+    EXPECT_GE(narrowestOf(7), 7) << "also at the right edge, where 4 are left over";
+    carpet.tuftsPerPixelX = 3;
+    const std::vector<PileFrame> frames = framesForDesign(state, carpet, 2, 7).value();
+    for (const PileFrame& frame : frames) {
+        for (const ThreadGroup& group : frame.colors)
+            EXPECT_TRUE(frame.colors.size() == 1 || group.count >= 7);
+    }
+}
+
+TEST(Pile, WarnsOfYarnsThatLookAlike)
+{
+    DocumentState state = DocumentState::create({4, 4}, {28, 39, 82, 255});
+    state.layers[0].pixels.fillSpan(0, 0, 4, {28, 42, 79, 255});
+    state.layers[0].pixels.fillSpan(1, 0, 4, kGold);
+    PileCarpet carpet;
+    carpet.frames = framesForDesign(state, carpet, 3).value();
+    const PilePlan plan = PilePlan::build(state, carpet).value();
+    EXPECT_TRUE(finds(carpet, plan, "The yarns #1C2752 and #1C2A4F look almost alike"));
+    const std::vector<Finding> findings = checkPile(carpet, plan);
+    EXPECT_EQ(std::count_if(findings.begin(), findings.end(), [](const Finding& f) { return f.text.find("alike") != std::string::npos; }), 1);
+    // Joined, the rarer one is woven with the yarn of the other; gold stays.
+    carpet = withJoinedYarns(carpet, plan);
+    EXPECT_EQ(carpet.rules.size(), 1U);
+    EXPECT_EQ(carpet.ruleFor({28, 42, 79, 255}).yarn, (Rgba8{28, 39, 82, 255}));
+    carpet.frames = framesForDesign(state, carpet, 3).value();
+    EXPECT_EQ(carpet.frames.size(), 2U);
+    EXPECT_FALSE(finds(carpet, PilePlan::build(state, carpet).value(), "alike"));
+}
+
 TEST(Pile, LowerCarpetIsMirrored)
 {
     const DocumentState state = design();

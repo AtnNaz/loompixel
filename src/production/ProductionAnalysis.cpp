@@ -569,6 +569,7 @@ Status measurePile(const DocumentState& state, Measurement& result, const Operat
         return okStatus();
     }
     PileMeasurement pile;
+    pile.frames = static_cast<int>(carpet.value().frames.size());
     pile.tuftsPerPixelX = carpet.value().tuftsPerPixelX;
     pile.tuftsPerPixelY = carpet.value().tuftsPerPixelY;
     pile.faceToFace = carpet.value().faceToFace;

@@ -74,6 +74,7 @@ struct PileMeasurement {
         std::uint64_t tufts = 0; ///< places along its threads where another one makes the pile
         friend bool operator==(const Dead&, const Dead&) = default;
     };
+    int frames = 0;
     int tuftsPerPixelX = 1;
     int tuftsPerPixelY = 1;
     bool faceToFace = false;

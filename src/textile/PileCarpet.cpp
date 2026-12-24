@@ -367,6 +367,23 @@ std::vector<Finding> checkPile(const PileCarpet& carpet, const PilePlan& plan)
         if (use.pile == 0 && std::any_of(plan.threads().begin(), plan.threads().end(), same))
             add(Severity::Info, "The yarn %1 in frame %2 makes no pile.", {toHex(use.color), std::to_string(use.frame + 1)});
     }
+    // Reducing the colours of a scan often leaves two shades of one yarn.
+    std::vector<Rgba8> yarns;
+    for (const PilePlan::DesignColor& color : plan.colors()) {
+        if (color.rule.yarn && std::find(yarns.begin(), yarns.end(), *color.rule.yarn) == yarns.end())
+            yarns.push_back(*color.rule.yarn);
+    }
+    constexpr int kMostPairs = 8;
+    int pairs = 0;
+    for (std::size_t i = 0; i < yarns.size(); ++i) {
+        for (std::size_t j = i + 1; j < yarns.size() && pairs < kMostPairs; ++j) {
+            if (deltaE2000(toLab(yarns[i]), toLab(yarns[j])) < kAlikeYarns) {
+                ++pairs;
+                add(Severity::Warning, "The yarns %1 and %2 look almost alike. If they are one yarn, choose the same one for both colours.",
+                    {toHex(yarns[i]), toHex(yarns[j])});
+            }
+        }
+    }
     const std::uint64_t all = plan.pileTufts() + plan.deadTufts();
     add(Severity::Info, "%1 tufts, %2 across and %3 along the carpet.",
         {std::to_string(plan.pileTufts()), std::to_string(plan.tufts().width), std::to_string(plan.tufts().height)});
@@ -380,11 +397,31 @@ std::vector<Finding> checkPile(const PileCarpet& carpet, const PilePlan& plan)
     return findings;
 }
 
+PileCarpet withJoinedYarns(PileCarpet carpet, const PilePlan& plan)
+{
+    std::vector<Rgba8> kept;
+    for (const PilePlan::DesignColor& color : plan.colors()) { // most used first
+        if (!color.rule.yarn)
+            continue;
+        const Lab own = toLab(*color.rule.yarn);
+        const auto alike = std::find_if(kept.begin(), kept.end(), [&](Rgba8 yarn) { return deltaE2000(toLab(yarn), own) < kAlikeYarns; });
+        if (alike == kept.end()) {
+            kept.push_back(*color.rule.yarn);
+        } else if (!(*alike == *color.rule.yarn)) {
+            PileRule rule = color.rule;
+            rule.yarn = *alike;
+            carpet.setRule(rule);
+        }
+    }
+    return carpet;
+}
+
 // --------------------------------------------------------------------- frames
 
-Result<std::vector<PileFrame>> framesForDesign(const DocumentState& state, const PileCarpet& carpet, int maximum, const OperationContext& context)
+Result<std::vector<PileFrame>> framesForDesign(const DocumentState& state, const PileCarpet& carpet, int maximum, int narrowest,
+                                               const OperationContext& context)
 {
-    if (maximum < 1 || maximum > static_cast<int>(PileCarpet::kMaxFrames))
+    if (maximum < 1 || maximum > static_cast<int>(PileCarpet::kMaxFrames) || narrowest < 1)
         return invalid("The number of frames is not valid.");
     if (const Status status = checkPileCarpet(carpet); !status)
         return status.error();
@@ -414,6 +451,18 @@ Result<std::vector<PileFrame>> framesForDesign(const DocumentState& state, const
             yarn->columns[x] += h.pixels[i * width + x];
     }
     std::stable_sort(yarns.begin(), yarns.end(), [](const Yarn& a, const Yarn& b) { return a.pixels > b.pixels; });
+    // Every column of a stripe asks for what the whole stripe needs.
+    const auto stripe = static_cast<std::size_t>((narrowest + carpet.tuftsPerPixelX - 1) / carpet.tuftsPerPixelX);
+    for (Yarn& yarn : yarns) {
+        for (std::size_t begin = 0; stripe > 1 && begin < width; begin += stripe) {
+            // What is left at the right edge belongs to the last whole stripe.
+            const std::size_t end = begin + 2 * stripe > width ? width : begin + stripe;
+            const auto first = yarn.columns.begin() + static_cast<std::ptrdiff_t>(begin);
+            const auto last = yarn.columns.begin() + static_cast<std::ptrdiff_t>(end);
+            std::fill(first, last, std::accumulate(first, last, std::uint64_t{0}));
+            begin = end - stripe;
+        }
+    }
 
     std::vector<PileFrame> frames;
     const auto most = static_cast<std::size_t>(maximum);

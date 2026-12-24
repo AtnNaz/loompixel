@@ -6,7 +6,7 @@ Bu kılavuz dokuma ve halı işlevlerini kısaca anlatır. Komutlar `Menü > Kom
 
 1. Desenin renklerini ipliklerinkine indirin.
 2. `Tekstil > Jakar Verileri` panelinde sıklıkları, çözgü ve atkı renklerini girin.
-3. `Tekstil > Renklere Örgü Ata` ile her renge bir örgü verin.
+3. `Tekstil > Renklere Örgü Ata` ile her renge bir örgü verin. Kendi örgünüzü `Tekstil > Örgü Düzenleyici` içinde çizebilir veya **Üret…** düğmesiyle “3/1 1/3, adım 1” gibi bir yazımdan yapabilirsiniz.
 4. `Tekstil > Deseni Dokuma için Denetle` hataları yerleriyle listeler; bir bulguya tıklayınca yeri gösterilir.
 5. `Tekstil > Kumaş ve Armür Planı Önizlemesi` kumaşın ön ve arka yüzünü, armür planını ve kesiti gösterir. Orada tek bir işareti elle de değiştirebilirsiniz.
 
@@ -36,7 +36,7 @@ Bu kılavuz dokuma ve halı işlevlerini kısaca anlatır. Komutlar `Menü > Kom
 
 `Tekstil > Taraklı Havlı Halı…`
 
-1. **Tarakları Desenden Al…** düğmesi, istediğiniz tarak sayısına göre her tarağın iplik sırasını hazırlar.
+1. Desen bir taramadan geliyorsa önce **Benzer İplikleri Birleştir** düğmesine basın. **Tarakları Desenden Al…** düğmesi, istediğiniz tarak sayısına ve en dar şeride göre her tarağın iplik sırasını hazırlar.
 2. Pembe ilmeler, o yerde hiçbir tarakta doğru ipliğin bulunmadığını gösterir. Bir bulguya tıklayınca yeri açılır.
 3. **Renkler** sayfasında bir rengin ipliği, tarağı, kesik veya bukle oluşu ve hav yüksekliği değiştirilir.
 4. Yüz yüze dokumada alt halı aynalıdır ve bütün hav kesilir.

@@ -139,11 +139,19 @@ private:
 /// What does not fit together. Places are in design pixels.
 [[nodiscard]] std::vector<Finding> checkPile(const PileCarpet& carpet, const PilePlan& plan);
 
+/// Below this distance (CIEDE2000) two yarns count as hardly different: one tells them
+/// apart side by side, but hardly in a carpet.
+inline constexpr double kAlikeYarns = 6.0;
+/// The rules with one yarn for colours whose yarns are hardly different: that of the
+/// colour with the most pixels.
+[[nodiscard]] PileCarpet withJoinedYarns(PileCarpet carpet, const PilePlan& plan);
+
 /// Frames for the yarns that the design asks for, at most `maximum`. The yarns with
 /// the most tufts get a frame of their own; the others share the last frames, each
 /// thread with the yarn that its column needs. What finds no thread is reported by
-/// checkPile() afterwards.
-[[nodiscard]] Result<std::vector<PileFrame>> framesForDesign(const DocumentState& state, const PileCarpet& carpet, int maximum,
+/// checkPile() afterwards. Neighbouring threads get the same yarn in stripes of at
+/// least `narrowest` threads, which costs a few tufts and saves work at the creel.
+[[nodiscard]] Result<std::vector<PileFrame>> framesForDesign(const DocumentState& state, const PileCarpet& carpet, int maximum, int narrowest = 1,
                                                              const OperationContext& context = {});
 
 enum class PileLook {

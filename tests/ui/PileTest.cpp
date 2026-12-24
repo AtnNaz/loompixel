@@ -13,7 +13,6 @@
 #include <QDoubleSpinBox>
 #include <QFile>
 #include <QImage>
-#include <QInputDialog>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSpinBox>
@@ -75,9 +74,8 @@ private Q_SLOTS:
         withDialog([](PileDialog& dialog) {
             QVERIFY(says(dialog, u"no frames yet"_s));
             withNextDialog([](QDialog& question) {
-                auto& input = dynamic_cast<QInputDialog&>(question);
-                input.setIntValue(2);
-                input.accept();
+                question.findChild<QSpinBox*>(u"arrangeFrames"_s)->setValue(2);
+                question.accept();
             });
             press(dialog, "pileFromDesign");
             QTRY_COMPARE(child<QListWidget>(dialog, "pileFrames")->count(), 2);
@@ -179,6 +177,20 @@ private Q_SLOTS:
         const auto loaded = project::load(path);
         QVERIFY(loaded.ok());
         QCOMPARE(production::pileCarpet(loaded.value().state).value(), stored);
+    }
+
+    void similarYarnsAreJoined()
+    {
+        const Rgba8 other{204, 34, 42, 255};
+        DocumentState state = document().snapshot();
+        state.layers[0].pixels.fillSpan(30, 0, 50, other);
+        QVERIFY(document().apply(state, "Another red"));
+        withDialog([&](PileDialog& dialog) {
+            press(dialog, "pileJoin");
+            QCOMPARE(dialog.carpet().ruleFor(other).yarn, kRed);
+            QCOMPARE(dialog.carpet().rules.size(), std::size_t{1});
+            dialog.reject();
+        });
     }
 
     void rulesFollowTheirFrames()

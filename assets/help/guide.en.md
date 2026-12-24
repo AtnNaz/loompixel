@@ -6,7 +6,7 @@ This guide explains the functions for weaving and carpets in a few words. Comman
 
 1. Reduce the colours of the design to those of the yarns.
 2. Enter densities and the colours of warp and weft in the panel of `Textile > Jacquard Data`.
-3. Give every colour a weave with `Textile > Assign Weaves to Colours`.
+3. Give every colour a weave with `Textile > Assign Weaves to Colours`. You can draw your own in the `Textile > Weave Editor`, or make it with **Make…** from a notation such as “3/1 1/3, step 1”.
 4. `Textile > Check Design for Weaving` lists mistakes with their places; click a finding to see it.
 5. `Textile > Cloth and Lift Plan Preview` shows the face, the back, the lift plan and a section. Single marks can be changed there by hand.
 
@@ -36,7 +36,7 @@ Compound weaves are made on the **Weaves** page: for every pair of a warp and a 
 
 `Textile > Pile Carpet with Frames…`
 
-1. **Take Frames from the Design…** prepares the sequence of yarns in every frame for the number of frames you allow.
+1. If the design comes from a scan, press **Join Similar Yarns** first. **Take Frames from the Design…** prepares the sequence of yarns in every frame for the number of frames and the narrowest stripe you allow.
 2. Magenta tufts stand where no frame has the right yarn. Click a finding to see its place.
 3. On the **Colours** page a colour gets another yarn or frame, cut or loop pile, and a height of its own.
 4. In face-to-face weaving the lower carpet is mirrored and all pile is cut.

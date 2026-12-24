@@ -756,10 +756,18 @@ private:
         QList<std::pair<QString, QString>> rows{{reportText("Construction"), construction}};
         if (d.construction != production::Construction::FlatWoven) {
             const char* const units[] = {"per m²", "per dm²", "per cm²", "per in²"};
-            rows << std::pair{label("tuftDensity"),
+            if (const std::optional<production::PileMeasurement>& pile = m_c.design.pile) {
+                rows << std::pair{reportText("Frames"), QString::number(pile->frames)}
+                     << std::pair{reportText("Tufts for one pixel, across × along"), u"%1 × %2"_s.arg(pile->tuftsPerPixelX).arg(pile->tuftsPerPixelY)}
+                     << std::pair{reportText("Woven"), pile->faceToFace ? reportText("Two carpets face to face") : reportText("Single carpet")}
+                     << std::pair{reportText("Crimp of the dead yarn"),
+                                  pile->deadCrimp ? m_c.info.locale.toString(*pile->deadCrimp, 'g', 10) + u" %"_s : reportText("Not entered")};
+            } else {
+                rows << std::pair{label("tuftDensity"),
                               d.tuftSource == production::TuftSource::Pixels
                                   ? reportText("One per pixel")
                                   : entered("tuftDensity", units[static_cast<int>(d.tuftUnit)])};
+            }
             if (d.lengthMethod == production::LengthMethod::PileGeometry || d.pileHeight)
                 rows << std::pair{label("pileHeight"), entered("pileHeight")};
             if (d.lengthMethod == production::LengthMethod::PileGeometry)

@@ -104,8 +104,10 @@ private:
 
     DocumentState m_design;
     PileCarpet m_carpet;
+    PileView::PlanPtr m_plan; ///< the last one that was calculated
     std::vector<Rgba8> m_designColors; ///< most used first
     bool m_loading = false;
+    int m_narrowest = 1; ///< stripe when frames are taken from the design
 
     QWidget* m_pages = nullptr;
     QListWidget* m_frames;

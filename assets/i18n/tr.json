@@ -2902,5 +2902,15 @@
  "pointed": "sivri",
  "%1 ends × %2 picks. On the face the warp floats over up to %3 picks, the weft over up to %4 ends.": "%1 çözgü × %2 atkı. Ön yüzde çözgü en çok %3 atkı, atkı en çok %4 çözgü üzerinden atlar.",
  "Make…": "Üret…",
- "Make a twill, a satin or a pointed weave from its first pick and a step": "İlk atkıdan ve bir adımdan dimi, saten veya sivri örgü üretir"
+ "Make a twill, a satin or a pointed weave from its first pick and a step": "İlk atkıdan ve bir adımdan dimi, saten veya sivri örgü üretir",
+ "The yarns %1 and %2 look almost alike. If they are one yarn, choose the same one for both colours.": "%1 ve %2 iplikleri neredeyse aynı görünüyor. Tek bir iplikse iki renk için de aynısını seçin.",
+ " threads": " iplik",
+ "If there are more yarns than frames, some frames change their yarn across the carpet. Wider stripes are easier to set up, but leave more tufts without their yarn.": "İplik sayısı tarak sayısından çoksa bazı taraklar halının eni boyunca iplik değiştirir. Geniş şeritleri kurmak kolaydır, ama daha çok ilme ipliksiz kalır.",
+ "Narrowest stripe of one yarn:": "Tek ipliğin en dar şeridi:",
+ "Tufts for one pixel, across × along": "Bir piksel için ilme, en × boy",
+ "Woven": "Dokunuşu",
+ "Single carpet": "Tek halı",
+ "Crimp of the dead yarn": "Ölü ipliğin kıvrımı",
+ "Join Similar Yarns": "Benzer İplikleri Birleştir",
+ "Colours that hardly differ, as a scan leaves them, get the yarn of the most frequent one. Then take the frames from the design again.": "Taramadan kalan, neredeyse aynı renkler en çok kullanılanın ipliğini alır. Sonra tarakları desenden yeniden alın."
 }

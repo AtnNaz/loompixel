@@ -13,7 +13,6 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QImage>
-#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -354,6 +353,12 @@ QWidget* PileDialog::createFrames()
     layout->addLayout(bar);
     auto* arrange = new QHBoxLayout;
     button(arrange, u"pileFromDesign"_s, tr("Take Frames from the Design…"), [this] { framesFromDesign(); });
+    button(arrange, u"pileJoin"_s, tr("Join Similar Yarns"), [this] {
+        if (!m_plan)
+            return;
+        m_carpet = withJoinedYarns(m_carpet, *m_plan);
+        framesChanged(m_frames->currentRow());
+    })->setToolTip(tr("Colours that hardly differ, as a scan leaves them, get the yarn of the most frequent one. Then take the frames from the design again."));
     arrange->addStretch();
     layout->addLayout(arrange);
 
@@ -527,27 +532,50 @@ void PileDialog::editGroups(std::vector<ThreadGroup> groups, int row)
 
 void PileDialog::framesFromDesign()
 {
-    bool accepted = false;
-    const int most = QInputDialog::getInt(this, tr("Take Frames from the Design"), tr("Frames that can be used:"),
-                                          m_carpet.machineFrames > 0 ? m_carpet.machineFrames : std::max<int>(1, static_cast<int>(m_carpet.frames.size())),
-                                          1, static_cast<int>(PileCarpet::kMaxFrames), 1, &accepted);
-    if (!accepted)
+    QDialog question(this);
+    question.setObjectName(u"pileArrange"_s);
+    question.setWindowTitle(tr("Take Frames from the Design"));
+    auto* frames = new QSpinBox;
+    frames->setObjectName(u"arrangeFrames"_s);
+    frames->setRange(1, static_cast<int>(PileCarpet::kMaxFrames));
+    frames->setValue(m_carpet.machineFrames > 0 ? m_carpet.machineFrames : std::max<int>(1, static_cast<int>(m_carpet.frames.size())));
+    auto* narrowest = new QSpinBox;
+    narrowest->setObjectName(u"arrangeStripe"_s);
+    narrowest->setRange(1, 1000);
+    narrowest->setValue(m_narrowest);
+    narrowest->setSuffix(tr(" threads"));
+    auto* help = new QLabel(tr("If there are more yarns than frames, some frames change their yarn across the carpet. Wider stripes are easier to set up, "
+                               "but leave more tufts without their yarn."));
+    help->setWordWrap(true);
+    auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, &question, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &question, &QDialog::reject);
+    auto* form = new QFormLayout(&question);
+    form->addRow(tr("Frames that can be used:"), frames);
+    form->addRow(tr("Narrowest stripe of one yarn:"), narrowest);
+    form->addRow(help);
+    form->addRow(buttons);
+    if (question.exec() != QDialog::Accepted)
         return;
+    const int most = frames->value();
+    m_narrowest = narrowest->value();
     // Nothing may be changed meanwhile, or accepted without the result.
     m_pages->setEnabled(false);
     m_ok->setEnabled(false);
     m_findings->clear();
     m_findings->addItem(tr("Calculating…"));
     m_arrange.start<std::vector<PileFrame>>(
-        [design = m_design, carpet = m_carpet, most](const OperationContext& context) { return framesForDesign(design, carpet, most, context); },
-        [this](Result<std::vector<PileFrame>> frames) {
+        [design = m_design, carpet = m_carpet, most, narrowest = m_narrowest](const OperationContext& context) {
+            return framesForDesign(design, carpet, most, narrowest, context);
+        },
+        [this](Result<std::vector<PileFrame>> found) {
             m_pages->setEnabled(true);
-            if (!frames) {
-                m_problem = frames.error().message;
+            if (!found) {
+                m_problem = found.error().message;
                 calculate();
                 return;
             }
-            m_carpet.frames = std::move(frames).value();
+            m_carpet.frames = std::move(found).value();
             for (PileRule& rule : m_carpet.rules)
                 rule.frame = -1; // the numbers mean other frames now
             framesChanged(0);
@@ -819,6 +847,7 @@ void PileDialog::framesChanged(int row)
 
 void PileDialog::showOutcome(Outcome outcome)
 {
+    m_plan = outcome.plan;
     m_view->setCarpet(m_design, m_carpet, outcome.plan);
     if (m_designColors.empty()) {
         for (const PilePlan::DesignColor& color : outcome.plan->colors())
