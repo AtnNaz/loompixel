@@ -55,7 +55,7 @@ void paintTiles(DocumentState& state, LayerId layerId,
                 continue;
             const Tile* before = grid.tileData(coord);
             if (coverage == TileCoverage::All) {
-                if (!pattern && !selection) {
+                if (!pattern && !selection && paint.protectedColors.empty()) {
                     const auto same = [&](Rgba8 pixel) { return pixel == paint.color; };
                     const bool keeps = before ? std::all_of(before->pixels.begin(), before->pixels.end(), same) : !solid;
                     if (!keeps) {
@@ -78,6 +78,9 @@ void paintTiles(DocumentState& state, LayerId layerId,
                 Rgba8* pixels = after->row(y);
                 for (int x = 0; x < kTileSize; ++x) {
                     if (((rowBits[x / 64] >> (x % 64)) & 1u) == 0)
+                        continue;
+                    if (!paint.protectedColors.empty()
+                        && std::find(paint.protectedColors.begin(), paint.protectedColors.end(), pixels[x]) != paint.protectedColors.end())
                         continue;
                     Rgba8 color = paint.color;
                     if (patternRow) {
@@ -106,7 +109,7 @@ void paintTiles(DocumentState& state, LayerId layerId,
     }
 }
 
-void paintRegion(DocumentState& state, LayerId layer, const SpanRegion& region, Rgba8 color)
+void paintRegion(DocumentState& state, LayerId layer, const SpanRegion& region, const TilePaint& paint)
 {
     const Rect canvas = Rect::fromSize(state.size);
     const auto cover = [&](TileCoord coord, TileBits& bits) {
@@ -127,7 +130,7 @@ void paintRegion(DocumentState& state, LayerId layer, const SpanRegion& region, 
         }
         return all ? TileCoverage::All : some ? TileCoverage::Some : TileCoverage::None;
     };
-    paintTiles(state, layer, cover, {color, nullptr});
+    paintTiles(state, layer, cover, paint);
 }
 
 } // namespace loom::drawing

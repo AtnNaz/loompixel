@@ -191,6 +191,7 @@ bool placeMotif(const ToolContext& context, Point pointer, const MotifReferenceL
     // The first use also adds a reference. Drawing on a copy and applying it as
     // a whole makes both one undo step.
     Document copy(context.document.snapshot());
+    copy.setProtectedColors(context.document.protectedColors());
     const ToolContext onCopy{copy,
                              context.color,
                              context.tip,

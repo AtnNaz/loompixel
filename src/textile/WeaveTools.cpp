@@ -1,7 +1,11 @@
 #include "textile/WeaveTools.h"
 
+#include "textile/TextileData.h"
+
 #include "pattern_fill/PatternOperations.h"
 
+#include <vector>
+#include <numeric>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -152,6 +156,62 @@ Weave resized(const Weave& weave, int ends, int picks)
 {
     return makeWeave(ends, picks,
                      [&](int e, int p) { return e < weave.ends() && p < weave.picks() && weave.isWarpUp(e, p); });
+}
+
+Result<std::vector<int>> parseFirstPick(std::string_view text)
+{
+    std::vector<int> numbers;
+    int total = 0;
+    for (std::size_t at = 0; at < text.size();) {
+        const char c = text[at];
+        if (c == ' ' || c == '/' || c == ',' || c == '-') {
+            ++at;
+            continue;
+        }
+        int number = 0;
+        const std::size_t begin = at;
+        while (at < text.size() && text[at] >= '0' && text[at] <= '9' && number <= TextileData::kMaxWeaveThreads)
+            number = number * 10 + (text[at++] - '0');
+        if (at == begin)
+            return Error{ErrorCode::InvalidArgument, "Write numbers of ends above and below in turn, such as 3/1 1/3."};
+        total += number;
+        if (number < 1 || total > TextileData::kMaxWeaveThreads)
+            return Error{ErrorCode::InvalidArgument, "Every number must be at least 1, and all together at most 256."};
+        numbers.push_back(number);
+    }
+    if (numbers.empty() || numbers.size() % 2 != 0)
+        return Error{ErrorCode::InvalidArgument, "Write numbers of ends above and below in turn, such as 3/1 1/3."};
+    return numbers;
+}
+
+Result<Weave> weaveFrom(const WeaveFormula& formula)
+{
+    std::vector<bool> line;
+    bool up = true;
+    for (const int number : formula.firstPick) {
+        if (number < 1 || number > TextileData::kMaxWeaveThreads)
+            return Error{ErrorCode::InvalidArgument, "Every number must be at least 1, and all together at most 256."};
+        line.insert(line.end(), static_cast<std::size_t>(number), up);
+        up = !up;
+    }
+    const int ends = static_cast<int>(line.size());
+    if (ends < 2 || !up || ends > TextileData::kMaxWeaveThreads)
+        return Error{ErrorCode::InvalidArgument, "Write numbers of ends above and below in turn, such as 3/1 1/3."};
+    const int step = ((formula.step % ends) + ends) % ends;
+    if (step == 0)
+        return Error{ErrorCode::InvalidArgument, "With this step all picks are alike, so the weft binds nothing."};
+    const int picks = ends / std::gcd(ends, step);
+    // Back again without doubling the first and the last thread.
+    const auto there = [](int count, bool pointed) { return pointed && count > 1 ? 2 * count - 2 : count; };
+    const auto fold = [](int at, int count) { return at < count ? at : 2 * count - 2 - at; };
+    const int allEnds = there(ends, formula.pointedEnds);
+    const int allPicks = there(picks, formula.pointedPicks);
+    if (allEnds > TextileData::kMaxWeaveThreads || allPicks > TextileData::kMaxWeaveThreads)
+        return Error{ErrorCode::LimitExceeded, "The weave would have more than 256 threads in a repeat."};
+    return makeWeave(allEnds, allPicks, [&](int end, int pick) {
+        const std::int64_t at = fold(end, ends) - std::int64_t{step} * fold(pick, picks);
+        return line[static_cast<std::size_t>(((at % ends) + ends) % ends)];
+    });
 }
 
 } // namespace loom

@@ -642,3 +642,49 @@ TEST(LiftRows, FollowTheSettings)
 
 } // namespace
 } // namespace loom
+
+namespace {
+
+std::string made(const char* firstPick, int step, bool pointedEnds = false, bool pointedPicks = false)
+{
+    const auto numbers = loom::parseFirstPick(firstPick);
+    if (!numbers)
+        return "error";
+    const auto weave = loom::weaveFrom({numbers.value(), step, pointedEnds, pointedPicks});
+    return weave ? weave.value().toText() : "error";
+}
+
+} // namespace
+
+TEST(WeaveFormula, TheUsualNotation)
+{
+    using namespace loom;
+    EXPECT_EQ(made("1/1", 1), "10/01") << "plain";
+    EXPECT_EQ(made("2/1", 1), "110/011/101");
+    EXPECT_EQ(made("2 1", -1), "110/101/011") << "the line runs the other way";
+    EXPECT_EQ(made("3/1 1/3", 1).substr(0, 17), "11101000/01110100");
+    EXPECT_EQ(made("4/4", 2), "11110000/00111100/00001111/11000011") << "steep: half as many picks";
+    // Satins of the library are found again, up to where they begin.
+    const Weave satin = weaveFrom({{4, 1}, 2, false, false}).value();
+    const FloatAnalysis floats = satin.analyseFloats();
+    EXPECT_EQ(satin.ends(), 5);
+    EXPECT_EQ(satin.picks(), 5);
+    EXPECT_EQ(floats.warpFace, 4);
+    EXPECT_EQ(floats.weftFace, 1);
+    // Pointed: 1 2 3 4 3 2, the turning threads stand once.
+    EXPECT_EQ(made("2/2", 1, true, false), "110001/011011/001110/100100");
+    EXPECT_EQ(weaveFrom({{2, 2}, 1, true, true}).value().picks(), 6);
+    const Weave diamond = weaveFrom({{3, 1, 1, 3}, 1, true, true}).value();
+    for (int pick = 0; pick < diamond.picks(); ++pick) {
+        for (int end = 0; end < diamond.ends(); ++end) {
+            const bool mark = diamond.isWarpUp(end, pick);
+            EXPECT_EQ(mark, diamond.isWarpUp((diamond.ends() - end) % diamond.ends(), pick));
+            EXPECT_EQ(mark, diamond.isWarpUp(end, (diamond.picks() - pick) % diamond.picks()));
+        }
+    }
+    for (const char* bad : {"", "3", "3/1/2", "a", "0/3", "3/1 x", "200/200", "99999999999/1"})
+        EXPECT_FALSE(parseFirstPick(bad).ok()) << bad;
+    EXPECT_FALSE(weaveFrom({{2, 2}, 4, false, false}).ok()) << "all picks alike";
+    EXPECT_FALSE(weaveFrom({{100, 100}, 1, true, false}).ok()) << "398 ends";
+    EXPECT_FALSE(weaveFrom({{2, 2, 1}, 1, false, false}).ok());
+}

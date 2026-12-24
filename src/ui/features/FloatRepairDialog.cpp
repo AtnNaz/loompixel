@@ -183,6 +183,7 @@ void FloatRepairDialog::listColors()
 void FloatRepairDialog::changed()
 {
     m_ok->setEnabled(false); // what has been calculated is not what is wanted any more
+    m_task.cancel();
     m_delay.start();
 }
 

@@ -1,5 +1,7 @@
 // The drawing tools in the real main window.
 
+#include "curves/SpanRegion.h"
+#include "curves/TilePaint.h"
 #include "ui/UiTest.h"
 
 #include "ui/ToolPanel.h"
@@ -250,6 +252,45 @@ private Q_SLOTS:
         m_window->findChild<QToolButton*>(QStringLiteral("protectNone"))->click();
         drag({20, 60}, {70, 60});
         QCOMPARE(pixel(45, 60), kInk);
+    }
+
+    void everyWayOfDrawingRespectsProtectedColours()
+    {
+        const Rgba8 blue{0, 0, 200, 255};
+        DocumentState state = document().snapshot();
+        for (int y = 0; y < 100; ++y)
+            state.layers[0].pixels.fillSpan(y, 40, 50, blue);
+        QVERIFY(document().apply(state, "Stripe"));
+        document().setProtectedColors({blue});
+        // The fill tool, on the stripe itself and in everything at once.
+        m_window->editor().setTool("fill");
+        click({45, 50});
+        QCOMPARE(pixel(45, 50), blue);
+        ParamSet options = m_window->editor().toolOptions("fill");
+        options.set("contiguous", ParamValue{false});
+        options.set("tolerance", ParamValue{std::int64_t{255}});
+        m_window->editor().setToolOptions("fill", options);
+        click({5, 5});
+        QCOMPARE(pixel(5, 5), kInk);
+        QCOMPARE(pixel(90, 90), kInk);
+        QCOMPARE(pixel(45, 50), blue);
+    }
+
+    void hugeShapesRespectProtectedColours()
+    {
+        const Rgba8 blue{0, 0, 200, 255};
+        DocumentState state = DocumentState::create({2300, 2300}, kWhite);
+        for (int y = 0; y < 2300; ++y)
+            state.layers[0].pixels.fillSpan(y, 1000, 1100, blue);
+        // More pixels than a shape draws while it is dragged.
+        loom::drawing::SpanRegion region(Rect{0, 0, 2300, 2300});
+        for (int y = 10; y < 2290; ++y)
+            region.add(y, 10, 2290);
+        region.normalize();
+        loom::drawing::paintRegion(state, state.activeLayer, region, {kInk, nullptr, {blue}});
+        QCOMPARE(state.layers[0].pixels.pixel(500, 500), kInk);
+        QCOMPARE(state.layers[0].pixels.pixel(1050, 500), blue);
+        QCOMPARE(state.layers[0].pixels.pixel(5, 500), kWhite);
     }
 };
 

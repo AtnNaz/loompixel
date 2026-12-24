@@ -521,9 +521,9 @@ void LayerPanel::startRename()
     }
     const QPointer<DocumentSession> session = m_session;
     bool accepted = false;
-    const QString name = QInputDialog::getText(m_host.window(), tr("Rename Layer"), tr("Name:"), QLineEdit::Normal,
-                                               QString::fromStdString(state().findLayer(item.layer)->name), &accepted);
-    if (accepted && session && session == m_session)
+    const QString before = shownName(state().findLayer(item.layer)->name);
+    const QString name = QInputDialog::getText(m_host.window(), tr("Rename Layer"), tr("Name:"), QLineEdit::Normal, before, &accepted);
+    if (accepted && name != before && session && session == m_session)
         rename(item, name);
 }
 

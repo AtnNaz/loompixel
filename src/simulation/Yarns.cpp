@@ -241,7 +241,7 @@ void drawLoopPile(const Geometry& g, const Cells& cells, Relief& relief)
                 continue;
             const Cells::Cell& cell = cells.at(static_cast<int>(std::floor((x + 0.5) / relief.scale / g.pitchX)), row);
             if (cell.present && (!mixed || (cell.loop && !cell.bare)))
-                put(relief, i, -arch - thick - cell.drop, 0.0F, 1.0F, cell.color, 0.8F);
+                put(relief, i, cell.bare ? -std::max(arch + thick, cell.drop) : -arch - thick - cell.drop, 0.0F, 1.0F, cell.color, 0.8F);
         }
     }
     relief.computeNormals();

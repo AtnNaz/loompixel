@@ -135,6 +135,7 @@ void YarnColorsDialog::setRule(Rgba8 design, bool warp, int system, std::optiona
         m_rules.push_back({design, warp, system, color});
     }
     m_ok->setEnabled(false);
+    m_task.cancel();
     m_delay.start();
 }
 

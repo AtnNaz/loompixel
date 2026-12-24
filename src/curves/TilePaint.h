@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <vector>
 
 namespace loom::drawing {
 
@@ -38,7 +39,8 @@ enum class TileCoverage {
 /// the canvas origin. Fully transparent pattern pixels leave the design as it is.
 struct TilePaint {
     Rgba8 color;
-    PixelImagePtr pattern;
+    PixelImagePtr pattern{};
+    std::vector<Rgba8> protectedColors{}; ///< pixels that have one of these stay as they are
 };
 
 /// Paints the covered pixels of one layer inside the selection. For areas too
@@ -49,6 +51,6 @@ void paintTiles(DocumentState& state, LayerId layer,
                 const std::function<TileCoverage(TileCoord, TileBits&)>& cover, const TilePaint& paint);
 
 /// Paints a normalised region of canvas pixels.
-void paintRegion(DocumentState& state, LayerId layer, const SpanRegion& region, Rgba8 color);
+void paintRegion(DocumentState& state, LayerId layer, const SpanRegion& region, const TilePaint& paint);
 
 } // namespace loom::drawing

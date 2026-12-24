@@ -543,8 +543,8 @@ void PileDialog::framesFromDesign()
         [this](Result<std::vector<PileFrame>> frames) {
             m_pages->setEnabled(true);
             if (!frames) {
+                m_problem = frames.error().message;
                 calculate();
-                showProblem(frames.error().message);
                 return;
             }
             m_carpet.frames = std::move(frames).value();
@@ -775,6 +775,7 @@ void PileDialog::showLooks()
 
 void PileDialog::changed()
 {
+    m_problem.clear();
     if (m_look->count() != static_cast<int>(m_carpet.frames.size()) + (m_carpet.faceToFace ? 3 : 2))
         showLooks();
     m_delay.start();
@@ -826,6 +827,8 @@ void PileDialog::showOutcome(Outcome outcome)
         showFrame(); // whose list of yarns has the colours of the design now
     }
     m_findings->clear();
+    if (!m_problem.empty())
+        showProblem(m_problem);
     for (const Finding& finding : outcome.findings) {
         const auto icon = finding.severity == Severity::Error ? QStyle::SP_MessageBoxCritical
             : finding.severity == Severity::Warning           ? QStyle::SP_MessageBoxWarning

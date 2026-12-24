@@ -120,6 +120,7 @@ private:
     QListWidget* m_findings;
     QPushButton* m_ok = nullptr;
     QTimer m_delay;
+    std::string m_problem; ///< of the last attempt to arrange the frames; shown until something changes
     ColorTask m_task;
     ColorTask m_arrange;
 };

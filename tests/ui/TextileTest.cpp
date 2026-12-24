@@ -10,6 +10,7 @@
 #include "ui/features/JacquardDialogs.h"
 #include "ui/features/JacquardPanel.h"
 #include "ui/features/JacquardPreview.h"
+#include "ui/features/WeaveGenerator.h"
 #include "ui/features/WeaveGrid.h"
 #include "ui/features/WeavePanel.h"
 #include "ui/features/WifImportDialog.h"
@@ -525,6 +526,25 @@ private Q_SLOTS:
             QVERIFY(!find<QTabWidget>("jacquardPages")->isEnabled());
             action("edit.redo")->trigger();
         }
+    }
+
+    void weavesAreMadeFromAFormula()
+    {
+        auto* panel = m_window->findChild<WeavePanel*>();
+        whenDialogOpens<WeaveGenerator>([](WeaveGenerator& dialog) {
+            auto* ok = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            auto* line = dialog.findChild<QLineEdit*>(u"generatorFirstPick"_s);
+            line->setText(u"2/"_s);
+            QVERIFY(!ok->isEnabled());
+            QVERIFY(!dialog.findChild<QLabel*>(u"generatorNote"_s)->text().isEmpty());
+            line->setText(u"2/1"_s);
+            dialog.findChild<QSpinBox*>(u"generatorStep"_s)->setValue(-1);
+            QVERIFY(ok->isEnabled());
+            ok->click();
+        });
+        m_window->findChild<QToolButton*>(u"weaveGenerate"_s)->click();
+        QCOMPARE(panel->weave().toText(), std::string("110/101/011"));
+        QCOMPARE(m_window->findChild<QLineEdit*>(u"weaveName"_s)->text(), u"2/1, step -1"_s);
     }
 
     void wifFilesBecomeWeavesAndDesigns()

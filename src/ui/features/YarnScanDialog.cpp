@@ -207,6 +207,7 @@ YarnScanDialog::YarnScanDialog(const QString& directory, QWidget* parent)
     connect(openButton, &QPushButton::clicked, this, &YarnScanDialog::choosePicture);
     const auto changed = [this] {
         m_ok->setEnabled(false); // until the result belongs to these values
+        m_task.cancel();
         m_delay.start();
     };
     connect(m_view, &ScanView::areaChanged, this, changed);

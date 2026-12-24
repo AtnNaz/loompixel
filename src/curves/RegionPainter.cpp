@@ -47,7 +47,8 @@ void RegionPainter::commit(const SpanRegion& region)
     Document& document = m_context.document;
     DocumentState next = document.snapshot();
     const LayerId layer = next.activeLayer;
-    paintRegion(next, layer, m_map.wraps() ? m_map.toCanvas(region) : region, m_context.color);
+    paintRegion(next, layer, m_map.wraps() ? m_map.toCanvas(region) : region,
+                {m_context.color, nullptr, document.protectedColors()});
     document.apply(std::move(next), m_name);
 }
 

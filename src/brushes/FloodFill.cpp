@@ -318,9 +318,9 @@ public:
     void finish() override
     {
         const ParamSet& options = m_context.options;
-        const TilePaint paint{m_context.color,
-                              options.text("source") == "pattern" ? m_context.pattern : PixelImagePtr{}};
         Document& document = m_context.document;
+        const TilePaint paint{m_context.color, options.text("source") == "pattern" ? m_context.pattern : PixelImagePtr{},
+                              document.protectedColors()};
         std::optional<DocumentState> filled
             = floodFill(document.snapshot(), m_seed,
                         {options.integer("tolerance"), options.boolean("contiguous"), options.boolean("allLayers")}, paint);

@@ -5,6 +5,7 @@
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
 #include "ui/features/TextileWorkspace.h"
+#include "ui/features/WeaveGenerator.h"
 #include "ui/features/WeaveGrid.h"
 
 #include <QCheckBox>
@@ -140,6 +141,17 @@ WeavePanel::WeavePanel(TextileWorkspace& workspace, QWidget* parent)
     pasteButton->setToolTip(tr("Read a draft from text: one line of 0 and 1 per pick"));
     connect(pasteButton, &QToolButton::clicked, this, &WeavePanel::paste);
     place(pasteButton);
+    auto* generate = new QToolButton;
+    generate->setObjectName(u"weaveGenerate"_s);
+    generate->setText(tr("Make…"));
+    generate->setToolTip(tr("Make a twill, a satin or a pointed weave from its first pick and a step"));
+    connect(generate, &QToolButton::clicked, this, [this] {
+        const QPointer<WeavePanel> guard(this);
+        WeaveGenerator dialog(window());
+        if (dialog.exec() == QDialog::Accepted && guard && dialog.weave())
+            showNewWeave(dialog.name(), *dialog.weave());
+    });
+    place(generate);
 
     auto* limit = new QHBoxLayout;
     limit->addWidget(new QLabel(tr("Mark floats over:")));

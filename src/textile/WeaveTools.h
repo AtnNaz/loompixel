@@ -1,9 +1,11 @@
 #pragma once
 
+#include "core/Result.h"
 #include "pattern_fill/Weave.h"
 
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace loom {
@@ -32,5 +34,19 @@ struct WeavePreset {
 [[nodiscard]] Weave rotated(const Weave& weave);
 /// Another repeat size. Marks keep their place; new cells are weft up.
 [[nodiscard]] Weave resized(const Weave& weave, int ends, int picks);
+
+/// How a weave is written down: the first pick as numbers of ends that lie above and
+/// below in turn, such as 3 1 1 3, and how far the next pick is moved to the right.
+struct WeaveFormula {
+    std::vector<int> firstPick; ///< up, down, up, down ...
+    int step = 1;               ///< may be negative
+    /// The weave runs back again after its last end or pick, which is not doubled.
+    bool pointedEnds = false;
+    bool pointedPicks = false;
+};
+/// Reads "3/1 1/3" or "3 1 1 3". Fails with a reason.
+[[nodiscard]] Result<std::vector<int>> parseFirstPick(std::string_view text);
+/// Fails if a number makes no sense or the weave would have more than 256 threads.
+[[nodiscard]] Result<Weave> weaveFrom(const WeaveFormula& formula);
 
 } // namespace loom

@@ -2887,5 +2887,20 @@
  "Tufts along for one pixel": "Bir piksel için boydaki ilme",
  "en": "tr",
  "Weaving Guide": "Dokuma Kılavuzu",
- "&Weaving Guide": "&Dokuma Kılavuzu"
+ "&Weaving Guide": "&Dokuma Kılavuzu",
+ "Write numbers of ends above and below in turn, such as 3/1 1/3.": "Sırayla üstteki ve alttaki çözgü sayılarını yazın, örneğin 3/1 1/3.",
+ "Every number must be at least 1, and all together at most 256.": "Her sayı en az 1, hepsinin toplamı en çok 256 olmalı.",
+ "With this step all picks are alike, so the weft binds nothing.": "Bu adımla bütün atkılar aynı olur, atkı hiçbir şeyi bağlamaz.",
+ "The weave would have more than 256 threads in a repeat.": "Örgünün bir raporunda 256'dan çok tel olurdu.",
+ "Pointed across: runs back after the last end": "Eninde sivri: son çözgüden sonra geri döner",
+ "Pointed along: runs back after the last pick": "Boyunda sivri: son atkıdan sonra geri döner",
+ "Make a Weave": "Örgü Üret",
+ "Write the first pick as ends above and below in turn. Each further pick is moved by the step: 1 or -1 makes a twill, a larger step a steep twill or a satin.": "İlk atkıyı sırayla üstteki ve alttaki çözgülerle yazın. Sonraki her atkı adım kadar kaydırılır: 1 veya -1 dimi, daha büyük adım dik dimi veya saten verir.",
+ "First pick:": "İlk atkı:",
+ "Step:": "Adım:",
+ "%1, step %2": "%1, adım %2",
+ "pointed": "sivri",
+ "%1 ends × %2 picks. On the face the warp floats over up to %3 picks, the weft over up to %4 ends.": "%1 çözgü × %2 atkı. Ön yüzde çözgü en çok %3 atkı, atkı en çok %4 çözgü üzerinden atlar.",
+ "Make…": "Üret…",
+ "Make a twill, a satin or a pointed weave from its first pick and a step": "İlk atkıdan ve bir adımdan dimi, saten veya sivri örgü üretir"
 }
