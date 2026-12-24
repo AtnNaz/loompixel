@@ -115,7 +115,7 @@ private Q_SLOTS:
         // White carpet with a shaded surface on a dark ground.
         const QImage fitted = shot(view);
         QVERIFY(fitted.pixelColor(1, 1).lightness() < 200);
-        QVERIFY(qGray(fitted.pixel(fitted.width() / 2, fitted.height() / 3)) > 190);
+        QVERIFY(middle(fitted.copy(0, 0, fitted.width(), 2 * fitted.height() / 3), 20).lightness() > 190);
 
         action("simulation.show")->trigger(); // comes to the front, no second one
         QCOMPARE(m_window->findChildren<SimulationWindow*>().size(), 1);
@@ -153,8 +153,8 @@ private Q_SLOTS:
         QMouseEvent move(QEvent::MouseMove, QPointF(70, 90), view.mapToGlobal(QPointF(70, 90)), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(&view, &move);
         QTest::mouseRelease(&view, Qt::LeftButton, {}, {70, 90});
-        QCOMPARE(view.visiblePicture().x, before.x + static_cast<int>(30 * ratio));
-        QCOMPARE(view.visiblePicture().y, before.y + static_cast<int>(10 * ratio));
+        QVERIFY(std::abs(view.visiblePicture().x - before.x - 30 * ratio) <= 1.0);
+        QVERIFY(std::abs(view.visiblePicture().y - before.y - 10 * ratio) <= 1.0);
         QTRY_VERIFY_WITH_TIMEOUT(view.isComplete(), kPatience);
 
         // Far beyond both ends of the range.

@@ -25,6 +25,8 @@
 #include <QTimer>
 #include <QTreeWidget>
 
+#include <cmath>
+
 using namespace loom;
 using namespace loom::ui;
 using namespace Qt::StringLiterals;
@@ -94,8 +96,8 @@ private Q_SLOTS:
         QTest::mouseMove(&viewport(), QPoint(130, 90));
         QTest::mouseRelease(&viewport(), Qt::LeftButton, {}, QPoint(130, 90));
         const double scale = viewport().devicePixelRatioF();
-        QCOMPARE(viewport().view().origin().x - before.x, qRound(30 * scale));
-        QCOMPARE(viewport().view().origin().y - before.y, qRound(-10 * scale));
+        QVERIFY(std::abs(viewport().view().origin().x - before.x - 30 * scale) <= 1.0);
+        QVERIFY(std::abs(viewport().view().origin().y - before.y + 10 * scale) <= 1.0);
         QVERIFY(!document().isModified());
     }
 

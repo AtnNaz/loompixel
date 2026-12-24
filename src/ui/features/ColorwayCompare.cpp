@@ -1,5 +1,7 @@
 #include "ui/features/ColorwayCompare.h"
 
+#include "ui/ScreenFit.h"
+
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -41,6 +43,7 @@ ColorwayCompareView::ColorwayCompareView(QWidget* parent) : QWidget(parent)
             m_indexStale = true;
         update();
     });
+    onScreenScaleChange(*this, [this] { updateLayout(); });
 }
 
 void ColorwayCompareView::setContent(DocumentState state, std::vector<Picture> pictures)

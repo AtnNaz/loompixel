@@ -1,5 +1,7 @@
 #include "ui/features/ColorReductionView.h"
 
+#include "ui/ScreenFit.h"
+
 #include <QMouseEvent>
 #include <QWheelEvent>
 
@@ -16,8 +18,8 @@ ColorReductionView::ColorReductionView(const ViewStyle& style, QWidget* parent) 
     m_scene.style = style;
     m_scene.style.pixelGrid.visible = false;
     m_scene.style.majorGrid.visible = false;
-    m_scene.style.checkerCell = std::max(1, static_cast<int>(std::lround(8.0 * devicePixelRatioF())));
     m_surface = createCpuSurface(m_scene, this);
+    onScreenScaleChange(*this, [this] { updateLayout(); });
 }
 
 ColorReductionView::~ColorReductionView()
@@ -77,9 +79,12 @@ void ColorReductionView::changed()
     Q_EMIT viewMoved();
 }
 
-void ColorReductionView::resizeEvent(QResizeEvent*)
+void ColorReductionView::resizeEvent(QResizeEvent*) { updateLayout(); }
+
+void ColorReductionView::updateLayout()
 {
     const double scale = devicePixelRatioF();
+    m_scene.style.checkerCell = std::max(1, static_cast<int>(std::lround(8.0 * scale)));
     m_scene.view.setViewport({static_cast<int>(std::lround(width() * scale)),
                               static_cast<int>(std::lround(height() * scale))});
     m_surface->widget()->setGeometry(rect());

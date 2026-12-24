@@ -195,7 +195,7 @@ private Q_SLOTS:
         motif->row(1)[1] = kBlack;
         m_window->editor().setMotif(motif);
         option<QSpinBox>("spacing")->setValue(400); // 12 px
-        drag({30, 30}, {66, 30});
+        drag({30, 30}, {67, 30}); // a little further, as the pointer does not hit the middle at 125 %
         for (const int x : {30, 42, 54, 66}) {
             QCOMPARE(pixel(x - 1, 29), kInk);
             QCOMPARE(pixel(x, 30), kBlack);

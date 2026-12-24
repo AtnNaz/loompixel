@@ -1,6 +1,7 @@
 #include "ui/features/JacquardPreview.h"
 
 #include "textile/FloatRepair.h"
+#include "ui/ScreenFit.h"
 #include "ui/features/SectionView.h"
 #include "ui/features/TextileWorkspace.h"
 
@@ -50,6 +51,7 @@ PlanView::PlanView(QWidget* parent) : QAbstractScrollArea(parent)
     viewport()->setCursor(Qt::OpenHandCursor);
     viewport()->setAttribute(Qt::WA_OpaquePaintEvent);
     setMinimumSize(200, 160);
+    onScreenScaleChange(*this, [this] { updateLayout(); });
 }
 
 QSize PlanView::room() const
@@ -253,6 +255,11 @@ void PlanView::paintEvent(QPaintEvent*)
 void PlanView::resizeEvent(QResizeEvent* event)
 {
     QAbstractScrollArea::resizeEvent(event);
+    updateLayout();
+}
+
+void PlanView::updateLayout()
+{
     if (m_fitted)
         fit();
     else

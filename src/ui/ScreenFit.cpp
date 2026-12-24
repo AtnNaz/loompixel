@@ -4,7 +4,30 @@
 #include <QScreen>
 #include <QWidget>
 
+#include <utility>
+
 namespace loom::ui {
+
+namespace {
+
+class ScaleWatcher final : public QObject {
+public:
+    ScaleWatcher(QWidget& widget, std::function<void()> then) : QObject(&widget), m_then(std::move(then)) { widget.installEventFilter(this); }
+
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::DevicePixelRatioChange)
+            m_then();
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    std::function<void()> m_then;
+};
+
+} // namespace
+
+void onScreenScaleChange(QWidget& widget, std::function<void()> then) { new ScaleWatcher(widget, std::move(then)); }
 
 bool ScreenFit::eventFilter(QObject* watched, QEvent* event)
 {

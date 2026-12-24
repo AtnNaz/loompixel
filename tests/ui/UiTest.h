@@ -38,7 +38,8 @@ protected:
     {
         QStandardPaths::setTestModeEnabled(true);
         QCoreApplication::setOrganizationName(QStringLiteral("LoomPixelTests"));
-        QCoreApplication::setApplicationName(QCoreApplication::applicationFilePath().section(u'/', -1));
+        // The same test may run at another scale at the same time.
+        QCoreApplication::setApplicationName(QCoreApplication::applicationFilePath().section(u'/', -1) + qEnvironmentVariable("QT_SCALE_FACTOR"));
         qputenv("LOOMPIXEL_RENDERER", "cpu");
         // Left over from a test that crashed; the question about it would block.
         QDir(Recovery::defaultRoot()).removeRecursively();

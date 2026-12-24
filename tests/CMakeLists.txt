@@ -106,3 +106,16 @@ set_tests_properties(${ui_tests} PROPERTIES
     ENVIRONMENT "${offscreen};QT_ASSUME_STDERR_HAS_CONSOLE=1;QT_LOGGING_TO_CONSOLE=1"
     ENVIRONMENT_MODIFICATION "${qt_path}"
     TIMEOUT 120)
+# Two screens of different sharpness, between which windows are moved. The path is
+# relative, as the colon of a drive would end the name.
+set_tests_properties(ui.ScreensTest PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/data"
+    ENVIRONMENT_MODIFICATION "${qt_path};QT_QPA_PLATFORM=set:offscreen:configfile=two-screens.json")
+# What depends on positions once more at 125 %, the usual scale of laptops.
+foreach(name IN ITEMS Drawing MainWindow Seams Selection Simulation Textile Transform)
+    add_test(NAME ui.scaled.${name} COMMAND loom_ui_${name}Test)
+    set_tests_properties(ui.scaled.${name} PROPERTIES
+        ENVIRONMENT "${offscreen};QT_SCALE_FACTOR=1.25;QT_ASSUME_STDERR_HAS_CONSOLE=1;QT_LOGGING_TO_CONSOLE=1"
+        ENVIRONMENT_MODIFICATION "${qt_path}"
+        TIMEOUT 120)
+endforeach()

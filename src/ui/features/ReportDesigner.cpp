@@ -3,6 +3,7 @@
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
 #include "ui/ParamForm.h"
+#include "ui/ScreenFit.h"
 #include "ui/features/ReportPrintDialog.h"
 
 #include <QAction>
@@ -212,6 +213,7 @@ ReportDesigner::ReportDesigner(FeatureHost& host, ReportStore& store, ReportSour
     m_delay.setSingleShot(true);
     m_delay.setInterval(150);
     connect(&m_delay, &QTimer::timeout, this, &ReportDesigner::refreshPreview);
+    onScreenScaleChange(*this, [this] { m_delay.start(); });
     m_saveSoon.setSingleShot(true);
     m_saveSoon.setInterval(500);
     connect(&m_saveSoon, &QTimer::timeout, this, &ReportDesigner::saveNow);

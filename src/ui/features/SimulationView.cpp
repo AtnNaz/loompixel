@@ -1,5 +1,6 @@
 #include "ui/features/SimulationView.h"
 #include "ui/EngineText.h"
+#include "ui/ScreenFit.h"
 
 #include "core/Parallel.h"
 
@@ -56,6 +57,7 @@ SimulationView::SimulationView(QWidget* parent) : QWidget(parent)
         if (m_cancelled)
             *m_cancelled = true;
     });
+    onScreenScaleChange(*this, [this] { updateLayout(); });
 }
 
 SimulationView::~SimulationView()
@@ -286,7 +288,9 @@ void SimulationView::forgetPictures()
 
 void SimulationView::showEvent(QShowEvent*) { requestTiles(); }
 
-void SimulationView::resizeEvent(QResizeEvent*)
+void SimulationView::resizeEvent(QResizeEvent*) { updateLayout(); }
+
+void SimulationView::updateLayout()
 {
     if (m_fitted) {
         fitToView();
