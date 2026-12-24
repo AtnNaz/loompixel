@@ -80,6 +80,12 @@ void FileTasks::exportImage(DocumentState snapshot, const QString& path, const E
         std::move(done));
 }
 
+void FileTasks::runTask(const QString& description, QObject* context, std::function<Status()> work,
+                        std::function<void(Status)> done)
+{
+    run<std::monostate>(description, context, std::move(work), std::move(done));
+}
+
 bool isProjectPath(const QString& path)
 {
     return QFileInfo(path).suffix().compare(QStringLiteral("loompixel"), Qt::CaseInsensitive) == 0;

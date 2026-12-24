@@ -16,7 +16,7 @@ file(GLOB unit_sources CONFIGURE_DEPENDS unit/*.cpp)
 add_executable(loom_unit_tests ${unit_sources})
 target_link_libraries(loom_unit_tests PRIVATE
     loom_options loom::rendering loom::tools GTest::gtest GTest::gtest_main)
-foreach(module IN ITEMS layers selection transforms curves brushes pattern_fill image_processing colorways textile
+foreach(module IN ITEMS layers selection transforms curves brushes pattern_fill image_processing colorway_engine textile
         production simulation)
     if(TARGET loom_${module})
         target_link_libraries(loom_unit_tests PRIVATE loom::${module})
