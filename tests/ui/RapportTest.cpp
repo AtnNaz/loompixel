@@ -281,9 +281,12 @@ private Q_SLOTS:
             auto* structure = dialog.findChild<QComboBox*>(u"structure"_s);
             structure->setCurrentIndex(structure->findText(u"Checks"_s));
             dialog.findChild<QSpinBox*>(u"size"_s)->setValue(4);
-            QTRY_VERIFY(document().hasPreview());
-            QTRY_COMPARE(document().displayState().layers[0].pixels.pixel(12, 12), kBlack);
-            QCOMPARE(pixel(12, 12), kWhite);
+            // Of two neighbouring fields, so that the preview of the default
+            // structure, which may come first, does not count.
+            const auto shown = [this](int x, int y) { return document().displayState().layers[0].pixels.pixel(x, y); };
+            QTRY_VERIFY(shown(14, 12) == kBlack && shown(12, 12) == kWhite && shown(12, 14) == kBlack);
+            QVERIFY(document().hasPreview());
+            QCOMPARE(pixel(14, 12), kWhite);
             dialog.accept();
         });
         action("fill.structure")->trigger();

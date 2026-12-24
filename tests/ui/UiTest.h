@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QPushButton>
 #include <QSettings>
 #include <QStandardPaths>
@@ -101,7 +102,12 @@ protected:
         QTimer::singleShot(0, qApp, [use = std::move(use)] {
             auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
             QVERIFY(dialog);
+            const QPointer<QDialog> guard = dialog;
             use(*dialog);
+            // A failed check returns early; an open dialog would then block the
+            // test until it times out.
+            if (guard && guard->isVisible() && QTest::currentTestFailed())
+                guard->reject();
         });
     }
     /// Runs an operation and waits until its result has been applied.

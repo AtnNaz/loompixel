@@ -89,4 +89,4 @@ set_tests_properties(${ui_tests} PROPERTIES
     # On Windows, Qt Test writes to the debugger unless told there is a console.
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_ASSUME_STDERR_HAS_CONSOLE=1;QT_LOGGING_TO_CONSOLE=1"
     ENVIRONMENT_MODIFICATION "${qt_path}"
-    TIMEOUT 300)
+    TIMEOUT 120)

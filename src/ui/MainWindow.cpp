@@ -58,7 +58,7 @@ namespace {
 using namespace Qt::StringLiterals;
 
 constexpr int kMaxRecentFiles = 10;
-constexpr int kLayoutVersion = 3; // raise when docks or tool bars change
+constexpr int kLayoutVersion = 4; // raise when docks or tool bars change
 
 QString message(const Error& error) { return engineText(error.message); }
 

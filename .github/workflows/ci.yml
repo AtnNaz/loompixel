@@ -48,12 +48,14 @@ jobs:
           restore-keys: ccache-windows-
       - name: Install ccache
         run: choco install ccache --no-progress -y
-      - name: Build, test and package
+      - name: Build and package
         shell: pwsh
+        run: ./scripts/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -Preset ci -Package -SkipTests
+      - name: Test
         # Without a GPU, Direct3D 11 runs on WARP; it has to be there.
         env:
           LOOM_REQUIRE_GPU: "1"
-        run: ./scripts/build-windows.ps1 -QtDir $env:QT_ROOT_DIR -Preset ci -Package
+        run: ctest --preset ci --parallel 4
       - uses: actions/cache/save@v4
         # Also after a failed build: OpenCV takes ten minutes.
         if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
@@ -61,9 +63,13 @@ jobs:
           path: ~\AppData\Local\vcpkg\archives
           key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}
       - name: Install the MSI and start the program
+        if: success() || failure()
         shell: pwsh
         run: ./scripts/test-windows-package.ps1 -Msi (Get-ChildItem dist/*.msi).FullName
       - uses: actions/upload-artifact@v4
+        # Also when a test fails: the run is marked as failed, but the package can be
+        # examined.
+        if: success() || failure()
         with:
           name: LoomPixel-windows-x64
           path: |
