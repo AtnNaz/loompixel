@@ -49,7 +49,13 @@ private Q_SLOTS:
         bool finished = false;
         runInBackground(&pool, gone.get(), [] { return 1; }, [&called](int) { called = true; });
         gone.reset();
-        runInBackground(&pool, &context, []() -> int { throw std::runtime_error("no"); }, [&called](int) { called = true; });
+        // Depends on a variable, or MSVC finds unreachable code in Qt's header.
+        const auto failing = [fail = !called] {
+            if (fail)
+                throw std::runtime_error("no");
+            return 1;
+        };
+        runInBackground(&pool, &context, failing, [&called](int) { called = true; });
         pool.waitForDone();
         runInBackground(&pool, &context, [] {}, [&finished] { finished = true; });
         QTRY_VERIFY(finished);
