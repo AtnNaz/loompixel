@@ -1,6 +1,6 @@
 # Plug-ins
 
-A plug-in is a shared library that adds operations and tools. An operation from a
+A plug-in is a shared library that adds operations, tools and file formats for looms. An operation from a
 plug-in is a full member of the program: it gets a menu entry under Tools, Plug-ins,
 a dialog built from its parameters, live preview, undo, macros and batch processing.
 
@@ -30,11 +30,15 @@ that of the program. A new interface version means that plug-ins have to be rebu
 1. Copy the example into `examples/plugins`, add it to `examples/CMakeLists.txt` and
    build it with LoomPixel's own build. There is no separate development kit yet.
 2. Derive from `QObject` and `loom::Plugin`, and implement `initialize()`: it receives
-   a `PluginHost` with `addOperation()` and `addTool()`.
+   a `PluginHost` with `addOperation()`, `addTool()` and `addJacquardExporter()`.
 3. Fill in the JSON file: `id` (lower-case letters, digits, hyphens), `name`,
    `version`, `author`, `description`, `apiVersion` and `build`.
 4. The rules for operations and tools in [EXTENDING.md](EXTENDING.md) apply: `run` is
    called on a worker thread and depends on its arguments only.
+
+Adapters for looms implement `JacquardExporter`; [JACQUARD.md](JACQUARD.md) describes
+it. Write one only from the manufacturer's documentation, and test the files on the
+machine before offering the format to others.
 
 To install a plug-in, use Tools, Plug-ins, Manage, Install, which copies the file to
 the `plugins` folder in LoomPixel's data folder. It is active after a restart.

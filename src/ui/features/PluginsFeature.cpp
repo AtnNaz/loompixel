@@ -145,6 +145,8 @@ void installPluginsFeature(FeatureHost& host)
             host.operations().registry().add(std::move(operation));
             menu->addAction(label, host.window(), [&host, id] { host.askAndRunOperation(id); });
         }
+        for (std::unique_ptr<JacquardExporter>& exporter : loaded.value().exporters)
+            jacquardExporters().add(std::move(exporter)); // refuses an id that is in use
         for (ToolDescriptor& tool : loaded.value().tools) {
             if (!host.editor().tools().find(tool.id))
                 host.editor().tools().add(std::move(tool));

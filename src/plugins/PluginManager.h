@@ -50,6 +50,7 @@ public:
         PluginDescription description;
         std::vector<Operation> operations;
         std::vector<ToolDescriptor> tools;
+        std::vector<std::unique_ptr<JacquardExporter>> exporters;
     };
     /// Runs the plug-in's initialize(). Fails if it is not compatible, throws, or
     /// uses ids that are not its own. The library stays loaded until the program

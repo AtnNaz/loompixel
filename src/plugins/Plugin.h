@@ -1,11 +1,12 @@
 #pragma once
 
 #include "operations/Operation.h"
+#include "textile/JacquardExporter.h"
 #include "tools/Tool.h"
 
 #include <QtPlugin>
 
-#include <string>
+#include <memory>
 
 namespace loom {
 
@@ -18,6 +19,9 @@ public:
     virtual void addOperation(Operation operation) = 0;
     /// Adds a drawing tool, with the same rule for ids.
     virtual void addTool(ToolDescriptor tool) = 0;
+    /// Adds a file format for lift plans, such as an adapter for a particular
+    /// loom, with the same rule for ids.
+    virtual void addJacquardExporter(std::unique_ptr<JacquardExporter> exporter) = 0;
 };
 
 /// Implemented by a plug-in. See docs/PLUGINS.md and examples/plugins.

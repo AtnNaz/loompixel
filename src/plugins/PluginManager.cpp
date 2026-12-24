@@ -31,8 +31,15 @@ public:
         tools.push_back(std::move(tool));
     }
 
+    void addJacquardExporter(std::unique_ptr<JacquardExporter> exporter) override
+    {
+        check(exporter ? exporter->id() : std::string(), exporter != nullptr);
+        exporters.push_back(std::move(exporter));
+    }
+
     std::vector<Operation> operations;
     std::vector<ToolDescriptor> tools;
+    std::vector<std::unique_ptr<JacquardExporter>> exporters;
     std::string problem;
 
 private:
@@ -133,7 +140,8 @@ Result<PluginManager::Loaded> PluginManager::load(const PluginDescription& descr
     }
     if (!collector.problem.empty())
         return Error{ErrorCode::InvalidArgument, collector.problem};
-    return Loaded{current, std::move(collector.operations), std::move(collector.tools)};
+    return Loaded{current, std::move(collector.operations), std::move(collector.tools),
+                  std::move(collector.exporters)};
 }
 
 } // namespace loom

@@ -24,6 +24,8 @@ TEST(Plugins, ExampleIsFoundLoadedAndWorks)
     auto loaded = manager.load(found[0]);
     ASSERT_TRUE(loaded.ok()) << loaded.error().message;
     ASSERT_EQ(loaded.value().operations.size(), 1u);
+    ASSERT_EQ(loaded.value().exporters.size(), 1u);
+    EXPECT_EQ(loaded.value().exporters[0]->id(), "scanlines.raw");
     OperationRegistry registry;
     registry.add(loaded.value().operations[0]);
 
