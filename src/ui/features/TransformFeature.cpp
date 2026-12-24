@@ -72,6 +72,7 @@ void installTransformFeature(FeatureHost& host)
         host.addOperationAction(MenuId::Transform, id);
     host.menu(MenuId::Transform)->addSeparator();
     host.addOperationAction(MenuId::Transform, "transform.nudge");
+    host.addOperationAction(MenuId::Transform, "transform.kaleidoscope");
 
     auto* nudger = new Nudger(host);
     struct Direction {
@@ -103,6 +104,7 @@ void installTransformFeature(FeatureHost& host)
 
     host.menu(MenuId::Image)->addSeparator();
     host.addOperationAction(MenuId::Image, "transform.canvasResize");
+    host.addOperationAction(MenuId::Image, "transform.sizeVariant");
     for (const char* id : {"transform.canvasRotate90", "transform.canvasRotate270", "transform.canvasRotate180",
                            "transform.canvasFlipHorizontal", "transform.canvasFlipVertical"})
         host.addOperationAction(MenuId::Image, id);

@@ -24,6 +24,8 @@ Sampling samplingOf(const ParamSet& p)
         return Sampling::Bilinear;
     if (id == "bicubic")
         return Sampling::Bicubic;
+    if (id == "majority")
+        return Sampling::Majority;
     return id == "area" ? Sampling::Area : Sampling::Nearest;
 }
 
@@ -231,6 +233,93 @@ Result<DocumentState> resizeDesign(DocumentState state, const ParamSet& p, const
     return state;
 }
 
+/// For one direction: which old pixel stands at every new place when only the middle
+/// changes. It grows by further copies of a piece of `period` pixels from its middle
+/// and shrinks by leaving out what is in its middle.
+std::vector<int> middleMap(int before, int after, int first, int last, int period, bool stretches)
+{
+    const int inner = before - first - last;
+    const int wanted = after - first - last;
+    std::vector<int> map(static_cast<std::size_t>(after));
+    const int piece = period > 0 ? std::min(period, inner) : inner;
+    const int start = (inner - piece) / 2; // of the piece that is repeated
+    const int before2 = start + piece;     // kept as it is, up to the end of the piece
+    for (int x = 0; x < after; ++x) {
+        int& from = map[static_cast<std::size_t>(x)];
+        const int u = x - first;
+        if (u < 0) {
+            from = x;
+        } else if (u >= wanted) {
+            from = x - after + before;
+        } else if (stretches) {
+            from = first + static_cast<int>((2 * std::int64_t{u} + 1) * inner / (2 * std::int64_t{wanted}));
+        } else if (wanted >= inner) {
+            // The right-hand part keeps its distance from the right border.
+            const int added = wanted - inner;
+            from = first + (u < before2 ? u : u < before2 + added ? start + (u - start) % piece : u - added);
+        } else {
+            from = first + (u < (wanted + 1) / 2 ? u : u + inner - wanted);
+        }
+    }
+    return map;
+}
+
+Result<DocumentState> resizeInside(DocumentState state, const ParamSet& p, const OperationContext& context)
+{
+    const Size before = state.size;
+    const Size size{p.integer("width"), p.integer("height")};
+    const int left = p.integer("left");
+    const int right = p.integer("right");
+    const int top = p.integer("top");
+    const int bottom = p.integer("bottom");
+    if (left + right >= std::min(before.width, size.width) || top + bottom >= std::min(before.height, size.height))
+        return Error{ErrorCode::InvalidArgument, "The borders leave no room for the middle."};
+    if (!fitsTileBudget(size, state.layers.size()))
+        return Error{ErrorCode::LimitExceeded, "The design has too many layers for this size."};
+    if (size == before)
+        return state;
+    const bool stretches = p.text("middle") == "stretch";
+    const std::vector<int> columns = middleMap(before.width, size.width, left, right, p.integer("periodX"), stretches);
+    const std::vector<int> rows = middleMap(before.height, size.height, top, bottom, p.integer("periodY"), stretches);
+    changeGrids(state, context, [&](const auto& grid, const OperationContext& part) { return remapped(grid, columns, rows, part); });
+    if (context.isCancelled())
+        return cancelledError();
+    state.size = size;
+    return state;
+}
+
+/// Mirrors one sector around the middle of the selected area.
+Result<DocumentState> kaleidoscope(DocumentState state, const ParamSet& p, const OperationContext& context)
+{
+    const int sectors = 2 * p.integer("mirrors"); // every second one is mirrored
+    const double start = p.real("angle") * std::numbers::pi / 180.0;
+    return filterActiveLayer(std::move(state), 0, [&](PixelImage& image) -> Status {
+        const PixelImage source = image;
+        const double sector = 2.0 * std::numbers::pi / sectors;
+        const double cx = image.size.width / 2.0;
+        const double cy = image.size.height / 2.0;
+        for (int y = 0; y < image.size.height; ++y) {
+            if (context.isCancelled())
+                return cancelledError();
+            Rgba8* out = image.row(y);
+            for (int x = 0; x < image.size.width; ++x) {
+                const double dx = x + 0.5 - cx;
+                const double dy = y + 0.5 - cy;
+                double angle = std::atan2(dy, dx) - start;
+                angle -= std::floor(angle / (2.0 * sector)) * 2.0 * sector;
+                if (angle > sector)
+                    angle = 2.0 * sector - angle;
+                const double radius = std::hypot(dx, dy);
+                const int px = static_cast<int>(std::floor(cx + radius * std::cos(angle + start)));
+                const int py = static_cast<int>(std::floor(cy + radius * std::sin(angle + start)));
+                const bool inside = px >= 0 && py >= 0 && px < image.size.width && py < image.size.height;
+                out[x] = inside ? source.row(py)[px] : kTransparent;
+            }
+        }
+        return okStatus();
+    });
+}
+
 ParamSpec distance(const char* id, const char* label)
 {
     return ParamSpec::integer(id, label, 0, -kMaxCanvasDimension, kMaxCanvasDimension, " px");
@@ -334,6 +423,7 @@ void registerTransformOperations(OperationRegistry& registry)
     resize.label = "Resize Design";
     ParamSpec resampling = resamplingParameter();
     resampling.choices.push_back({"area", "Area average (best for reducing)"});
+    resampling.choices.push_back({"majority", "Smooth outlines, keeps the colours"});
     resize.parameters
         = {ParamSpec::integer("width", "Width", 1000, 1, kMaxCanvasDimension, " px"),
            ParamSpec::integer("height", "Height", 1000, 1, kMaxCanvasDimension, " px"),
@@ -348,6 +438,44 @@ void registerTransformOperations(OperationRegistry& registry)
     resize.run = resizeDesign;
     resize.destructive = true;
     registry.add(std::move(resize));
+
+    Operation variant;
+    variant.id = "transform.sizeVariant";
+    variant.label = "Resize and Keep Borders";
+    const auto border = [](const char* id, const char* label) { return ParamSpec::integer(id, label, 0, 0, kMaxCanvasDimension, " px"); };
+    variant.parameters
+        = {ParamSpec::integer("width", "Width", 1000, 1, kMaxCanvasDimension, " px"),
+           ParamSpec::integer("height", "Height", 1000, 1, kMaxCanvasDimension, " px"),
+           border("left", "Border on the left").withHelp("Borders and corners stay as they are, pixel by pixel."),
+           border("right", "Border on the right"),
+           border("top", "Border at the top"),
+           border("bottom", "Border at the bottom"),
+           ParamSpec::choice("middle", "The middle", "repeat", {{"repeat", "Repeats or loses a piece"}, {"stretch", "Is stretched"}}),
+           ParamSpec::integer("periodX", "Repeat of the middle across", 0, 0, kMaxCanvasDimension, " px")
+               .withHelp("Width of the motif that is repeated in the middle. There is no seam if the width changes by whole repeats. 0: all of "
+                         "the middle."),
+           ParamSpec::integer("periodY", "Repeat of the middle down", 0, 0, kMaxCanvasDimension, " px")};
+    variant.suggest = [](const DocumentState& state, ParamSet& values) {
+        values.set("width", state.size.width);
+        values.set("height", state.size.height);
+        values.set("left", state.size.width / 10);
+        values.set("right", state.size.width / 10);
+        values.set("top", state.size.height / 10);
+        values.set("bottom", state.size.height / 10);
+    };
+    variant.run = resizeInside;
+    variant.destructive = true;
+    registry.add(std::move(variant));
+
+    Operation mirrors;
+    mirrors.id = "transform.kaleidoscope";
+    mirrors.label = "Kaleidoscope";
+    mirrors.parameters = {ParamSpec::integer("mirrors", "Mirrors", 4, 1, 32).withHelp("Each one doubles a sector. 4 give a star with eight parts."),
+                          ParamSpec::real("angle", "Sector begins at", 0.0, -360.0, 360.0, 1, "°").withHelp("Clockwise from the right. The part "
+                              "of the picture that lies there is repeated around the middle of the selection.")};
+    mirrors.unavailable = activeLayerProblem;
+    mirrors.run = kaleidoscope;
+    registry.add(std::move(mirrors));
 }
 
 } // namespace loom

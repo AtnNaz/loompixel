@@ -14,8 +14,10 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -870,4 +872,109 @@ TEST(TransformTools, HugeLayersPreviewOnlyWhatIsVisible)
     tool->finish();
     EXPECT_EQ(pixels(bench.document.state()).pixel(99, 500), kTransparent);
     EXPECT_EQ(pixels(bench.document.state()).pixel(100, 500), kWhite);
+}
+
+namespace {
+
+/// The first row of the design, one letter for each colour.
+std::string firstRow(const loom::DocumentState& state, const std::map<std::uint32_t, char>& letters)
+{
+    std::string text;
+    for (int x = 0; x < state.size.width; ++x) {
+        const loom::Rgba8 c = state.layers[0].pixels.pixel(x, 0);
+        text += letters.at(std::uint32_t{c.r} << 16 | std::uint32_t{c.g} << 8 | c.b);
+    }
+    return text;
+}
+
+loom::DocumentState letters(const std::string& row, int height, std::map<std::uint32_t, char>& names)
+{
+    loom::DocumentState state = loom::DocumentState::create({static_cast<int>(row.size()), height}, loom::kWhite);
+    for (int y = 0; y < height; ++y) {
+        for (std::size_t x = 0; x < row.size(); ++x) {
+            const loom::Rgba8 color{static_cast<std::uint8_t>(row[x]), 7, 9, 255};
+            names[std::uint32_t{color.r} << 16 | std::uint32_t{color.g} << 8 | color.b] = row[x];
+            state.layers[0].pixels.setPixel(static_cast<int>(x), y, color);
+        }
+    }
+    return state;
+}
+
+loom::ParamSet variant(int width, int height, int border, int period, const char* middle = "repeat")
+{
+    return {{"width", std::int64_t{width}}, {"height", std::int64_t{height}}, {"left", std::int64_t{border}}, {"right", std::int64_t{border}},
+            {"top", std::int64_t{1}}, {"bottom", std::int64_t{1}}, {"periodX", std::int64_t{period}}, {"middle", std::string(middle)}};
+}
+
+} // namespace
+
+TEST(SizeVariant, BordersStayAndTheMiddleRepeats)
+{
+    std::map<std::uint32_t, char> names;
+    // Borders AB and YZ around three motifs of three pixels.
+    const loom::DocumentState state = letters("ABpqrpqrpqrYZ", 4, names);
+    const auto resized = [&](int width, int period, const char* middle = "repeat") {
+        return firstRow(operations().run("transform.sizeVariant", state, variant(width, 4, 2, period, middle)).value(), names);
+    };
+    EXPECT_EQ(resized(19, 3), "ABpqrpqrpqrpqrpqrYZ") << "two motifs more";
+    EXPECT_EQ(resized(10, 3), "ABpqrpqrYZ") << "one less";
+    EXPECT_EQ(resized(22, 0), "ABpqrpqrpqrpqrpqrpqrYZ") << "the whole middle once more";
+    EXPECT_EQ(resized(31, 0, "stretch"), "ABpppqqqrrrpppqqqrrrpppqqqrrrYZ");
+    EXPECT_FALSE(operations().run("transform.sizeVariant", state, variant(4, 4, 2, 0)).ok()) << "no middle left";
+    const loom::DocumentState higher = operations().run("transform.sizeVariant", state, variant(13, 9, 2, 0)).value();
+    EXPECT_EQ(higher.size, (loom::Size{13, 9}));
+    EXPECT_EQ(higher.properties.pixelsPerInchY, state.properties.pixelsPerInchY) << "the carpet gets longer";
+}
+
+TEST(ResizeDesign, SmoothOutlinesWithoutNewColours)
+{
+    // A slanting edge between two colours, eight times as large.
+    loom::DocumentState state = loom::DocumentState::create({16, 16}, loom::kWhite);
+    for (int y = 0; y < 16; ++y)
+        state.layers[0].pixels.fillSpan(y, 0, y + 1, loom::kBlack);
+    const auto resized = [&](const char* method) {
+        return operations().run("transform.canvasResize", state, {{"width", std::int64_t{128}}, {"height", std::int64_t{128}}, {"resampling", std::string(method)}}).value();
+    };
+    const loom::DocumentState smooth = resized("majority");
+    int steps = 0;
+    int before = -1;
+    for (int y = 16; y < 112; ++y) {
+        int length = 0;
+        while (length < 128 && smooth.layers[0].pixels.pixel(length, y) == loom::kBlack)
+            ++length;
+        for (int x = length; x < 128; ++x)
+            ASSERT_EQ(smooth.layers[0].pixels.pixel(x, y), loom::kWhite) << "only the two colours";
+        steps = std::max(steps, before < 0 ? 0 : length - before);
+        before = length;
+    }
+    EXPECT_LE(steps, 4) << "nearest pixels give steps of eight";
+    // Single pixels in a regular pattern stay.
+    loom::DocumentState checks = loom::DocumentState::create({8, 8}, loom::kWhite);
+    for (int i = 0; i < 64; ++i) {
+        if ((i % 8 + i / 8) % 2 == 0)
+            checks.layers[0].pixels.setPixel(i % 8, i / 8, loom::kBlack);
+    }
+    state = checks;
+    const loom::DocumentState large = resized("majority");
+    for (int i = 0; i < 64; ++i)
+        EXPECT_EQ(large.layers[0].pixels.pixel(i % 8 * 16 + 8, i / 8 * 16 + 8), checks.layers[0].pixels.pixel(i % 8, i / 8));
+}
+
+TEST(Kaleidoscope, RepeatsOneSectorAround)
+{
+    loom::DocumentState state = loom::DocumentState::create({40, 40}, loom::kWhite);
+    std::mt19937 random(11);
+    for (int i = 0; i < 1600; ++i)
+        state.layers[0].pixels.setPixel(i % 40, i / 40, {static_cast<std::uint8_t>(random() % 256), 0, 0, 255});
+    // Two mirrors: the lower right quarter in all four corners.
+    const loom::DocumentState result = operations().run("transform.kaleidoscope", state, {{"mirrors", std::int64_t{2}}}).value();
+    for (int y = 20; y < 40; ++y) {
+        for (int x = 20; x < 40; ++x) {
+            const loom::Rgba8 wanted = state.layers[0].pixels.pixel(x, y);
+            ASSERT_EQ(result.layers[0].pixels.pixel(x, y), wanted);
+            ASSERT_EQ(result.layers[0].pixels.pixel(39 - x, y), wanted);
+            ASSERT_EQ(result.layers[0].pixels.pixel(x, 39 - y), wanted);
+            ASSERT_EQ(result.layers[0].pixels.pixel(39 - x, 39 - y), wanted);
+        }
+    }
 }

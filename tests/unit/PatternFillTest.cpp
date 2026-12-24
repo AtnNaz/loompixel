@@ -728,3 +728,42 @@ TEST(Seams, MatchingRespectsSelectionAndRefusesWhatItCannotDo)
     state.layers[0].visible = false;
     EXPECT_FALSE(matchEdges(state, {8, true, true, true}).ok());
 }
+
+TEST(Gradient, MixesOnlyTheGivenColours)
+{
+    using namespace loom;
+    const Rect area{0, 0, 256, 64};
+    const auto share = [&](GradientSteps steps, int left, int right) {
+        const FillPattern pattern = gradientPattern({{kBlack, kWhite}, steps, false, 0.0, area});
+        int white = 0;
+        std::vector<Rgba8> row(256);
+        for (int y = 0; y < 64; ++y) {
+            pattern.row(0, y, 256, row.data());
+            for (int x = left; x < right; ++x) {
+                EXPECT_TRUE(row[static_cast<std::size_t>(x)] == kBlack || row[static_cast<std::size_t>(x)] == kWhite);
+                white += row[static_cast<std::size_t>(x)] == kWhite ? 1 : 0;
+            }
+        }
+        return white / (64.0 * (right - left));
+    };
+    for (const GradientSteps steps : {GradientSteps::Matrix, GradientSteps::Random}) {
+        EXPECT_NEAR(share(steps, 0, 32), 1.0 / 16.0, 0.03);
+        EXPECT_NEAR(share(steps, 112, 144), 0.5, 0.03);
+        EXPECT_NEAR(share(steps, 224, 256), 15.0 / 16.0, 0.03);
+    }
+    EXPECT_EQ(share(GradientSteps::Bands, 0, 128), 0.0);
+    EXPECT_EQ(share(GradientSteps::Bands, 128, 256), 1.0);
+    // Three colours from top to bottom, and from the middle outwards.
+    std::vector<Rgba8> pixel(1);
+    const Rgba8 red{200, 0, 0, 255};
+    const FillPattern down = gradientPattern({{kBlack, red, kWhite}, GradientSteps::Smooth, false, 90.0, {0, 0, 9, 101}});
+    down.row(4, 0, 1, pixel.data());
+    EXPECT_LE(pixel[0].r, 3);
+    down.row(4, 50, 1, pixel.data());
+    EXPECT_EQ(pixel[0], red);
+    const FillPattern round = gradientPattern({{kBlack, kWhite}, GradientSteps::Bands, true, 0.0, {0, 0, 100, 100}});
+    round.row(50, 50, 1, pixel.data());
+    EXPECT_EQ(pixel[0], kBlack);
+    round.row(0, 0, 1, pixel.data());
+    EXPECT_EQ(pixel[0], kWhite);
+}

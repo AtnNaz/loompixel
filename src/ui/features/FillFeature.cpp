@@ -179,6 +179,7 @@ public:
         host.menu(MenuId::Design)->addSeparator();
         host.addOperationAction(MenuId::Design, kFillStructureOperation, {}, u"pattern"_s);
         host.addOperationAction(MenuId::Design, kFillWeaveOperation);
+        host.addOperationAction(MenuId::Design, kFillGradientOperation);
         QAction* fill = host.addAction(MenuId::Design, QLatin1StringView(kFillPatternOperation),
                                        Fill::tr("Fill with &Pattern…"), [this] { fillWithPattern(); });
         QAction* define = host.addAction(MenuId::Design, u"fill.definePattern"_s, Fill::tr("&Define Pattern"),

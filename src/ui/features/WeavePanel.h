@@ -34,6 +34,8 @@ public:
 
     /// Loads a preset or a weave of the design into the editor.
     void editWeave(const std::string& id);
+    /// Shows a new weave, which is not saved yet.
+    void showNewWeave(const QString& name, const Weave& weave);
     [[nodiscard]] const Weave& weave() const;
 
 private:

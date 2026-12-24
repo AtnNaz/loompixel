@@ -278,6 +278,12 @@ void WeavePanel::loadWeave(const QString& name, const Weave& weave)
     replaceWeave(weave); // "Undo" brings an unsaved draft back
 }
 
+void WeavePanel::showNewWeave(const QString& name, const Weave& weave)
+{
+    m_list->setCurrentRow(-1); // none of the list is meant
+    loadWeave(name, weave);
+}
+
 void WeavePanel::rememberForUndo()
 {
     m_history.push_back(m_grid->weave());

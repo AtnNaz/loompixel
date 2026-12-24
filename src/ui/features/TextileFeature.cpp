@@ -5,6 +5,8 @@
 #include "pattern_fill/RapportOperations.h"
 #include "textile/JacquardExporter.h"
 #include "textile/JacquardFiles.h"
+#include "textile/TextileJson.h"
+#include "textile/WifReader.h"
 #include "ui/CanvasView.h"
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
@@ -16,12 +18,14 @@
 #include "ui/features/JacquardPreview.h"
 #include "ui/features/TextileWorkspace.h"
 #include "ui/features/WeavePanel.h"
+#include "ui/features/WifImportDialog.h"
 #include "ui/features/YarnColorsDialog.h"
 
 #include <QAction>
 #include <QCoreApplication>
 #include <QDir>
 #include <QDockWidget>
+#include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMenu>
@@ -31,6 +35,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -81,6 +86,7 @@ public:
         host.menu(MenuId::Textile)->addSeparator();
         host.addAction(MenuId::Textile, u"textile.export"_s, Textile::tr("&Export for Weaving…"),
                        [this] { withPlan([this] { exportPlan(); }); });
+        host.addAction(MenuId::Textile, u"textile.importWif"_s, Textile::tr("&Import WIF…"), [this] { importWif(); }, {}, {}, false);
         for (QAction* action : {check, preview, repair, fit})
             m_jacquard->addCheckAction(action);
 
@@ -296,7 +302,60 @@ private:
             });
     }
 
+    void importWif()
+    {
+        const QString title = Textile::tr("Import WIF");
+        const QPointer<QObject> guard(this);
+        const QString path = QFileDialog::getOpenFileName(m_host.window(), title, m_host.lastDirectory(),
+                                                          Textile::tr("Weaving Information File") + u" (*.wif)"_s);
+        if (path.isEmpty() || !guard)
+            return;
+        m_host.rememberDirectory(path);
+        importWifFile(path);
+    }
+    void importWifFile(const QString& path)
+    {
+        const QString name = QFileInfo(path).fileName();
+        m_wif = std::make_shared<Result<WifDraft>>(cancelledError());
+        m_host.fileTasks().runTask(
+            Textile::tr("Reading %1").arg(name), this,
+            [path, result = m_wif]() -> Status {
+                QFile file(path);
+                if (!file.open(QIODevice::ReadOnly))
+                    return Error{ErrorCode::ReadFailed, "The file could not be read."};
+                *result = readWif(file.read(static_cast<qint64>(kMaxWifBytes) + 1).toStdString());
+                return *result ? okStatus() : Status(result->error());
+            },
+            [this, path, name, result = m_wif](const Status& status) {
+                if (!status) {
+                    m_host.showError(Textile::tr("“%1” could not be read.").arg(name), engineText(status.error().message));
+                    return;
+                }
+                useDraft(result->value(), QFileInfo(path).completeBaseName());
+            });
+    }
+    void useDraft(const WifDraft& draft, const QString& name)
+    {
+        const QPointer<QObject> guard(this);
+        WifImportDialog dialog(draft, m_host.window());
+        if (dialog.exec() != QDialog::Accepted || !guard)
+            return;
+        if (const std::optional<Weave> weave = dialog.weave()) {
+            m_weaves->showNewWeave(boundedName(draft.title.empty() ? name : foreignText(draft.title)), *weave);
+            show(m_weaveDock);
+            return;
+        }
+        Result<WifDesign> design = designOf(draft);
+        if (!design) {
+            m_host.showError(Textile::tr("The draft could not be made a design."), engineText(design.error().message));
+            return;
+        }
+        design.value().state.extensions[kTextileExtension] = writeTextileData(design.value().data);
+        m_host.addDocument(std::move(design).value().state, name);
+    }
+
     FeatureHost& m_host;
+    std::shared_ptr<Result<WifDraft>> m_wif; ///< written by the file task
     TextileWorkspace* m_workspace = nullptr;
     WeavePanel* m_weaves = nullptr;
     JacquardPanel* m_jacquard = nullptr;

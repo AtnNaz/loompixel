@@ -19,6 +19,7 @@ loom_add_module(textile
         textile/WeaveTools.cpp textile/WeaveTools.h
         textile/Yarns.cpp textile/Yarns.h
         textile/WifExporter.cpp textile/WifExporter.h
+        textile/WifReader.cpp textile/WifReader.h
     DEPENDS loom::operations loom::rendering loom::pattern_fill loom::color_operations)
 
 loom_add_module(textile_files QT

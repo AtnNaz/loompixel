@@ -18,6 +18,9 @@ inline constexpr const char* kFillWeaveOperation = "fill.weave";
 /// Its parameter "pattern" holds a tile written by encodePattern().
 inline constexpr const char* kFillPatternOperation = "fill.pattern";
 
+/// From colour to colour across the area, also with nothing but these colours.
+inline constexpr const char* kFillGradientOperation = "fill.gradient";
+
 void registerPatternOperations(OperationRegistry& registry);
 
 /// Where a pattern lies on the design.
@@ -49,6 +52,22 @@ struct WeaveColors {
     int pickHeight = 1;
 };
 [[nodiscard]] FillPattern weavePattern(Weave weave, WeaveColors colors, Point offset);
+
+/// How the steps between the colours of a gradient are made.
+enum class GradientSteps {
+    Bands,  ///< one after the other
+    Matrix, ///< regular mixed pixels, 8 x 8 levels
+    Random, ///< irregular mixed pixels; the same every time
+    Smooth, ///< new colours in between
+};
+struct Gradient {
+    std::vector<Rgba8> colors; ///< at least one
+    GradientSteps steps = GradientSteps::Matrix;
+    bool radial = false; ///< from the middle to the corners
+    double angle = 0.0;  ///< clockwise; 0 runs from left to right
+    Rect area;
+};
+[[nodiscard]] FillPattern gradientPattern(Gradient gradient);
 
 /// The weaves offered by name: "plain", "twill21s", "satin5" and so on.
 struct NamedWeave {

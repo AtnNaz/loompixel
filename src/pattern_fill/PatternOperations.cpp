@@ -3,6 +3,7 @@
 #include "pattern_fill/PatternTile.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -178,6 +179,59 @@ FillPattern weavePattern(Weave weave, WeaveColors colors, Point offset)
             periodX, periodY};
 }
 
+FillPattern gradientPattern(Gradient gradient)
+{
+    // Bayer's matrix: every level spreads its pixels as evenly as possible.
+    static constexpr std::array<std::uint8_t, 64> kMatrix{0,  32, 8,  40, 2,  34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4,  36, 14, 46,
+                                                          6,  38, 60, 28, 52, 20, 62, 30, 54, 22, 3,  35, 11, 43, 1,  33, 9,  41, 51, 19, 59, 27,
+                                                          49, 17, 57, 25, 15, 47, 7,  39, 13, 45, 5,  37, 63, 31, 55, 23, 61, 29, 53, 21};
+    const double radians = gradient.angle * std::numbers::pi / 180.0;
+    const double cosine = std::cos(radians);
+    const double sine = std::sin(radians);
+    const Rect area = gradient.area;
+    const double cx = area.x + area.width / 2.0;
+    const double cy = area.y + area.height / 2.0;
+    // The first and the last colour end exactly in the outermost corners.
+    const double half = gradient.radial ? std::hypot(area.width, area.height) / 2.0
+                                        : (std::abs(cosine) * area.width + std::abs(sine) * area.height) / 2.0;
+    return {[=, colors = std::move(gradient.colors), steps = gradient.steps, radial = gradient.radial](int x, int y, int pixels, Rgba8* out) {
+                const auto count = static_cast<int>(colors.size());
+                const double dy = y + 0.5 - cy;
+                for (int i = 0; i < pixels; ++i) {
+                    const double dx = x + i + 0.5 - cx;
+                    const double t = std::clamp(radial ? std::hypot(dx, dy) / half : (dx * cosine + dy * sine) / (2.0 * half) + 0.5, 0.0, 1.0);
+                    if (steps == GradientSteps::Bands) {
+                        out[i] = colors[static_cast<std::size_t>(std::min(count - 1, static_cast<int>(t * count)))];
+                        continue;
+                    }
+                    const double place = t * (count - 1);
+                    const int low = std::min(static_cast<int>(place), std::max(0, count - 2));
+                    const double share = place - low;
+                    const Rgba8 a = colors[static_cast<std::size_t>(low)];
+                    const Rgba8 b = colors[static_cast<std::size_t>(std::min(count - 1, low + 1))];
+                    if (steps == GradientSteps::Smooth) {
+                        const auto mix = [share](std::uint8_t from, std::uint8_t to) {
+                            return static_cast<std::uint8_t>(std::lround(from + (to - from) * share));
+                        };
+                        out[i] = {mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a)};
+                        continue;
+                    }
+                    double threshold = 0.0;
+                    if (steps == GradientSteps::Matrix) {
+                        threshold = (kMatrix[static_cast<std::size_t>(floorMod(y, 8) * 8 + floorMod(x + i, 8))] + 0.5) / 64.0;
+                    } else {
+                        // A small mixing function in place of a list of random numbers.
+                        std::uint32_t h = static_cast<std::uint32_t>(x + i) * 0x9E3779B1U ^ static_cast<std::uint32_t>(y) * 0x85EBCA77U;
+                        h = (h ^ h >> 15) * 0x2C1B3C6DU;
+                        h = (h ^ h >> 12) * 0x297A2D39U;
+                        threshold = ((h ^ h >> 15) >> 8) / 16777216.0;
+                    }
+                    out[i] = share > threshold ? b : a;
+                }
+            },
+            0, 0};
+}
+
 const std::vector<NamedWeave>& weaveLibrary()
 {
     static const std::vector<NamedWeave> library = [] {
@@ -273,6 +327,23 @@ Result<DocumentState> fillWeave(DocumentState state, const ParamSet& values, con
                            values.boolean("keep"), context);
 }
 
+Result<DocumentState> fillGradient(DocumentState state, const ParamSet& values, const OperationContext& context)
+{
+    Gradient gradient;
+    gradient.colors = values.colors("colors");
+    if (gradient.colors.empty())
+        return noColors();
+    const std::string steps = values.text("steps");
+    gradient.steps = steps == "bands" ? GradientSteps::Bands
+        : steps == "random"           ? GradientSteps::Random
+        : steps == "smooth"           ? GradientSteps::Smooth
+                                      : GradientSteps::Matrix;
+    gradient.radial = values.text("shape") == "radial";
+    gradient.angle = values.real("angle");
+    gradient.area = selectionBounds(state);
+    return fillActiveLayer(std::move(state), gradientPattern(std::move(gradient)), values.boolean("keep"), context);
+}
+
 Result<DocumentState> fillTile(DocumentState state, const ParamSet& values, const OperationContext& context)
 {
     Result<PixelImage> tile = decodePattern(values.text("pattern"));
@@ -340,6 +411,25 @@ void registerPatternOperations(OperationRegistry& registry)
     weave.run = fillWeave;
     weave.unavailable = activeLayerProblem;
     registry.add(std::move(weave));
+
+    Operation gradient;
+    gradient.id = kFillGradientOperation;
+    gradient.label = "Fill with Gradient";
+    gradient.parameters = {
+        ParamSpec::colorList("colors", "Colours", {kBlack, kWhite}).withHelp("From the beginning to the end, or from the middle to the corners."),
+        ParamSpec::choice("steps", "Between the colours", "matrix",
+                          {{"matrix", "Regular mixed pixels"},
+                           {"random", "Irregular mixed pixels"},
+                           {"bands", "Bands of one colour"},
+                           {"smooth", "New colours in between"}})
+            .withHelp("Only the last one needs more yarns than the colours above."),
+        ParamSpec::choice("shape", "Shape", "linear", {{"linear", "Straight across the area"}, {"radial", "From the middle outwards"}}),
+        ParamSpec::real("angle", "Direction", 0.0, -360.0, 360.0, 1, " °").withHelp("Clockwise; 0 runs from left to right, 90 from top to bottom."),
+        keepParameter(),
+    };
+    gradient.run = fillGradient;
+    gradient.unavailable = activeLayerProblem;
+    registry.add(std::move(gradient));
 
     Operation tile;
     tile.id = kFillPatternOperation;

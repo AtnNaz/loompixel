@@ -12,6 +12,7 @@
 #include "ui/features/JacquardPreview.h"
 #include "ui/features/WeaveGrid.h"
 #include "ui/features/WeavePanel.h"
+#include "ui/features/WifImportDialog.h"
 
 #include <QClipboard>
 #include <QComboBox>
@@ -524,6 +525,45 @@ private Q_SLOTS:
             QVERIFY(!find<QTabWidget>("jacquardPages")->isEnabled());
             action("edit.redo")->trigger();
         }
+    }
+
+    void wifFilesBecomeWeavesAndDesigns()
+    {
+        const QTemporaryDir folder;
+        const QString path = folder.filePath(u"köper.wif"_s);
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("[WIF]\r\nVersion=1.1\r\n[TEXT]\r\nTitle=K\xC3\xB6per\r\n[WEAVING]\r\nRising Shed=true\r\n[WARP]\r\nThreads=6\r\nColor=1\r\n"
+                   "[WEFT]\r\nThreads=6\r\nColor=2\r\n[COLOR TABLE]\r\n1=200,10,20\r\n2=255,255,255\r\n[THREADING]\r\n1=1\r\n2=2\r\n3=3\r\n4=1\r\n"
+                   "5=2\r\n6=3\r\n[LIFTPLAN]\r\n1=1\r\n2=2\r\n3=3\r\n4=1\r\n5=2\r\n6=3\r\n");
+        file.close();
+        const auto import = [&](const char* choice) {
+            whenDialogOpens<QFileDialog>([path](QFileDialog& dialog) {
+                dialog.findChild<QLineEdit*>(u"fileNameEdit"_s)->setText(path);
+                static_cast<QDialog&>(dialog).findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Open)->click();
+            });
+            bool seen = false;
+            whenDialogOpens<WifImportDialog>([&](WifImportDialog& dialog) {
+                seen = true;
+                QVERIFY(dialog.findChild<QLabel*>(u"wifAbout"_s)->text().contains(u"Köper"_s));
+                dialog.findChild<QRadioButton*>(QLatin1StringView(choice))->setChecked(true);
+                dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            });
+            action("textile.importWif")->trigger();
+            QTRY_VERIFY(seen);
+        };
+        import("wifAsWeave");
+        auto* panel = m_window->findChild<WeavePanel*>();
+        QTRY_COMPARE(panel->weave().toText(), std::string("100/010/001"));
+
+        const DocumentSession* before = m_window->currentSession();
+        import("wifAsDesign");
+        QTRY_VERIFY(m_window->currentSession() != before);
+        QCOMPARE(document().size(), (Size{6, 6}));
+        QCOMPARE(pixel(1, 1), (Rgba8{200, 10, 20, 255}));
+        QCOMPARE(pixel(1, 0), kWhite);
+        const TextileData data = textileDataOf(document().state()).value();
+        QVERIFY(buildLiftPlan(document().state(), data).value().plan.isWarpUp(4, 1));
     }
 };
 

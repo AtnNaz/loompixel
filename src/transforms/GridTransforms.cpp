@@ -83,7 +83,7 @@ struct Axis {
 double kernel(Sampling sampling, double x)
 {
     x = std::abs(x);
-    if (sampling == Sampling::Bilinear)
+    if (sampling == Sampling::Bilinear || sampling == Sampling::Majority)
         return std::max(0.0, 1.0 - x);
     if (x < 1.0) // Catmull-Rom
         return (1.5 * x - 2.5) * x * x + 1.0;
@@ -112,7 +112,7 @@ Axis makeAxis(int from, int to, Sampling sampling)
                 weights.push_back(std::max(0.0, std::min(end, i + 1.0) - std::max(begin, static_cast<double>(i))));
         } else {
             const double scale = std::max(1.0, ratio);
-            const double reach = scale * (sampling == Sampling::Bilinear ? 1.0 : 2.0);
+            const double reach = scale * (sampling == Sampling::Bicubic ? 2.0 : 1.0);
             const double center = static_cast<double>((2 * std::int64_t{x} + 1) * from) / (2.0 * to) - 0.5;
             entry.first = std::max(0, static_cast<int>(std::floor(center - reach)));
             const int last = std::min(from - 1, static_cast<int>(std::ceil(center + reach)));
@@ -219,6 +219,51 @@ void filterTile(const BasicTileGrid<Pixel>& source, const Axis& columns, const A
     }
 }
 
+/// Gives every pixel the colour that has the largest share of its surroundings. Of
+/// equal ones the nearest pixel's wins, so that patterns of single pixels survive.
+template <typename Pixel>
+void chooseTile(const BasicTileGrid<Pixel>& source, const Axis& columns, const Axis& rows, const Rect& part, BasicTile<Pixel>& tile)
+{
+    const auto [left, right] = columns.sources(part.left(), part.right());
+    const auto [top, bottom] = rows.sources(part.top(), part.bottom());
+    const Rect from = Rect::fromEdges(left, top, right, bottom);
+    std::vector<Pixel> pixels(static_cast<std::size_t>(from.size().area()));
+    source.readRect(from, pixels.data(), from.width);
+    struct Share {
+        Pixel pixel{};
+        float weight = 0.0F;
+        float nearest = 0.0F; ///< the largest weight of one of its pixels
+    };
+    std::vector<Share> shares;
+    for (int y = 0; y < part.height; ++y) {
+        const Axis::Entry& row = rows.entries[static_cast<std::size_t>(part.y + y)];
+        Pixel* out = tile.row(y);
+        for (int x = 0; x < part.width; ++x) {
+            const Axis::Entry& column = columns.entries[static_cast<std::size_t>(part.x + x)];
+            shares.clear();
+            for (int j = 0; j < row.count; ++j) {
+                const float high = rows.weights[row.weights + static_cast<std::size_t>(j)];
+                const Pixel* line = pixels.data() + static_cast<std::ptrdiff_t>(row.first + j - from.y) * from.width + (column.first - from.x);
+                for (int i = 0; i < column.count; ++i) {
+                    const float weight = high * columns.weights[column.weights + static_cast<std::size_t>(i)];
+                    auto share = std::find_if(shares.begin(), shares.end(), [&](const Share& s) { return s.pixel == line[i]; });
+                    if (share == shares.end())
+                        share = shares.insert(shares.end(), Share{line[i], 0.0F, 0.0F});
+                    share->weight += weight;
+                    share->nearest = std::max(share->nearest, weight);
+                }
+            }
+            constexpr float kEqual = 1.0e-5F;
+            const Share* best = &shares.front();
+            for (const Share& share : shares) {
+                if (share.weight > best->weight + kEqual || (share.weight > best->weight - kEqual && share.nearest > best->nearest))
+                    best = &share;
+            }
+            out[x] = best->pixel;
+        }
+    }
+}
+
 } // namespace
 
 // ---------------------------------------------------------------- operations
@@ -280,6 +325,10 @@ BasicTileGrid<Pixel> rescaled(const BasicTileGrid<Pixel>& source, Size size, Sam
             tile.pixels.fill(*color);
             return true;
         }
+        if (sampling == Sampling::Majority) {
+            chooseTile(source, columns, rows, part, tile);
+            return true;
+        }
         if (sampling != Sampling::Nearest) {
             filterTile(source, columns, rows, part, tile);
             return true;
@@ -290,6 +339,24 @@ BasicTileGrid<Pixel> rescaled(const BasicTileGrid<Pixel>& source, Size size, Sam
             Pixel* out = tile.row(y);
             for (int x = 0; x < part.width; ++x)
                 out[x] = reader.at(columns.entries[static_cast<std::size_t>(part.x + x)].first, from);
+        }
+        return true;
+    });
+    return result;
+}
+
+template <typename Pixel>
+BasicTileGrid<Pixel> remapped(const BasicTileGrid<Pixel>& source, const std::vector<int>& columns, const std::vector<int>& rows,
+                              const OperationContext& context)
+{
+    BasicTileGrid<Pixel> result(Size{static_cast<int>(columns.size()), static_cast<int>(rows.size())});
+    buildTiles(result, result.bounds(), context, [&](const Rect& part, BasicTile<Pixel>& tile) {
+        TileReader<Pixel> reader(source);
+        for (int y = 0; y < part.height; ++y) {
+            const int from = rows[static_cast<std::size_t>(part.y + y)];
+            Pixel* out = tile.row(y);
+            for (int x = 0; x < part.width; ++x)
+                out[x] = reader.at(columns[static_cast<std::size_t>(part.x + x)], from);
         }
         return true;
     });
@@ -332,6 +399,8 @@ template TileGrid oriented(const TileGrid&, Orientation, const OperationContext&
 template MaskGrid oriented(const MaskGrid&, Orientation, const OperationContext&);
 template TileGrid rescaled(const TileGrid&, Size, Sampling, const OperationContext&);
 template MaskGrid rescaled(const MaskGrid&, Size, Sampling, const OperationContext&);
+template TileGrid remapped(const TileGrid&, const std::vector<int>&, const std::vector<int>&, const OperationContext&);
+template MaskGrid remapped(const MaskGrid&, const std::vector<int>&, const std::vector<int>&, const OperationContext&);
 template TileGrid wrapped(const TileGrid&, const Rect&, const RapportLayout&, Point, const MaskGrid*,
                           const OperationContext&);
 template MaskGrid wrapped(const MaskGrid&, const Rect&, const RapportLayout&, Point, const MaskGrid*,

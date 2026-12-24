@@ -46,7 +46,8 @@ def join(literals: str) -> str:
 
 
 def ui_texts(source: str):
-    for m in re.finditer(WRAPPERS + r"\(\s*(" + LITERAL + r")", source):
+    # Not values.text("id"), which reads a parameter.
+    for m in re.finditer(r"(?<![.>])" + WRAPPERS + r"\(\s*(" + LITERAL + r")", source):
         yield join(m[1])
     for m in re.finditer(r"\btranslate\(\s*\"[^\"]*\"\s*,\s*(" + LITERAL + r")", source):
         yield join(m[1])
@@ -67,6 +68,8 @@ def engine_texts(source: str):
     for m in re.finditer(LITERAL, source):
         value = join(m[0])
         if re.match(r"^[A-Z\u201c“][^{}<>=]*[a-z]{2}", value) and (" " in value or len(value) > 3):
+            yield value
+        elif re.match(r"^%\d (?:% )?[a-z][^{}<>=]*[a-z] ", value):  # "%1 ends have no hook."
             yield value
 
 
