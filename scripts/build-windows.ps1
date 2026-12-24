@@ -68,6 +68,9 @@ if (Get-Command ccache.exe -ErrorAction SilentlyContinue) {
     $configure += "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
 }
 
+# More arguments, separated by semicolons.
+if ($env:LOOM_CMAKE_ARGUMENTS) { $configure += $env:LOOM_CMAKE_ARGUMENTS -split ";" }
+
 Invoke-Checked cmake $configure
 Invoke-Checked cmake @("--build", "--preset", $Preset)
 if (-not $SkipTests) { Invoke-Checked ctest @("--preset", $Preset, "--parallel", "4") }
