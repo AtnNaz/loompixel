@@ -26,10 +26,12 @@
 #include <QGridLayout>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLocale>
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QProgressBar>
 #include <QScrollArea>
@@ -827,6 +829,13 @@ void MainWindow::commitPendingInput(DocumentSession* session)
     if (const int index = tabOf(session); index >= 0)
         m_documents[static_cast<std::size_t>(index)].view->viewport().finishInteraction();
     m_designPanel->commitPendingEdits();
+    // Text fields in the panels apply their content when they lose the focus.
+    if (const QPointer<QWidget> editor = QApplication::focusWidget();
+        qobject_cast<QLineEdit*>(editor) || qobject_cast<QPlainTextEdit*>(editor)) {
+        editor->clearFocus();
+        if (editor && editor->isVisible())
+            editor->setFocus();
+    }
 }
 
 void MainWindow::exportDesign()
