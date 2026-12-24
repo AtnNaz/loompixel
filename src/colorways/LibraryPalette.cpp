@@ -1,6 +1,6 @@
 #include "colorways/LibraryPalette.h"
 
-#include "colorways/ColorDifferenceLocal.h"
+#include "colorways/LabConversion.h"
 
 #include <algorithm>
 #include <utility>

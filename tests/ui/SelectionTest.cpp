@@ -329,7 +329,7 @@ private Q_SLOTS:
         QCOMPARE(image.pixel(2, 2), qRgba(200, 10, 20, 255));
         QCOMPARE(image.pixel(0, 0), qRgba(255, 255, 255, 255));
 
-        run("selection.duplicate");
+        runOperation("selection.duplicate", {});
         QCOMPARE(document().state().layers.size(), 3u);
         QCOMPARE(document().state().layers[2].name, std::string("Top copy"));
         QCOMPARE(pixel(20, 20), kInk);

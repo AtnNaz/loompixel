@@ -59,6 +59,9 @@ public:
     void set(const std::string& id, ParamValue value) { m_values[id] = std::move(value); }
     void set(const std::string& id, const char* value) { m_values[id] = std::string(value); }
     void set(const std::string& id, int value) { m_values[id] = std::int64_t{value}; }
+    // Exact matches, or true and 30.5 would silently become integers.
+    void set(const std::string& id, bool value) { m_values[id] = value; }
+    void set(const std::string& id, double value) { m_values[id] = value; }
     void setColor(const std::string& id, Rgba8 value) { m_values[id] = toHex(value); }
     void setColors(const std::string& id, const std::vector<Rgba8>& values);
 

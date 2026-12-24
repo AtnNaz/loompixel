@@ -1,6 +1,6 @@
 #include "colorways/ColorVariations.h"
 
-#include "colorways/ColorDifferenceLocal.h"
+#include "colorways/LabConversion.h"
 #include "colorways/Colorway.h"
 
 #include <algorithm>
@@ -12,8 +12,6 @@
 namespace loom {
 namespace {
 
-using localcolor::Lab;
-using localcolor::toLab;
 
 /// SplitMix64. The standard library's distributions and shuffle give different
 /// results on different compilers.

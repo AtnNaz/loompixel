@@ -51,13 +51,13 @@ struct RecolorOptions {
 [[nodiscard]] Result<DocumentState> recolored(DocumentState state, const ColorMap& map, RecolorOptions options = {},
                                               const OperationContext& context = {});
 
-struct ColorCount {
+struct DesignColor {
     Rgba8 color; ///< opaque: opacity is not a property of a design colour
     std::int64_t pixels = 0;
-    friend bool operator==(const ColorCount&, const ColorCount&) = default;
+    friend bool operator==(const DesignColor&, const DesignColor&) = default;
 };
 struct DesignColors {
-    std::vector<ColorCount> colors; ///< most used first, at most as many as asked for
+    std::vector<DesignColor> colors; ///< most used first, at most as many as asked for
     std::size_t distinct = 0;       ///< how many the design has altogether
 };
 

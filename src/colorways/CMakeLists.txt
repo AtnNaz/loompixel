@@ -2,7 +2,7 @@
 # it needs none. Files and the database use Qt.
 loom_add_module(colorway_engine
     SOURCES
-        colorways/ColorDifferenceLocal.h
+        colorways/LabConversion.h
         colorways/ColorIndexMap.cpp colorways/ColorIndexMap.h
         colorways/ColorVariations.cpp colorways/ColorVariations.h
         colorways/Colorway.cpp colorways/Colorway.h

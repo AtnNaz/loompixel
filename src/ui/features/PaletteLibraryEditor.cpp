@@ -1,6 +1,6 @@
 #include "ui/features/PaletteLibraryEditor.h"
 
-#include "colorways/ColorDifferenceLocal.h"
+#include "colorways/LabConversion.h"
 #include "ui/ColorPanel.h"
 #include "ui/features/ColorwaySwatches.h"
 

@@ -1,6 +1,6 @@
 #include "colorways/PaletteFile.h"
 
-#include "colorways/ColorDifferenceLocal.h"
+#include "colorways/LabConversion.h"
 
 #include <QFile>
 #include <QFileInfo>

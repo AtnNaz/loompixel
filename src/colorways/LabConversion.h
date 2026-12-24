@@ -1,23 +1,19 @@
 #pragma once
 
-// Stand-in for the shared colour science module. Include it only from .cpp files.
+// Lab conversion beyond colors/ColorScience.h: the D50 white of Adobe files, and
+// whether sRGB can show a colour. Include it only from .cpp files.
 
-#include "colors/Color.h"
+#include "colors/ColorScience.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <numbers>
 
 namespace loom::localcolor {
 namespace {
 
-struct Lab {
-    double l = 0.0; ///< 0..100
-    double a = 0.0;
-    double b = 0.0;
-};
+using loom::Lab;
 
 /// Reference white of the Lab values. D50 is what Adobe files use.
 enum class White { D65, D50 };
@@ -123,57 +119,7 @@ inline constexpr Matrix kSrgbToXyzD50{
     return clampedSrgb({lab.l, lab.a * inside, lab.b * inside});
 }
 
-/// CIEDE2000 with kL = kC = kH = 1, after Sharma, Wu and Dalal (2005).
-[[maybe_unused]] inline double ciede2000(const Lab& first, const Lab& second)
-{
-    constexpr double kDegrees = std::numbers::pi / 180.0;
-    const auto pow7 = [](double v) { return v * v * v * v * v * v * v; };
-    constexpr double k25To7 = 6103515625.0;
-    const double meanC = (std::hypot(first.a, first.b) + std::hypot(second.a, second.b)) / 2.0;
-    const double g = 0.5 * (1.0 - std::sqrt(pow7(meanC) / (pow7(meanC) + k25To7)));
-    const double a1 = first.a * (1.0 + g);
-    const double a2 = second.a * (1.0 + g);
-    const double c1 = std::hypot(a1, first.b);
-    const double c2 = std::hypot(a2, second.b);
-    const auto hue = [](double a, double b) {
-        if (a == 0.0 && b == 0.0)
-            return 0.0;
-        const double angle = std::atan2(b, a) / kDegrees;
-        return angle < 0.0 ? angle + 360.0 : angle;
-    };
-    const double h1 = hue(a1, first.b);
-    const double h2 = hue(a2, second.b);
-
-    const bool bothColoured = c1 * c2 != 0.0;
-    double hueStep = bothColoured ? h2 - h1 : 0.0;
-    if (hueStep > 180.0)
-        hueStep -= 360.0;
-    else if (hueStep < -180.0)
-        hueStep += 360.0;
-    const double deltaL = second.l - first.l;
-    const double deltaC = c2 - c1;
-    const double deltaH = 2.0 * std::sqrt(c1 * c2) * std::sin(hueStep / 2.0 * kDegrees);
-
-    const double meanL = (first.l + second.l) / 2.0;
-    const double meanChroma = (c1 + c2) / 2.0;
-    double meanHue = h1 + h2;
-    if (bothColoured) {
-        if (std::abs(h1 - h2) > 180.0)
-            meanHue += meanHue < 360.0 ? 360.0 : -360.0;
-        meanHue /= 2.0;
-    }
-    const double t = 1.0 - 0.17 * std::cos((meanHue - 30.0) * kDegrees) + 0.24 * std::cos(2.0 * meanHue * kDegrees)
-        + 0.32 * std::cos((3.0 * meanHue + 6.0) * kDegrees) - 0.20 * std::cos((4.0 * meanHue - 63.0) * kDegrees);
-    const double distance = (meanHue - 275.0) / 25.0;
-    const double rotation = -std::sin(60.0 * std::exp(-distance * distance) * kDegrees) * 2.0
-        * std::sqrt(pow7(meanChroma) / (pow7(meanChroma) + k25To7));
-    const double offset = (meanL - 50.0) * (meanL - 50.0);
-    const double lightness = deltaL / (1.0 + 0.015 * offset / std::sqrt(20.0 + offset));
-    const double chroma = deltaC / (1.0 + 0.045 * meanChroma);
-    const double hueTerm = deltaH / (1.0 + 0.015 * meanChroma * t);
-    return std::sqrt(std::max(0.0,
-                              lightness * lightness + chroma * chroma + hueTerm * hueTerm + rotation * chroma * hueTerm));
-}
+[[maybe_unused]] inline double ciede2000(const Lab& first, const Lab& second) { return deltaE2000(first, second); }
 
 } // namespace
 } // namespace loom::localcolor

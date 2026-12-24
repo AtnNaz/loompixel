@@ -220,7 +220,7 @@ void registerMotifTools(ToolRegistry& registry, MotifReferenceLookup reference)
     tool.id = "motif";
     tool.label = "Motif";
     tool.icon = "motif";
-    tool.shortcut = "Shift+M";
+    tool.shortcut = "O";
     tool.hint = "Click to place the motif that is chosen in the Motifs panel.";
     tool.group = 70;
     tool.options = motifTransformParameters();

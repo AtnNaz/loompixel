@@ -263,7 +263,6 @@ void installSelectionFeature(FeatureHost& host)
                          keys({Qt::CTRL | Qt::SHIFT | Qt::Key_C})));
     place(host.addAction(MenuId::Edit, u"edit.paste"_s, Text::tr("&Paste"), [&host] { paste(host); },
                          QKeySequence::keyBindings(QKeySequence::Paste)));
-    place(host.addOperationAction(MenuId::Edit, "selection.duplicate", keys({Qt::CTRL | Qt::ALT | Qt::Key_J})));
     if (before)
         edit->insertSeparator(before);
 

@@ -385,7 +385,7 @@ void ColorwayPanel::withDesignColors(std::function<void(const std::vector<Rgba8>
                                       .arg(found->colors.size()));
             }
             std::vector<Rgba8> colors;
-            for (const ColorCount& entry : found->colors)
+            for (const DesignColor& entry : found->colors)
                 colors.push_back(entry.color);
             use(colors);
         });

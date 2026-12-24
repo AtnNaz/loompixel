@@ -1,4 +1,4 @@
-#include "colorways/ColorDifferenceLocal.h"
+#include "colorways/LabConversion.h"
 #include "colorways/ColorIndexMap.h"
 #include "colorways/ColorVariations.h"
 #include "colorways/Colorway.h"
@@ -73,7 +73,7 @@ std::vector<int> positions(int count)
 
 // ---------------------------------------------------------------- colour maths
 
-TEST(ColorDifferenceLocal, Ciede2000MatchesThePublishedTestData)
+TEST(LabConversion, Ciede2000MatchesThePublishedTestData)
 {
     using localcolor::Lab;
     // Sharma, Wu, Dalal: "The CIEDE2000 Color-Difference Formula", table 1.
@@ -103,7 +103,7 @@ TEST(ColorDifferenceLocal, Ciede2000MatchesThePublishedTestData)
     }
 }
 
-TEST(ColorDifferenceLocal, LabRoundTripIsExactForEightBitColors)
+TEST(LabConversion, LabRoundTripIsExactForEightBitColors)
 {
     using namespace localcolor;
     for (int r = 0; r < 256; r += 15) {
@@ -111,16 +111,16 @@ TEST(ColorDifferenceLocal, LabRoundTripIsExactForEightBitColors)
             for (int b = 0; b < 256; b += 15) {
                 const Rgba8 color{static_cast<std::uint8_t>(r), static_cast<std::uint8_t>(g), static_cast<std::uint8_t>(b), 255};
                 for (const White white : {White::D65, White::D50})
-                    ASSERT_EQ(clampedSrgb(toLab(color, white), white), color);
-                ASSERT_EQ(reducedToSrgb(toLab(color)), color);
+                    ASSERT_EQ(clampedSrgb(localcolor::toLab(color, white), white), color);
+                ASSERT_EQ(reducedToSrgb(localcolor::toLab(color)), color);
             }
         }
     }
-    const Lab white = toLab(kWhite);
+    const Lab white = localcolor::toLab(kWhite);
     EXPECT_NEAR(white.l, 100.0, 1e-9);
     EXPECT_NEAR(white.a, 0.0, 1e-9);
     EXPECT_NEAR(white.b, 0.0, 1e-9);
-    const Lab red = toLab({255, 0, 0, 255});
+    const Lab red = localcolor::toLab({255, 0, 0, 255});
     EXPECT_NEAR(red.l, 53.24, 0.01);
     EXPECT_NEAR(red.a, 80.09, 0.02);
     EXPECT_NEAR(red.b, 67.20, 0.02);
@@ -283,8 +283,8 @@ TEST(DesignColors, CountsPixelsOnTheCanvasOnly)
     ASSERT_TRUE(found.ok());
     EXPECT_EQ(found.value().distinct, 2U);
     ASSERT_EQ(found.value().colors.size(), 2U);
-    EXPECT_EQ(found.value().colors[0], (ColorCount{kRed, 300 * 190}));
-    EXPECT_EQ(found.value().colors[1], (ColorCount{kBlue, 300 * 10 + 7})); // soft edges count as their colour
+    EXPECT_EQ(found.value().colors[0], (DesignColor{kRed, 300 * 190}));
+    EXPECT_EQ(found.value().colors[1], (DesignColor{kBlue, 300 * 10 + 7})); // soft edges count as their colour
 
     const auto first = designColors(state, 1);
     EXPECT_EQ(first.value().colors.size(), 1U);
