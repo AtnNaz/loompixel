@@ -124,6 +124,7 @@ private:
     void editGrid();
     void editShortcuts();
     void showAbout();
+    void saveLogs();
 
     void setTheme(Theme theme);
     void setGpuEnabled(bool enabled);

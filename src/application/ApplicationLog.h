@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QString>
 
 namespace loom {
@@ -11,5 +12,9 @@ namespace loom {
 void installApplicationLog();
 /// Empty if the log file could not be created.
 [[nodiscard]] QString applicationLogPath();
+
+/// The logs of this run, of the one before and of the last crash in one text, to be
+/// handed to whoever looks for a fault. `about` comes first.
+[[nodiscard]] QByteArray collectedLogs(const QString& about);
 
 } // namespace loom

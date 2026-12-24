@@ -62,3 +62,7 @@ Pile height, yarn in the back, counts and prices are entered in the panel of `Pr
 - `Image > Resize and Keep Borders…` makes other sizes of a carpet: borders and corners stay, the middle grows by whole repeats.
 - In `Image > Resize Design…` the method **Smooth outlines, keeps the colours** enlarges without new colours.
 - `Transform > Kaleidoscope…` mirrors a sector of the selection around its middle.
+
+## If something goes wrong
+
+`Help > Save Logs in One File…` collects the logs of this session, the one before and the last one that crashed in a single text file. It may contain the names of files you opened, but never the designs themselves.

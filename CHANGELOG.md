@@ -32,7 +32,7 @@
 - Images with a colour profile such as Adobe RGB, as scanners write them, are converted, so
   that their colours are right
 - If the program crashes, the cause and the chain of calls are written to its log, which
-  is kept as `loompixel.crash.log`
+  is kept as `loompixel.crash.log`. `Help > Save Logs in One File…` collects all logs
 - Simulation and previews stay right when a window is moved to a screen of another scale
 - Colours are shown with their names from the palette; windows fit on small screens
 - Built-in guide (Help menu) in English and Turkish; names of layers and formulas in Turkish

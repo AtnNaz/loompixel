@@ -2918,5 +2918,9 @@
  "%L1 tufts are left out because no frame has their yarn there. See “Pile Carpet with Frames”.": "%L1 ilme çizilmedi, çünkü orada hiçbir tarakta iplikleri yok. “Taraklı Havlı Halı” penceresine bakın.",
  "pointed both ways": "iki yönde sivri",
  "pointed across": "eninde sivri",
- "pointed along": "boyunda sivri"
+ "pointed along": "boyunda sivri",
+ "&Save Logs in One File…": "Günlükleri Tek Dosyaya &Kaydet…",
+ "Save Logs": "Günlükleri Kaydet",
+ "The logs could not be saved.": "Günlükler kaydedilemedi.",
+ "Text (*.txt)": "Metin (*.txt)"
 }

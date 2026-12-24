@@ -8,6 +8,7 @@
 #include "ui/MainWindow.h"
 #include "ui/ShortcutDialog.h"
 
+#include <QFileDialog>
 #include <QLineEdit>
 #include <QApplication>
 #include <QDialogButtonBox>
@@ -99,6 +100,25 @@ private Q_SLOTS:
         QVERIFY(std::abs(viewport().view().origin().x - before.x - 30 * scale) <= 1.0);
         QVERIFY(std::abs(viewport().view().origin().y - before.y + 10 * scale) <= 1.0);
         QVERIFY(!document().isModified());
+    }
+
+    void logsAreSavedInOneFile()
+    {
+        const QTemporaryDir directory;
+        const QString path = directory.filePath(u"günlük.txt"_s);
+        QTimer::singleShot(0, qApp, [path] {
+            auto* dialog = qobject_cast<QFileDialog*>(QApplication::activeModalWidget());
+            QVERIFY(dialog);
+            QVERIFY(dialog->selectedFiles().value(0).contains(u"LoomPixel-log-"_s));
+            dialog->selectFile(path);
+            QMetaObject::invokeMethod(dialog, "accept");
+        });
+        action("help.saveLogs")->trigger();
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QByteArray text = file.readAll();
+        QVERIFY2(text.contains("Canvas 100 x 100 px, drawn with CPU"), text.constData());
+        QVERIFY(text.contains("Screen "));
     }
 
     void gpuAndCpuCanBeSwitchedWhileOpen()

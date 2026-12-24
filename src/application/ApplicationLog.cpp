@@ -11,6 +11,7 @@
 #include <QLockFile>
 #include <QStandardPaths>
 
+#include <algorithm>
 #include <cstdio>
 #include <memory>
 
@@ -85,5 +86,24 @@ void installApplicationLog()
 }
 
 QString applicationLogPath() { return g_path; }
+
+QByteArray collectedLogs(const QString& about)
+{
+    constexpr qint64 kMost = 4 * 1024 * 1024; // of each, from its end
+    QByteArray text = about.toUtf8();
+    const QDir directory = QFileInfo(g_path).dir();
+    const QStringList paths = g_path.isEmpty() ? QStringList()
+                                               : QStringList{directory.filePath(QStringLiteral("loompixel.crash.log")), g_path,
+                                                             directory.filePath(QStringLiteral("loompixel.previous.log"))};
+    for (const QString& path : paths) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            continue;
+        text += "\n===== " + QFileInfo(path).fileName().toUtf8() + ", " + QFileInfo(path).lastModified().toString(Qt::ISODate).toUtf8() + " =====\n";
+        file.seek(std::max<qint64>(0, file.size() - kMost));
+        text += file.readAll();
+    }
+    return text;
+}
 
 } // namespace loom

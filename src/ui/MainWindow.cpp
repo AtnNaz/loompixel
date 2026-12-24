@@ -2,6 +2,7 @@
 
 #include "application/ApplicationLog.h"
 #include "fileio/ImageFile.h"
+#include "files/SaveFile.h"
 #include "ui/ActionRegistry.h"
 #include "ui/CanvasDialogs.h"
 #include "ui/CanvasView.h"
@@ -20,6 +21,7 @@
 #include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDir>
 #include <QDockWidget>
@@ -244,9 +246,35 @@ void MainWindow::createActions()
     });
     on(m_actions->add(u"help.log"_s, tr("Show &Log File")),
        [] { QDesktopServices::openUrl(QUrl::fromLocalFile(applicationLogPath())); });
+    on(m_actions->add(u"help.saveLogs"_s, tr("&Save Logs in One File…")), &MainWindow::saveLogs);
     QAction* about = m_actions->add(u"help.about"_s, tr("&About LoomPixel"));
     about->setMenuRole(QAction::AboutRole);
     on(about, &MainWindow::showAbout);
+}
+
+void MainWindow::saveLogs()
+{
+    const QString name = u"LoomPixel-log-%1.txt"_s.arg(QDateTime::currentDateTime().toString(u"yyyyMMdd-HHmm"_s));
+    const QString path = QFileDialog::getSaveFileName(this, tr("Save Logs"),
+                                                      QDir(QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)).filePath(name),
+                                                      tr("Text (*.txt)"));
+    if (path.isEmpty())
+        return;
+    // What faults of a display depend on; for the developer, so not translated.
+    QStringList about{u"LoomPixel %1, Qt %2, %3 (%4), %5"_s.arg(QCoreApplication::applicationVersion(), QString::fromLatin1(qVersion()),
+                                                              QSysInfo::prettyProductName(), QSysInfo::currentCpuArchitecture(), QLocale().name())};
+    for (const QScreen* screen : QGuiApplication::screens())
+        about << u"Screen %1 x %2 at %3 %"_s.arg(screen->geometry().width()).arg(screen->geometry().height()).arg(qRound(100.0 * screen->devicePixelRatio()));
+    if (CanvasView* view = currentView()) {
+        const Size size = view->viewport().view().canvas();
+        about << u"Canvas %1 x %2 px, drawn with %3"_s.arg(size.width).arg(size.height).arg(view->viewport().backendName());
+    }
+    SaveFile file(path);
+    const QByteArray text = collectedLogs(about.join(u'\n') + u'\n');
+    if (file.open(QIODevice::WriteOnly) && file.write(text) == text.size() && file.commit())
+        statusBar()->showMessage(tr("Saved %1").arg(QFileInfo(path).fileName()), 4000);
+    else
+        showError(tr("The logs could not be saved."), file.errorString());
 }
 
 void MainWindow::createPanels()
@@ -352,7 +380,7 @@ void MainWindow::createMenus()
     fill(menu(MenuId::Colors), {"colors.choose", "colors.addToPalette"});
     // Panels have added themselves to the Window menu already.
     fill(menu(MenuId::Window), {"", "window.resetLayout", "", "window.next", "window.previous", ""});
-    fill(menu(MenuId::Help), {"help.guide", "", "help.log", "help.about"});
+    fill(menu(MenuId::Help), {"help.guide", "", "help.log", "help.saveLogs", "", "help.about"});
 }
 
 void MainWindow::createToolBars()

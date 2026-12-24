@@ -62,3 +62,7 @@ Bu kılavuz dokuma ve halı işlevlerini kısaca anlatır. Komutlar `Menü > Kom
 - `Görüntü > Bordürü Koruyarak Boyutlandır…` halının başka boylarını türetir: bordür ve köşeler aynı kalır, orta kısım rapor rapor büyür.
 - `Görüntü > Deseni Yeniden Boyutlandır…` içindeki **Yumuşak kenarlar, renkleri korur** yöntemi yeni renk üretmeden büyütür.
 - `Dönüşüm > Kaleydoskop…` seçimin bir dilimini ortanın çevresinde aynalar.
+
+## Bir sorun olursa
+
+`Yardım > Günlükleri Tek Dosyaya Kaydet…` şimdiki, önceki ve en son çöken oturumun günlüklerini tek bir metin dosyasında toplar. Dosyada açtığınız dosyaların adları geçebilir; desenlerin kendisi içinde yoktur.
