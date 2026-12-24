@@ -129,3 +129,58 @@ The compatibility rules of projects apply here, too.
 `<id>.deleted` is a file whose deletion had not finished when the program ended. Opening
 the library adds PNG files without an entry again, rereads files that were changed, and
 hides entries whose file is missing until it is back.
+
+# The .loommacro format, version 1
+
+A macro: operations with their parameters, in the order in which they run. Reader and
+writer: `src/macros/MacroFile.cpp`. The file is UTF-8 JSON, at most 64 MB:
+
+```json
+{
+    "format": "loompixel-macro",
+    "version": 1,
+    "name": "Sixteen colours",
+    "description": "",
+    "steps": [
+        {
+            "operation": "colors.reduce",
+            "enabled": true,
+            "parameters": {
+                "count": { "type": "integer", "value": 16 },
+                "keep": { "type": "colors", "value": ["#FFFFFF"] }
+            }
+        }
+    ]
+}
+```
+
+| Key | Content |
+|---|---|
+| `format` | Always `loompixel-macro` |
+| `version` | Whole number, 1 |
+| `name` | 1 to 200 characters on one line, without spaces at the ends or double spaces |
+| `description` | At most 10000 characters, may be empty |
+| `steps` | At most 1000. May be empty |
+| `steps[].operation` | Id of an operation |
+| `steps[].enabled` | `false`: the step is kept, but does not run |
+| `steps[].parameters` | Values by parameter id, at most 200 |
+
+Ids have 1 to 100 characters: letters A to Z, digits, point, hyphen and underscore.
+
+Every value states its type, because JSON does not distinguish 16 from 16.0:
+
+| `type` | `value` |
+|---|---|
+| `bool` | `true` or `false` |
+| `integer` | Whole number of 64 bits |
+| `real` | Number |
+| `text` | Text. Also single colours (`#RRGGBB` or `#RRGGBBAA`), the ids of choices, and encoded motifs and patterns |
+| `colors` | List of at most 65536 colours |
+
+All keys are required. A reader refuses a file with a missing key, an unknown key or a
+value that does not fit its type. It accepts operations and parameters that it does not
+know: such a step is marked and cannot run. Parameters that a step does not mention have
+their default values. Any change to the format needs a new version number; readers refuse
+versions that are newer than theirs.
+
+`library/macros` in the application's data folder holds the user's macros, one file each.

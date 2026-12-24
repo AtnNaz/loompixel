@@ -32,6 +32,11 @@ public:
     void run(DocumentSession& session, const std::string& id, const ParamSet& parameters,
              std::function<void(Status)> done);
 
+    using Work = std::function<Result<DocumentState>(DocumentState, const OperationContext&)>;
+    /// The same for work that is not one registered operation, such as a macro.
+    /// `name` becomes the undo name. Does not send operationApplied().
+    void runWork(DocumentSession& session, const std::string& name, Work work, std::function<void(Status)> done);
+
     /// Shows the result on the canvas without changing the design. A newer call
     /// replaces one that is still running. `done` reports errors.
     void preview(DocumentSession& session, const std::string& id, const ParamSet& parameters,
@@ -51,8 +56,11 @@ Q_SIGNALS:
 
 private:
     using CancelFlag = std::shared_ptr<std::atomic<bool>>;
-    void start(DocumentSession& session, const std::string& id, const ParamSet& parameters, const CancelFlag& flag,
+    void start(DocumentSession& session, Work work, const CancelFlag& flag,
                std::function<void(Result<DocumentState>)> done);
+    void runAndApply(DocumentSession& session, const std::string& name, Work work, std::function<void()> applied,
+                     std::function<void(Status)> done);
+    [[nodiscard]] Work workOf(const std::string& id, const ParamSet& parameters) const;
 
     OperationRegistry m_registry;
     QThreadPool m_pool;

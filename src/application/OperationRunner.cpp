@@ -28,10 +28,18 @@ void OperationRunner::cancel()
         *m_running = true;
 }
 
-void OperationRunner::start(DocumentSession& session, const std::string& id, const ParamSet& parameters,
-                            const CancelFlag& flag, std::function<void(Result<DocumentState>)> done)
+OperationRunner::Work OperationRunner::workOf(const std::string& id, const ParamSet& parameters) const
 {
-    auto work = [this, id, parameters, flag, state = session.document().snapshot()]() mutable -> Result<DocumentState> {
+    return [this, id, parameters](DocumentState state, const OperationContext& context) {
+        return m_registry.run(id, std::move(state), parameters, context);
+    };
+}
+
+void OperationRunner::start(DocumentSession& session, Work work, const CancelFlag& flag,
+                            std::function<void(Result<DocumentState>)> done)
+{
+    auto guarded = [this, work = std::move(work), flag,
+                    state = session.document().snapshot()]() mutable -> Result<DocumentState> {
         if (*flag)
             return cancelledError();
         OperationContext context;
@@ -43,36 +51,53 @@ void OperationRunner::start(DocumentSession& session, const std::string& id, con
             });
         };
         try {
-            return m_registry.run(id, std::move(state), parameters, context);
+            return work(std::move(state), context);
         } catch (const std::bad_alloc&) {
             return Error{ErrorCode::OutOfMemory, "There is not enough memory for this operation."};
         } catch (const std::exception& e) {
             return Error{ErrorCode::Internal, e.what()};
         }
     };
-    QtConcurrent::run(&m_pool, std::move(work)).then(this, [done = std::move(done)](QFuture<Result<DocumentState>> future) {
-        done(future.takeResult());
-    });
+    QtConcurrent::run(&m_pool, std::move(guarded))
+        .then(this, [done = std::move(done)](QFuture<Result<DocumentState>> future) { done(future.takeResult()); });
 }
 
 void OperationRunner::run(DocumentSession& session, const std::string& id, const ParamSet& parameters,
                           std::function<void(Status)> done)
 {
     const Operation* operation = m_registry.find(id);
-    if (!operation || isRunning()) {
+    if (!operation) {
         if (done)
-            done(Error{ErrorCode::InvalidArgument, operation ? "Another operation is still running." : "Unknown operation."});
+            done(Error{ErrorCode::InvalidArgument, "Unknown operation."});
+        return;
+    }
+    runAndApply(session, operation->label, workOf(id, parameters),
+                [this, id, parameters] { Q_EMIT operationApplied(id, parameters); }, std::move(done));
+}
+
+void OperationRunner::runWork(DocumentSession& session, const std::string& name, Work work,
+                              std::function<void(Status)> done)
+{
+    runAndApply(session, name, std::move(work), {}, std::move(done));
+}
+
+void OperationRunner::runAndApply(DocumentSession& session, const std::string& name, Work work,
+                                  std::function<void()> applied, std::function<void(Status)> done)
+{
+    if (isRunning()) {
+        if (done)
+            done(Error{ErrorCode::InvalidArgument, "Another operation is still running."});
         return;
     }
     endPreview(session);
     m_running = std::make_shared<std::atomic<bool>>(false);
-    m_label = QString::fromStdString(operation->label);
+    m_label = QString::fromStdString(name);
     session.setBusy(true);
     Q_EMIT activityChanged();
 
     const UndoStack::StateId before = session.document().stateId();
-    start(session, id, parameters, m_running,
-          [this, guard = QPointer<DocumentSession>(&session), id, parameters, before, name = operation->label,
+    start(session, std::move(work), m_running,
+          [this, guard = QPointer<DocumentSession>(&session), before, name, applied = std::move(applied),
            done = std::move(done)](Result<DocumentState> result) {
               const bool cancelled = *m_running;
               m_running.reset();
@@ -94,11 +119,11 @@ void OperationRunner::run(DocumentSession& session, const std::string& id, const
                   // Changes made meanwhile that are not part of the history.
                   const DocumentState& current = guard->document().state();
                   next.rapport = next.rapport.withViewOf(current.rapport);
-                  if (guard->document().apply(std::move(next), name))
-                      Q_EMIT operationApplied(id, parameters);
+                  if (guard->document().apply(std::move(next), name) && applied)
+                      applied();
               }
               if (!status && status.error().code != ErrorCode::Cancelled)
-                  log::warning("operation", id + ": " + status.error().message);
+                  log::warning("operation", name + ": " + status.error().message);
               if (done)
                   done(std::move(status));
           });
@@ -113,7 +138,7 @@ void OperationRunner::preview(DocumentSession& session, const std::string& id, c
         return;
     const CancelFlag flag = m_preview = std::make_shared<std::atomic<bool>>(false);
     const UndoStack::StateId before = session.document().stateId();
-    start(session, id, parameters, flag,
+    start(session, workOf(id, parameters), flag,
           [this, flag, before, guard = QPointer<DocumentSession>(&session),
            done = std::move(done)](Result<DocumentState> result) {
               if (*flag || flag != m_preview || !guard || guard->document().stateId() != before)
