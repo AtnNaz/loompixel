@@ -27,6 +27,9 @@ public:
     void save(DocumentState snapshot, const QString& path, QObject* context, std::function<void(Status)> done);
     void exportImage(DocumentState snapshot, const QString& path, const ExportOptions& options, QObject* context,
                      std::function<void(Status)> done);
+    /// Any other slow work. `work` runs on the worker thread.
+    void runTask(const QString& description, QObject* context, std::function<Status()> work,
+                 std::function<void(Status)> done);
 
     /// Whether saving keeps the previous version as a ".bak" file.
     void setKeepBackup(bool keep) { m_keepBackup = keep; }
