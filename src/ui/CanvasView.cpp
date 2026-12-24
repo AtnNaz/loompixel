@@ -140,6 +140,12 @@ CanvasViewport::CanvasViewport(DocumentSession& session, EditorState& editor, QW
             finishInteraction();
         updateCursor();
     });
+    connect(&editor, &EditorState::toolOptionsChanged, this, [this] {
+        if (m_interaction) {
+            m_interaction->optionsChanged(m_editor.toolOptions(m_editor.tool().id));
+            updateGuides();
+        }
+    });
     connect(&editor, &EditorState::brushTipChanged, this, &CanvasViewport::updateOutline);
     connect(&editor, &EditorState::gpuEnabledChanged, this, [this] {
         m_gpuFailed = false;
@@ -202,6 +208,7 @@ void CanvasViewport::onViewChanged()
     if (m_cursor)
         updateHover(*m_cursor);
     updateOutline();
+    tellViewToInteraction();
     updateGuides();
     updateSelectionOutline();
     Q_EMIT viewChanged();
@@ -344,7 +351,18 @@ ToolContext CanvasViewport::toolContext()
 void CanvasViewport::startInteraction(std::unique_ptr<ToolInteraction> interaction)
 {
     m_interaction = std::move(interaction);
+    tellViewToInteraction();
     updateGuides();
+}
+
+void CanvasViewport::tellViewToInteraction()
+{
+    if (!m_interaction)
+        return;
+    // Repeats around the design can show any part of it.
+    const Rect design = Rect::fromSize(m_scene.layout.design());
+    const bool repeats = m_scene.layout.extent() != design;
+    m_interaction->viewChanged(m_scene.view.zoom(), repeats ? design : m_scene.view.visibleRect().intersected(design));
 }
 
 void CanvasViewport::activateTool()

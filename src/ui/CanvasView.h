@@ -87,6 +87,7 @@ private:
     [[nodiscard]] PointerSample sample(QPointF position, Qt::KeyboardModifiers modifiers, int clicks = 1) const;
     [[nodiscard]] ToolContext toolContext();
     void startInteraction(std::unique_ptr<ToolInteraction> interaction);
+    void tellViewToInteraction();
     bool handleGesture(QNativeGestureEvent* event);
     [[nodiscard]] PointF toDevice(QPointF logical) const;
     [[nodiscard]] bool panRequested() const { return m_spaceHeld || !m_editor.tool().begin; }
