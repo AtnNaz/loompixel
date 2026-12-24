@@ -62,6 +62,7 @@ if(WIN32)
 elseif(APPLE)
     set(CPACK_GENERATOR DragNDrop)
     set(CPACK_SYSTEM_NAME "macos-${CMAKE_SYSTEM_PROCESSOR}")
+    set(CPACK_TOPLEVEL_TAG "${CPACK_SYSTEM_NAME}.noindex") # see src/application
 else()
     set(CPACK_GENERATOR DEB RPM)
     set(CPACK_PACKAGE_CONTACT "LoomPixel")

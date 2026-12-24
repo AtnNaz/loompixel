@@ -22,7 +22,10 @@ elseif(APPLE)
     target_sources(loompixel PRIVATE "${icon}")
     set_source_files_properties("${icon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     set_target_properties(loompixel PROPERTIES
-        MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in")
+        MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/packaging/macos/Info.plist.in"
+        # Spotlight skips folders with this ending. Otherwise every build
+        # directory adds another LoomPixel to the list of apps.
+        RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/app.noindex")
 else()
     set_target_properties(loompixel PROPERTIES OUTPUT_NAME "loompixel")
 endif()
