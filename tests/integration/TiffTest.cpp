@@ -3,6 +3,7 @@
 #include "fileio/ImageFile.h"
 #include "fileio/TiffCodec.h"
 
+#include <QColorSpace>
 #include <QFile>
 #include <QTemporaryDir>
 
@@ -101,4 +102,21 @@ TEST(Tiff, ColorMappedFilesBringTheirPalette)
     ASSERT_TRUE(image.ok());
     EXPECT_EQ(image.value().layers[0].pixels.pixel(1, 0), (Rgba8{200, 100, 50, 255}));
     EXPECT_EQ(image.value().palette.entries.size(), 2u);
+}
+
+TEST(Tiff, ProfilesAreConverted)
+{
+    const QByteArray profile = QColorSpace(QColorSpace::AdobeRgb).iccProfile();
+    ASSERT_FALSE(profile.isEmpty());
+    const QTemporaryDir directory;
+    const auto read = [&](const QByteArray& embedded) {
+        const QString path = writeTiff(directory, 1, 1, 3, PHOTOMETRIC_RGB, {150, 100, 60}, [&](TIFF* tiff) {
+            TIFFSetField(tiff, TIFFTAG_ICCPROFILE, static_cast<uint32_t>(embedded.size()), embedded.constData());
+        });
+        const Result<DocumentState> design = importImage(path);
+        return design.ok() ? design.value().layers.at(0).pixels.pixel(0, 0) : Rgba8{};
+    };
+    EXPECT_NEAR(read(profile).r, 167, 1);
+    EXPECT_EQ(read(QByteArray("not a profile")), (Rgba8{150, 100, 60, 255}));
+    EXPECT_EQ(read(profile.first(profile.size() / 2)), (Rgba8{150, 100, 60, 255}));
 }

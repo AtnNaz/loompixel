@@ -5,6 +5,8 @@
 #include "files/SaveFile.h"
 #include "rendering/Compositor.h"
 
+#include <QColorSpace>
+#include <QColorTransform>
 #include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
@@ -13,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <set>
 
 namespace loom {
@@ -20,6 +23,8 @@ namespace {
 
 using namespace Qt::StringLiterals;
 
+/// Steps of 255 by which profiles of the same colour space may differ.
+constexpr int kSameColorSpace = 3;
 constexpr double kInchesPerMeter = 1.0 / 0.0254;
 
 const char* qtFormatName(ImageFormat format)
@@ -120,6 +125,66 @@ Palette paletteFrom(const QImage& indexed)
     return palette;
 }
 
+/// Whether a colour means the same in both, but for rounding.
+bool isAlike(const QColorSpace& source, const QColorSpace& other)
+{
+    const QColorTransform transform = source.transformationToColorSpace(other);
+    int largest = 0;
+    for (int r = 0; r <= 255; r += 51) {
+        for (int g = 0; g <= 255; g += 51) {
+            for (int b = 0; b <= 255; b += 51) {
+                const QRgb to = transform.map(qRgb(r, g, b));
+                largest = std::max({largest, std::abs(qRed(to) - r), std::abs(qGreen(to) - g), std::abs(qBlue(to) - b)});
+            }
+        }
+    }
+    return largest <= kSameColorSpace;
+}
+
+/// Turns the colours into sRGB if the file says that they mean something else, as those
+/// of many scanners do. Nothing happens for sRGB itself: rounding would spoil the exact
+/// colours of a design, and profiles of sRGB differ a little between programs.
+void convertToSrgb(QImage& image)
+{
+    const QColorSpace source = image.colorSpace();
+    if (!source.isValid() || source.colorModel() != QColorSpace::ColorModel::Rgb)
+        return;
+    // PNG files often state a gamma of 2.2, which is meant as sRGB too.
+    if (isAlike(source, QColorSpace::SRgb) || isAlike(source, QColorSpace(QColorSpace::Primaries::SRgb, 2.2F)))
+        return;
+    const QColorTransform transform = source.transformationToColorSpace(QColorSpace::SRgb);
+    if (image.colorCount() > 0) {
+        QList<QRgb> table = image.colorTable();
+        for (QRgb& color : table)
+            color = transform.map(color);
+        image.setColorTable(table);
+        return;
+    }
+    image.convertTo(QImage::Format_RGBA8888);
+    if (image.isNull())
+        return;
+    // Scans repeat few colours next to each other, but have many altogether: line by line.
+    uchar* const bits = image.bits();
+    const qsizetype stride = image.bytesPerLine();
+    const int width = image.width();
+    parallelFor(static_cast<std::size_t>(image.height()), [&](std::size_t y) {
+        auto* row = reinterpret_cast<Rgba8*>(bits + static_cast<qsizetype>(y) * stride);
+        Rgba8 from{};
+        Rgba8 to{};
+        bool known = false;
+        for (int x = 0; x < width; ++x) {
+            if (!known || !(row[x] == from)) {
+                from = row[x];
+                const QRgb mapped = transform.map(qRgba(from.r, from.g, from.b, from.a));
+                to = {static_cast<std::uint8_t>(qRed(mapped)), static_cast<std::uint8_t>(qGreen(mapped)),
+                      static_cast<std::uint8_t>(qBlue(mapped)), from.a};
+                known = true;
+            }
+            row[x] = to;
+        }
+    });
+}
+
 bool isOpaque(const QImage& rgba)
 {
     for (int y = 0; y < rgba.height(); ++y) {
@@ -181,6 +246,9 @@ Result<DocumentState> importImage(const QString& path)
     if (image.width() > kMaxCanvasDimension || image.height() > kMaxCanvasDimension)
         return tooLarge();
 
+    convertToSrgb(image);
+    if (image.isNull())
+        return Error{ErrorCode::OutOfMemory, "There is not enough memory for the image."};
     const Size size{image.width(), image.height()};
     DocumentState state;
     state.size = size;

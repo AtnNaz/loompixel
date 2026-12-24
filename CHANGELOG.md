@@ -29,6 +29,9 @@
 
 **Other**
 
+- Images with a colour profile such as Adobe RGB, as scanners write them, are converted, so
+  that their colours are right
+- Simulation and previews stay right when a window is moved to a screen of another scale
 - Colours are shown with their names from the palette; windows fit on small screens
 - Built-in guide (Help menu) in English and Turkish; names of layers and formulas in Turkish
 

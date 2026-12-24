@@ -60,7 +60,8 @@ would make copies overlap.
 **8-bit sRGB with straight alpha.** Design colours must come back exactly as they
 were drawn; premultiplied storage would lose them at low alpha. Tiles are
 premultiplied only for display. Blending uses the encoded sRGB values, like most
-design software. Image import does not convert colour profiles.
+design software. Image import converts RGB profiles
+other than sRGB, such as Adobe RGB of scanners, and leaves all other values alone.
 
 **Zoom counts device pixels.** At 100 % one design pixel is one screen pixel at any
 Windows scaling factor, and the canvas origin is rounded to whole screen pixels.

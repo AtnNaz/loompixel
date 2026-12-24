@@ -21,8 +21,10 @@ enum class ImageFormat { Png, Jpeg, Bmp, Tiff };
     return format == ImageFormat::Png || format == ImageFormat::Tiff;
 }
 
-/// Makes a one-layer design from an image file. Pixel values are taken as they
-/// are, reduced to 8 bits per channel, with no colour-profile conversion.
+/// Makes a one-layer design from an image file, with 8 bits per channel. Pixel values
+/// are taken as they are, unless the file has an RGB profile other than sRGB: then
+/// they are converted, so that the colours look as they were meant. Profiles for grey
+/// and CMYK images are ignored.
 /// Indexed images bring their colour table along as the palette.
 [[nodiscard]] Result<DocumentState> importImage(const QString& path);
 

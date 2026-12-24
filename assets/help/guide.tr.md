@@ -4,7 +4,7 @@ Bu kılavuz dokuma ve halı işlevlerini kısaca anlatır. Komutlar `Menü > Kom
 
 ## 1. Desenden kumaşa
 
-1. `Renkler > Renkleri Azalt…` ile desenin renklerini ipliklerinkine indirin. Taramalar için **Belirgin biçimde farklı renkler** yöntemi uygundur: gürültülü bir zemin tek renk kalır, küçük bir motifin rengi kaybolmaz.
+1. `Renkler > Renkleri Azalt…` ile desenin renklerini ipliklerinkine indirin. Taramalar için **Belirgin biçimde farklı renkler** yöntemi uygundur: gürültülü bir zemin tek renk kalır, küçük bir motifin rengi kaybolmaz. Tarayıcı dosyaya Adobe RGB gibi bir renk profili yazdıysa renkler dosya açılırken dönüştürülür.
 2. `Tekstil > Jakar Verileri` panelinde sıklıkları, çözgü ve atkı renklerini girin.
 3. `Tekstil > Renklere Örgü Ata` ile her renge bir örgü verin. Kendi örgünüzü `Tekstil > Örgü Düzenleyici` içinde çizebilir veya **Üret…** düğmesiyle “3/1 1/3, adım 1” gibi bir yazımdan yapabilirsiniz.
 4. `Tekstil > Deseni Dokuma için Denetle` hataları yerleriyle listeler; bir bulguya tıklayınca yeri gösterilir.

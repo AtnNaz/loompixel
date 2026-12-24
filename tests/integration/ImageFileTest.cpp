@@ -2,6 +2,7 @@
 #include "fileio/ImageFile.h"
 #include "fileio/TiffCodec.h"
 
+#include <QColorSpace>
 #include <QFile>
 #include <QImage>
 #include <QTemporaryDir>
@@ -133,6 +134,49 @@ TEST(ImageFile, DensityComesOnlyFromTheFile)
     const auto plain = importImage(path);
     ASSERT_TRUE(plain.ok());
     EXPECT_EQ(plain.value().properties, DesignProperties{});
+}
+
+TEST(ImageFile, ProfilesOfScannersAreConverted)
+{
+    const QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("scan.png"));
+    const auto imported = [&](const QImage& image) {
+        EXPECT_TRUE(image.save(path));
+        const Result<DocumentState> design = importImage(path);
+        return design.ok() ? design.value() : DocumentState{};
+    };
+    QImage image(2, 1, QImage::Format_RGBA8888);
+    image.setPixelColor(0, 0, QColor(150, 100, 60));
+    image.setPixelColor(1, 0, QColor(255, 255, 255, 100));
+
+    image.setColorSpace(QColorSpace::AdobeRgb);
+    DocumentState design = imported(image);
+    // Calculated by hand: Adobe RGB to XYZ (D65) with a gamma of 563/256, then to sRGB.
+    const Rgba8 converted = design.layers.at(0).pixels.pixel(0, 0);
+    EXPECT_NEAR(converted.r, 167, 1);
+    EXPECT_NEAR(converted.g, 100, 1);
+    EXPECT_NEAR(converted.b, 55, 1);
+    EXPECT_EQ(design.layers.at(0).pixels.pixel(1, 0), (Rgba8{255, 255, 255, 100}));
+
+    // Colours that are exact stay exact.
+    const QColorSpace similar = QColorSpace::fromIccProfile(QColorSpace(QColorSpace::SRgb).iccProfile());
+    for (const QColorSpace& space : {QColorSpace(), QColorSpace(QColorSpace::SRgb), similar, QColorSpace(QColorSpace::Primaries::SRgb, 2.2F)}) {
+        image.setColorSpace(space);
+        design = imported(image);
+        EXPECT_EQ(design.layers.at(0).pixels.pixel(0, 0), (Rgba8{150, 100, 60, 255}));
+    }
+
+    // The palette and the pixels of an indexed image go together.
+    QImage indexed(2, 1, QImage::Format_Indexed8);
+    indexed.setColorTable({qRgb(150, 100, 60), qRgb(20, 40, 160)});
+    indexed.setPixel(0, 0, 0);
+    indexed.setPixel(1, 0, 1);
+    indexed.setColorSpace(QColorSpace::AdobeRgb);
+    design = imported(indexed);
+    ASSERT_EQ(design.palette.entries.size(), 2U);
+    EXPECT_EQ(design.palette.entries[0].color, converted);
+    EXPECT_EQ(design.layers.at(0).pixels.pixel(0, 0), converted);
+    EXPECT_EQ(design.layers.at(0).pixels.pixel(1, 0), design.palette.entries[1].color);
 }
 
 TEST(ImageFile, ReportsUnreadableFiles)

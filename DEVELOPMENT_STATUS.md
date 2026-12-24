@@ -61,20 +61,25 @@ heights and mixed pile.
 - The simulation is made for the eye. It does not predict shrinkage, crimp or wear.
 - WIF was compared with open-source readers, not with the original specification, which could
   not be reached.
-- Colour profiles are ignored, and 16-bit images are reduced to 8 bits per channel.
+- RGB profiles of images are converted to sRGB; those of grey and CMYK images are ignored,
+  as is the profile of the screen. 16-bit images are reduced to 8 bits per channel.
 - No code signing: Windows SmartScreen and macOS Gatekeeper will warn.
 
 ## Checked, and how
 
-546 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
+557 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
 themselves with simulated mouse and keyboard. Weaving functions have examples that were
 worked out by hand in `tests/unit` (Compound, Harness, FloatRepair, Pile, Yarn, PlannedCloth,
 WifReader). Damaged and hostile files are part of the tests. All tests also pass under the
 address and undefined-behaviour sanitizers, and those of the engine under the thread sanitizer.
 The thread sanitizer cannot judge the windows, because it does not see into Qt.
 
+Every operation is run with each of its choices and limits in odd designs, such as one of a
+single pixel. The windows are tested at 125 % scaling too, and moved between two simulated
+screens of different scale.
+
 Not verified on a real system: signing out of Windows with unsaved work, and 125 to 175 %
-display scaling on Windows.
+display scaling on a real Windows screen.
 
 ## Performance
 
