@@ -112,7 +112,15 @@ Result<DocumentState> SimulationDesign::prepared(const OperationContext& context
     if (!woven)
         return woven.error();
     m_structure = std::move(woven.value().structure);
+    m_missing = woven.value().missing;
     return std::move(woven).value().picture;
+}
+
+std::uint64_t SimulationDesign::missingTufts() const
+{
+    // Asked by the window, which must not wait while a large design is being woven.
+    const std::unique_lock lock(m_mutex, std::try_to_lock);
+    return lock.owns_lock() ? m_missing : 0;
 }
 
 std::string SimulationDesign::failure() const

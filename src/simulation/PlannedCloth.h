@@ -19,6 +19,7 @@ namespace loom::simulation {
 struct WovenDesign {
     DocumentState picture; ///< with the size and resolution of the cloth, without repeats
     Structure structure;
+    std::uint64_t missing = 0; ///< tufts for which no frame has the yarn; they are left out
 };
 
 /// The most places a cloth may have here; each takes four bytes and more.

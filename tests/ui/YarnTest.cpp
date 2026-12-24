@@ -226,6 +226,14 @@ private Q_SLOTS:
         QCOMPARE(structure->currentIndex(), 2);
         structure->setCurrentIndex(3);
         QTRY_VERIFY(!window->view().isDrawing() && mean().red() > 120);
+        QVERIFY(!child<QLabel>(*window, "simulationMessage")->text().contains(u"left out"_s));
+        carpet.frames[0].colors = {{kBlack, 1}};
+        state = document().snapshot();
+        production::setPileCarpet(state, carpet);
+        QVERIFY(document().apply(state, "Other frame"));
+        QTRY_VERIFY(child<QLabel>(*window, "simulationMessage")->text().contains(u"left out"_s));
+        action("edit.undo")->trigger();
+        carpet.frames[0].colors = {{kWhite, 1}};
         action("edit.undo")->trigger();
         QTRY_COMPARE(structure->count(), 3);
         QCOMPARE(structure->currentIndex(), 0);

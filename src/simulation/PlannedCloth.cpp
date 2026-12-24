@@ -289,7 +289,7 @@ Result<WovenDesign> weaveDesign(const DocumentState& design, const TextileData& 
     });
     if (!painted)
         return painted.error();
-    return WovenDesign{std::move(picture), {cloth, nullptr}};
+    return WovenDesign{std::move(picture), {cloth, nullptr}, 0};
 }
 
 Result<WovenDesign> weaveCarpet(const DocumentState& design, const PileCarpet& carpet, bool lower, const Recoloring& recoloring,
@@ -317,7 +317,10 @@ Result<WovenDesign> weaveCarpet(const DocumentState& design, const PileCarpet& c
     });
     if (!painted)
         return painted.error();
-    return WovenDesign{std::move(picture), {nullptr, std::make_shared<const PlannedCarpet>(design, carpet, tufts, lower)}};
+    WovenDesign woven{std::move(picture), {nullptr, std::make_shared<const PlannedCarpet>(design, carpet, tufts, lower)}, 0};
+    for (const PilePlan::DesignColor& color : plan.value().colors())
+        woven.missing += color.missing;
+    return woven;
 }
 
 } // namespace loom::simulation

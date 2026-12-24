@@ -4,6 +4,7 @@
 #include "simulation/PlannedCloth.h"
 #include "simulation/SurfaceSimulation.h"
 
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -40,6 +41,8 @@ public:
     simulation(const simulation::Settings& settings, const simulation::CancelCheck& cancelled) const;
 
     [[nodiscard]] std::string failure() const;
+    /// Tufts that are left out because no frame has their yarn; known after a picture.
+    [[nodiscard]] std::uint64_t missingTufts() const;
 
     [[nodiscard]] SimulatedAs simulatedAs() const { return m_as; }
 
@@ -59,6 +62,7 @@ private:
     mutable std::shared_ptr<const simulation::DesignSource> m_colored; ///< null until needed
     mutable simulation::Structure m_structure;
     mutable std::string m_failure;
+    mutable std::uint64_t m_missing = 0;
     /// The last one, as it keeps what it has measured of its material.
     mutable std::shared_ptr<const simulation::SurfaceSimulation> m_last;
 };
