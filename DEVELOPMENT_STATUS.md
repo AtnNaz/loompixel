@@ -32,7 +32,7 @@ Version 0.4.0, 25 December 2026. Windows x64 is the primary platform.
 
 **Weaving** (details in [docs/JACQUARD.md](docs/JACQUARD.md))
 
-- Up to 8 warp and 8 weft systems, compound weaves made and taken apart, face, back and
+- Weave editor and generator; up to 8 warp and 8 weft systems, compound weaves made and taken apart, face, back and
   cross-section
 - Thread colours taken from the design, shown at the edges of the canvas
 - Harness plans with selvedges and reserved hooks, looked up both ways and saved by name
@@ -66,11 +66,12 @@ heights and mixed pile.
 
 ## Checked, and how
 
-541 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
+544 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
 themselves with simulated mouse and keyboard. Weaving functions have examples that were
 worked out by hand in `tests/unit` (Compound, Harness, FloatRepair, Pile, Yarn, PlannedCloth,
 WifReader). Damaged and hostile files are part of the tests. All tests also pass under the
-address and undefined-behaviour sanitizers.
+address and undefined-behaviour sanitizers, and those of the engine under the thread sanitizer.
+The thread sanitizer cannot judge the windows, because it does not see into Qt.
 
 Not verified on a real system: signing out of Windows with unsaved work, and 125 to 175 %
 display scaling on Windows.
@@ -83,10 +84,10 @@ Apple M5 Max, 18 threads, release build. No numbers from slower computers exist 
 
 | | 4096 × 4096 px | 12000 × 12000 px |
 |---|---|---|
-| Double cloth: plan, floats, checks (8192² and 24000² threads) | 0.04 s, 96 MB | 0.30 s, 738 MB |
-| Repairing the hundred longest floats | 0.41 s, 224 MB | 2.6 s, 1.8 GB |
-| Double cloth for the simulation | 0.03 s, 300 MB | refused: too many threads |
-| Pile carpet: frames for 8 yarns, every tuft, dead yarn | under 0.01 s | 0.05 s |
+| Double cloth: plan, floats, checks (8192² and 24000² threads) | 0.04 s, 96 MB | 0.31 s, 739 MB |
+| Repairing the hundred longest floats | 0.03 s, 97 MB | 0.20 s, 739 MB |
+| Double cloth for the simulation | 0.03 s, 177 MB | refused: too many threads |
+| Pile carpet: frames for 8 yarns, every tuft, dead yarn, consumption | 0.02 s, 178 MB | 0.09 s, 740 MB |
 
 `loom_benchmark`, 16384 × 16384 px in two layers (2 GB of tiles), viewport 3840 × 2160:
 all visible tiles in 2 ms at 100 %, the whole design in 52 ms at 12.5 %, a pencil move
