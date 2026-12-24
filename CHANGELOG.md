@@ -1,0 +1,37 @@
+# Changes
+
+## 0.4.0 – 25 December 2026
+
+**Weaving**
+
+- Up to 8 warp and 8 weft systems with an order of their threads; compound weaves, double
+  cloth, taking a weave apart; back of the cloth and cross-section
+- Thread colours taken from the design and shown at the edges of the canvas
+- Harness plans: straight, pointed, by hand, selvedges, reserved hooks; look-up both ways;
+  export by hooks or by the ends of the cloth
+- Long floats repaired by binding points, with separate limits for the back; single lift
+  marks changed by hand
+- Weave generator (first pick and step); WIF files are read
+- Pile carpets with frames, dead yarn, face to face, cut pile and loops, creel list
+- Yarn library, yarns measured and turned into textures from scans
+
+**Simulation, production, reports**
+
+- The simulation can show what is really woven: all thread systems, yarns, frames, heights
+- Yarn consumption with the tufts and the dead yarn of the frames, also in reports and Excel
+
+**Drawing**
+
+- Protected colours, gradients also with nothing but the given colours, kaleidoscope,
+  resizing that keeps borders, resizing with smooth outlines and no new colours
+
+**Other**
+
+- Built-in guide (Help menu) in English and Turkish; names of layers and formulas in Turkish
+
+Projects of older versions open as before. Projects that use the new weaving functions
+cannot have their weaving data read by 0.3.1 and older; the design itself opens there.
+
+## 0.3.1 – 24 December 2026
+
+- Zooming with + and −; fixes from the first test on a Windows laptop
