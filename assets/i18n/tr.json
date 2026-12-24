@@ -2548,7 +2548,7 @@
  "%1 times a row or column needs more yarns than its system has threads there. The yarns with the most pixels win. The check shows the places; more picks per pixel or a further weft system help.": "%1 yerde bir satır veya sütun, sisteminin oradaki tel sayısından daha çok iplik gerektiriyor. En çok pikseli olan iplikler seçilir. Yerlerini denetim gösterir; piksel başına daha çok atkı veya bir atkı sistemi daha eklemek işe yarar.",
  "The harness has more than 200000 ends.": "Harnışta 200000'den çok çözgü teli var.",
  "The order of the hooks cannot be read. It consists of numbers and ranges such as 1-400.": "Platin sırası okunamıyor. Sıra, sayılardan ve 1-400 gibi aralıklardan oluşur.",
- "A hook number is above 65536.": "Bir platin numarası 65536'dan büyük.",
+ "A hook number is above 32768.": "Bir platin numarası 32768'den büyük.",
  "A value of the harness plan is out of range.": "Harnış planındaki bir değer sınırların dışında.",
  "The harness plan has no ends yet.": "Harnış planında henüz çözgü teli yok.",
  "The harness uses hook %1, but the machine has only %2.": "Harnış %1 numaralı platini kullanıyor, ama makinede yalnızca %2 platin var.",
@@ -2649,7 +2649,6 @@
  "as on the face": "ön yüzdeki gibi",
  "Longest warp float on the back:": "Arka yüzde en uzun çözgü atlaması:",
  "Longest weft float on the back:": "Arka yüzde en uzun atkı atlaması:",
- "%1 ends × %2 picks. Drag to move, turn the wheel to zoom. Ctrl+click changes a single lift mark.": "%1 çözgü × %2 atkı. Taşımak için sürükleyin, yakınlaştırmak için tekerleği çevirin. Ctrl+tıklama tek bir kalkış işaretini değiştirir.",
  "&Repair Long Floats…": "&Uzun Atlamaları Düzelt…",
  "The data of the pile carpet is damaged.": "Havlı halının verisi bozuk.",
  "The data of the pile carpet was written by a newer version of LoomPixel.": "Havlı halının verisi LoomPixel'in daha yeni bir sürümüyle yazılmış.",
@@ -2878,5 +2877,12 @@
  "Protect": "Koru",
  "Protect None": "Hiçbirini Koruma",
  "Protected: %1": "Korunan: %1",
- "Drawing leaves this colour alone where the current layer has it. Choose a colour and press the button; several colours can be protected.": "Çizim, bu rengi geçerli katmanda bulunduğu yerde olduğu gibi bırakır. Bir renk seçip düğmeye basın; birden çok renk korunabilir."
+ "Drawing leaves this colour alone where the current layer has it. Choose a colour and press the button; several colours can be protected.": "Çizim, bu rengi geçerli katmanda bulunduğu yerde olduğu gibi bırakır. Bir renk seçip düğmeye basın; birden çok renk korunabilir.",
+ "The spacing of the warp could not be used. Enter the density.": "Çözgü aralığı kullanılamadı. Sıklığı girin.",
+ "The spacing of the weft could not be used. Enter the density.": "Atkı aralığı kullanılamadı. Sıklığı girin.",
+ "The frames change their colours more than 100000 times. Reduce the colours of the design or use more frames.": "Taraklar 100000'den çok kez renk değiştiriyor. Desenin renklerini azaltın veya daha çok tarak kullanın.",
+ "The compound weaves are too large together. Use base weaves whose repeats suit each other.": "Birleşik örgüler birlikte çok büyük. Raporları birbirine uyan temel örgüler kullanın.",
+ "%1 ends × %2 picks. Drag to move, turn the wheel to zoom. Hold %3 and click to change a single lift mark.": "%1 çözgü × %2 atkı. Taşımak için sürükleyin, yakınlaştırmak için tekerleği çevirin. Tek bir kalkış işaretini değiştirmek için %3 basılıyken tıklayın.",
+ "Tufts across for one pixel": "Bir piksel için endeki ilme",
+ "Tufts along for one pixel": "Bir piksel için boydaki ilme"
 }

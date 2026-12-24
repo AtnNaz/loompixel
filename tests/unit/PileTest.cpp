@@ -245,6 +245,12 @@ TEST(Pile, YarnsOfTheFramesCount)
     const ProductionResult r = analyzeProduction(measured, data);
     EXPECT_NEAR(r.yarns[0].length.value, (8 * 2.0 + 12 * 2.5) / 1000.0, 1e-9);
     EXPECT_NEAR(r.yarns[1].length.value, (12 * 2.0 + 48 * 2.5) / 1000.0, 1e-9);
+    EXPECT_TRUE(r.mass.available());
+    // The design was assigned before the frames were set up: the dark yarn needs no
+    // assignment of its own.
+    data.assign(kDarkRed, std::nullopt);
+    data.assign(kRed, 1);
+    EXPECT_TRUE(analyzeProduction(measured, data).mass.available());
     // A flat woven design has no frames.
     data.construction = Construction::FlatWoven;
     const ProductionResult flat = analyzeProduction(measured, data);

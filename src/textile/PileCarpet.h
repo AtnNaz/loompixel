@@ -45,6 +45,7 @@ struct PileCarpet {
     static constexpr std::size_t kMaxFrames = 32;
     static constexpr std::size_t kMaxRules = 256; ///< also the most colours a design may have here
     static constexpr int kMaxTuftsPerPixel = 16;
+    static constexpr std::size_t kMaxGroups = 100000; ///< of threads in all frames together
     static constexpr double kMaxHeight = 1000.0;
     static constexpr double kMaxDeadCrimp = 100.0;
 

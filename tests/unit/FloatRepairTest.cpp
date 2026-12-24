@@ -184,6 +184,62 @@ TEST(FloatRepair, LayersStayApart)
     EXPECT_EQ(repair.remaining.warpCount + repair.remaining.weftCount, 0U);
 }
 
+TEST(FloatRepair, UnevenOrdersKeepTheirPlaces)
+{
+    // One thread of the first system to three of the second: a cell is a thread of the
+    // second one, and a float may begin in any of them.
+    std::mt19937 random(23);
+    for (const SystemOrder& order : {SystemOrder{0, 1, 1}, SystemOrder{0, 1, 1, 1}, SystemOrder{1, 0, 1}}) {
+        const ThreadCells cells(order, 2);
+        for (int cell = 0; cell < 40; ++cell)
+            EXPECT_EQ(cells.cellOf(cells.threadAt(cell, cells.finest())), cell);
+        Cloth c{DocumentState::create({12, 12}, kTransparent), {}, {}};
+        addWeftSystem(c.data, {"Second", {{kRed, 1}}});
+        setWeftOrder(c.data, order);
+        std::string draft;
+        const int picks = static_cast<int>(order.size()) * 6;
+        for (int pick = 0; pick < picks; ++pick) {
+            for (int end = 0; end < 12; ++end)
+                draft += random() % 7 == 0 ? '0' : '1';
+            draft += pick + 1 < picks ? "/" : "";
+        }
+        c.data.weaves.push_back({"w", "Test", Weave::fromText(draft).value()});
+        c.data.groundWeave = "w";
+        c.plan = buildLiftPlan(c.state, c.data).value().plan;
+        RepairOptions options;
+        options.limits = {4, 0, 0, 0};
+        const Repair repair = repairFloats(c.state, c.data, c.plan, options).value();
+        EXPECT_EQ(repair.remaining.warpCount, 0U);
+        // No point stands beside a float: each one is on a thread that was too long.
+        std::set<int> tooLong;
+        const std::vector<Float> floats = allLongFloats(c.plan, c.data, options.limits, true).value();
+        for (const Float& item : floats)
+            tooLong.insert(item.end);
+        std::set<int> loosePicks; // are bound as well
+        const std::vector<Float> picksToBind = allLongFloats(c.plan, c.data, options.limits, false).value();
+        for (const Float& item : picksToBind)
+            loosePicks.insert(item.pick);
+        for (const BindingPoint& point : repair.points)
+            EXPECT_TRUE(tooLong.contains(point.end) || loosePicks.contains(point.pick));
+        // Every listed float begins where the thread before does not float.
+        const ClothView view(c.plan, c.data);
+        for (const Float& item : floats) {
+            const int cell = ThreadCells(c.data.weftOrder, 2).cellOf(item.pick);
+            const auto isOver = [&](int at) {
+                const ThreadCells wefts(c.data.weftOrder, 2);
+                const int count = wefts.cellsOf(c.plan.picks());
+                const int wrapped = (at + count) % count;
+                return c.plan.isWarpUp(item.end, wefts.threadAt(wrapped, 0)) && c.plan.isWarpUp(item.end, wefts.threadAt(wrapped, 1));
+            };
+            if (item.length < c.plan.picks()) {
+                EXPECT_TRUE(isOver(cell));
+                EXPECT_FALSE(isOver(cell - 1));
+                EXPECT_FALSE(isOver(cell + item.length));
+            }
+        }
+    }
+}
+
 TEST(FloatRepair, NeverMakesOtherFloatsTooLong)
 {
     std::mt19937 random(17);

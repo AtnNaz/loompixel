@@ -74,7 +74,7 @@ Result<std::vector<int>> parseHookOrder(const std::string& text)
         if (first < 0 || last < 0 || times < 1 || !ended || (first != last && (first == 0 || last == 0)))
             return invalid("The order of the hooks cannot be read. It consists of numbers and ranges such as 1-400.");
         if (first > HarnessPlan::kMaxHooks || last > HarnessPlan::kMaxHooks)
-            return invalid("A hook number is above 65536.");
+            return invalid("A hook number is above 32768.");
         const std::int64_t count = (std::int64_t{std::abs(last - first)} + 1) * times;
         if (static_cast<std::int64_t>(hooks.size()) + count > HarnessPlan::kMaxEnds)
             return tooWide();

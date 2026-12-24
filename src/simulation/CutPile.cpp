@@ -120,7 +120,7 @@ void drawCutPile(const Geometry& g, const Cells& cells, Relief& relief)
             const Cells::Cell& cell = cells.at(column, row);
             if (!cell.present)
                 continue;
-            relief.height[i] = -depth - (cell.bare ? 0.0F : cell.drop);
+            relief.height[i] = cell.bare ? -std::max(depth, cell.drop) : -depth - cell.drop;
             relief.albedo[i] = cell.color;
         }
     }

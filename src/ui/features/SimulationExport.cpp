@@ -52,6 +52,8 @@ Status exportSimulation(const SimulationExport& request, const OperationContext&
     if (cancelled())
         return cancelledError();
     QImage image(request.area.width, request.area.height, QImage::Format_RGBA8888);
+    if (const std::string failure = drawing ? std::string() : request.design->failure(); !failure.empty())
+        return Error{ErrorCode::InvalidArgument, failure};
     if (!drawing || image.isNull())
         return Error{ErrorCode::OutOfMemory, "There is not enough memory for the picture."};
 

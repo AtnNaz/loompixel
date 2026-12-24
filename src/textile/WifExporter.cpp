@@ -116,7 +116,7 @@ public:
         ColorNumbers colors;
         std::vector<int> warp;
         std::vector<int> weft;
-        for (const Rgba8 color : warpThreadColors(job.data, rows.ends()))
+        for (const Rgba8 color : job.warpColors.empty() ? warpThreadColors(job.data, rows.ends()) : job.warpColors)
             warp.push_back(colors.number(color));
         const std::vector<Rgba8> wefts = weftThreadColors(job.data, rows.picks());
         for (int row = 0; row < rows.picks(); ++row)

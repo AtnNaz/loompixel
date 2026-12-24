@@ -34,10 +34,12 @@ public:
     /// For sizes and places. Its colours are those of the design itself.
     [[nodiscard]] std::shared_ptr<const simulation::SurfaceSimulation> outline(const simulation::Settings& settings) const;
 
-    /// For pictures. Null if it was cancelled or memory ran out. May be called
-    /// from any thread.
+    /// For pictures. Null if it was cancelled or failed; failure() then says why, or
+    /// nothing if memory ran out. May be called from any thread.
     [[nodiscard]] std::shared_ptr<const simulation::SurfaceSimulation>
     simulation(const simulation::Settings& settings, const simulation::CancelCheck& cancelled) const;
+
+    [[nodiscard]] std::string failure() const;
 
     [[nodiscard]] SimulatedAs simulatedAs() const { return m_as; }
 
@@ -56,6 +58,7 @@ private:
     mutable std::mutex m_mutex;
     mutable std::shared_ptr<const simulation::DesignSource> m_colored; ///< null until needed
     mutable simulation::Structure m_structure;
+    mutable std::string m_failure;
     /// The last one, as it keeps what it has measured of its material.
     mutable std::shared_ptr<const simulation::SurfaceSimulation> m_last;
 };

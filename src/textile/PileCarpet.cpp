@@ -149,7 +149,11 @@ Status checkPileCarpet(const PileCarpet& carpet)
         return invalid("The number of frames of the machine is not valid.");
     if (carpet.deadCrimp && !(*carpet.deadCrimp >= 0.0 && *carpet.deadCrimp <= PileCarpet::kMaxDeadCrimp))
         return invalid("The crimp of the dead yarn is not valid.");
+    std::size_t groups = 0;
     for (const PileFrame& frame : carpet.frames) {
+        groups += frame.colors.size();
+        if (groups > PileCarpet::kMaxGroups)
+            return Error{ErrorCode::LimitExceeded, "The frames change their colours more than 100000 times. Reduce the colours of the design or use more frames."};
         if (frame.name.size() > TextileData::kMaxNameLength)
             return invalid("The name of a frame is too long.");
         if (frame.colors.empty() || frame.colors.size() > TextileData::kMaxThreadGroups)
@@ -496,6 +500,10 @@ Result<std::vector<PileFrame>> framesForDesign(const DocumentState& state, const
             frame.colors.front().count = 1;
         frames.push_back(std::move(frame));
     }
+    PileCarpet result;
+    result.frames = frames;
+    if (const Status status = checkPileCarpet(result); !status)
+        return status.error();
     return frames;
 }
 

@@ -43,6 +43,9 @@ public:
     /// Whether they are also to be entered in the production data.
     [[nodiscard]] bool forProduction() const;
 
+    /// However the dialog is closed, the library keeps what has been entered.
+    void done(int result) override;
+
 private:
     [[nodiscard]] QWidget* createLibrary();
     [[nodiscard]] QWidget* createForm();

@@ -55,7 +55,8 @@ private:
     void showDesign();
     void listColorways();
     /// Offers what the design has data for.
-    void listStructures();
+    /// Returns true if what was shown is not possible any more.
+    bool listStructures();
     [[nodiscard]] SimulatedAs chosenStructure() const;
     void listMaterials(const std::string& current);
     void chooseMaterial();

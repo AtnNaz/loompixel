@@ -205,9 +205,13 @@ YarnScanDialog::YarnScanDialog(const QString& directory, QWidget* parent)
     m_delay.setInterval(120);
     connect(&m_delay, &QTimer::timeout, this, &YarnScanDialog::calculate);
     connect(openButton, &QPushButton::clicked, this, &YarnScanDialog::choosePicture);
-    connect(m_view, &ScanView::areaChanged, this, [this] { m_delay.start(); });
-    connect(m_resolution, &QDoubleSpinBox::valueChanged, this, [this] { m_delay.start(); });
-    connect(m_tolerance, &QSlider::valueChanged, this, [this] { m_delay.start(); });
+    const auto changed = [this] {
+        m_ok->setEnabled(false); // until the result belongs to these values
+        m_delay.start();
+    };
+    connect(m_view, &ScanView::areaChanged, this, changed);
+    connect(m_resolution, &QDoubleSpinBox::valueChanged, this, changed);
+    connect(m_tolerance, &QSlider::valueChanged, this, changed);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, [this] {
         m_result.reset();
@@ -249,6 +253,7 @@ void YarnScanDialog::openPicture(const QString& path)
         [this](Result<Loaded> loaded) {
             if (!loaded) {
                 m_values->setText(engineText(loaded.error().message));
+                m_ok->setEnabled(false);
                 return;
             }
             m_scan = loaded.value().scan;

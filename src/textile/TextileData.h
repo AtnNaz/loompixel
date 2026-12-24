@@ -106,6 +106,7 @@ struct TextileData {
     static constexpr int kMaxShift = 4096;
     static constexpr std::size_t kMaxYarnRules = 8192;
     static constexpr std::size_t kMaxBindings = 1000000;
+    static constexpr std::int64_t kMaxCompoundCrossings = 64'000'000; ///< of all compound weaves together
 
     double endsPerCm = 40.0; ///< all systems together
     double picksPerCm = 40.0;

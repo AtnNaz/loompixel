@@ -59,13 +59,13 @@ struct Run {
 /// The part all jobs share.
 class Weaver {
 public:
-    Weaver(const DocumentState& state, const TextileData& data) : m_state(state), m_data(data)
+    Weaver(const DocumentState& state, const TextileData& data, const OperationContext& context) : m_state(state), m_data(data)
     {
         const Weave ground = data.draftOf(data.groundWeave).value_or(Weave::plain());
         m_weaves.emplace_back(ground);
         m_weaveOf.push_back(0);
         m_use.assigned.resize(data.assignments.size());
-        for (std::size_t i = 0; i < data.assignments.size(); ++i) {
+        for (std::size_t i = 0; i < data.assignments.size() && !context.isCancelled(); ++i) {
             // Many colours may share one large compound weave.
             const std::string& id = data.assignments[i].weave;
             const auto same = std::find_if(data.assignments.begin(), data.assignments.begin() + static_cast<std::ptrdiff_t>(i),
@@ -278,7 +278,9 @@ Result<WovenPlan> buildLiftPlan(const DocumentState& state, const TextileData& d
 {
     if (const Status valid = checkTextileData(data); !valid)
         return valid.error();
-    Weaver weaver(state, data);
+    Weaver weaver(state, data, context);
+    if (context.isCancelled())
+        return cancelledError();
     if (weaver.ends() > LiftPlan::kMaxThreads || weaver.picks() > LiftPlan::kMaxThreads)
         return Error{ErrorCode::LimitExceeded, "The cloth would have more than 32768 ends or picks in one repeat."};
 

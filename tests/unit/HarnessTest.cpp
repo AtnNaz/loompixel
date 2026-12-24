@@ -64,7 +64,7 @@ TEST(Harness, OrdersWrittenByHand)
     EXPECT_TRUE(parseHookOrder("").value().empty());
     for (const char* wrong : {"a", "1-", "-3", "1-3-5", "0-4", "4x", "4x0", "1.5", "70000", "3 x 2"})
         EXPECT_FALSE(parseHookOrder(wrong).ok()) << wrong;
-    EXPECT_EQ(parseHookOrder("1-60000x100").error().code, ErrorCode::LimitExceeded);
+    EXPECT_EQ(parseHookOrder("1-30000x100").error().code, ErrorCode::LimitExceeded);
 }
 
 /// 2 selvedge ends, 3 hooks pointed, 2 selvedge ends; hook 6 is empty, 7 selects blue.
@@ -108,6 +108,45 @@ TEST(Harness, LiftsHooksAndEnds)
     const std::string plain1 = Weave::plain().isWarpUp(0, 0) ? "01" : "10";
     EXPECT_EQ(marks(hooks), plain0 + "10000/" + plain1 + "01101");
     EXPECT_EQ(marks(clothPlan(hooks, HarnessMap(harness)).value()), plain0 + "100001" + plain0 + "/" + plain1 + "011110" + plain1);
+}
+
+TEST(Harness, FaceDownInvertsOnlyTheCloth)
+{
+    TextileData data;
+    data.weft = {{kWhite, 1}, {{0, 0, 255, 255}, 1}};
+    data.warp = {{kBlack, 1}, {{200, 0, 0, 255}, 1}, {{0, 200, 0, 255}, 1}};
+    data.weaves.push_back({"d", "Design", Weave::fromText("100/011").value()});
+    data.groundWeave = "d";
+    const DocumentState state = DocumentState::create({3, 2}, kTransparent);
+    const LiftPlan design = buildLiftPlan(state, data).value().plan;
+    HarnessPlan harness = towel();
+    // Hooks 6 and 7 are reserved: empty, and lifted at the blue pick.
+    const LiftPlan up = hookPlan(design, harness, data).value();
+    const LiftPlan down = hookPlan(design, harness, data, true).value();
+    for (int pick = 0; pick < 2; ++pick) {
+        for (int hook = 0; hook < 7; ++hook)
+            EXPECT_EQ(down.isWarpUp(hook, pick), hook < 5 ? !up.isWarpUp(hook, pick) : up.isWarpUp(hook, pick)) << hook << "," << pick;
+    }
+    // Through the export the format does not invert once more.
+    data.harness = harness;
+    const JacquardJob job = prepareJacquard(state, data).value();
+    const JacquardExporter* text = jacquardExporters().find("lift.text");
+    std::string out;
+    ASSERT_TRUE(exportJacquard(*text, job, ParamSet{{"columns", std::string("hooks")}, {"side", std::string("back")}},
+                               [&](std::string_view part) { out += part; return true; }, {}).ok());
+    std::string digits;
+    for (const char c : out)
+        digits += c == '0' || c == '1' ? std::string(1, c) : std::string();
+    std::string wanted = marks(down);
+    std::erase(wanted, '/');
+    EXPECT_EQ(digits, wanted);
+
+    // Every column has the colour of the end of the design that it follows.
+    const std::vector<Rgba8> cloth = harnessColors(HarnessMap(harness), data, 3, true);
+    ASSERT_EQ(cloth.size(), 10U);
+    const Rgba8 red{200, 0, 0, 255};
+    const Rgba8 green{0, 200, 0, 255};
+    EXPECT_EQ(cloth, (std::vector<Rgba8>{kBlack, kBlack, kBlack, red, green, green, red, kBlack, kBlack, kBlack}));
 }
 
 TEST(Harness, LargePlansAgreeWithTheMap)
@@ -167,8 +206,8 @@ TEST(Harness, RefusesValuesOutOfRange)
         plan.sections = {section};
         return checkHarnessValues(plan).ok();
     };
-    EXPECT_TRUE(valid({Kind::Straight, 0, 65536, 1, false, false, "", "plain"}));
-    EXPECT_FALSE(valid({Kind::Straight, 1, 65536, 1, false, false, "", "plain"}));
+    EXPECT_TRUE(valid({Kind::Straight, 0, 32768, 1, false, false, "", "plain"}));
+    EXPECT_FALSE(valid({Kind::Straight, 1, 32768, 1, false, false, "", "plain"}));
     EXPECT_FALSE(valid({Kind::Straight, -1, 4, 1, false, false, "", "plain"}));
     EXPECT_FALSE(valid({Kind::Straight, 0, 0, 1, false, false, "", "plain"}));
     EXPECT_FALSE(valid({Kind::Straight, 0, 1000, 201, false, false, "", "plain"})) << "too wide";

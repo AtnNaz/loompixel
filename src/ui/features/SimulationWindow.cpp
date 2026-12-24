@@ -348,10 +348,10 @@ void SimulationWindow::listColorways()
 
 SimulatedAs SimulationWindow::chosenStructure() const { return static_cast<SimulatedAs>(m_structure->currentData().toInt()); }
 
-void SimulationWindow::listStructures()
+bool SimulationWindow::listStructures()
 {
     if (!m_session)
-        return;
+        return false;
     const DocumentState& state = m_session->document().state();
     const SimulatedAs before = m_structure->count() > 0 ? chosenStructure() : SimulatedAs::Settings;
     bool isLost = false;
@@ -378,18 +378,16 @@ void SimulationWindow::listStructures()
         m_structureNote->setVisible(!problem.isEmpty());
     }
     updateControls();
-    if (isLost)
-        m_outdated = true;
+    return isLost;
 }
 
 void SimulationWindow::onDesignChanged(const DocumentChange& change)
 {
     if (change.colorways)
         listColorways();
-    if (change.extensions || change.canvasSize)
-        listStructures();
+    const bool isLost = (change.extensions || change.canvasSize) && listStructures();
     // Weaves, yarns and frames count only if they are shown.
-    const bool data = change.extensions && chosenStructure() != SimulatedAs::Settings;
+    const bool data = isLost || (change.extensions && chosenStructure() != SimulatedAs::Settings);
     if (change.pixels.isEmpty() && !change.canvasSize && !change.layers && !change.properties && !change.colorways && !change.rapport && !data)
         return;
     const bool more = data || change.canvasSize || change.properties || change.colorways || change.rapport;

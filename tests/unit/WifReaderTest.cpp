@@ -59,6 +59,25 @@ TEST(WifReader, ATwillByHand)
     EXPECT_EQ(marks(readWif(replaced(kTwill, "[TREADLING]\n1=1\n", "[TREADLING]\n1=1,3\n")).value().plan), "1111/0110/0011/1001");
 }
 
+TEST(WifReader, NumbersAndRangesOfOtherPrograms)
+{
+    // Fifteen significant digits, as many programs write them.
+    const WifDraft draft = readWif(replaced(kTwill, "Units=Inches\nSpacing=0.1", "Units=centimeters\nSpacing=0.0706666666666667")).value();
+    ASSERT_TRUE(draft.endsPerCm.has_value());
+    EXPECT_NEAR(*draft.endsPerCm, 14.150943, 1e-5);
+    for (const char* spacing : {"Spacing=0.0001", "Spacing=0", "Spacing=wide"}) {
+        const WifDraft odd = readWif(replaced(kTwill, "Units=Inches\nSpacing=0.1", "Units=Inches\n" + std::string(spacing))).value();
+        EXPECT_FALSE(odd.endsPerCm.has_value()) << spacing;
+        EXPECT_EQ(odd.notes.size(), 1U) << "it is said";
+        EXPECT_TRUE(designOf(odd).ok());
+    }
+    // A range that makes no sense counts as the usual one.
+    for (const char* range : {"Range=300,200", "Range=255,255", "Range=5"})
+        EXPECT_EQ(readWif(replaced(kTwill, "Range=0,999", range)).value().weft[0], kWhite) << range;
+    // Naming a treadle twice changes nothing.
+    EXPECT_EQ(marks(readWif(replaced(kTwill, "[TREADLING]\n1=1\n", "[TREADLING]\n1=1,1,1\n")).value().plan), "1100/0110/0011/1001");
+}
+
 TEST(WifReader, GapsAndLiftPlans)
 {
     const std::string text = "[WIF]\r\nVersion=1.1\r\n[WARP]\r\nThreads=5\r\n[WEFT]\r\nThreads=3\r\n[THREADING]\r\n1=1\r\n2=2\r\n4=1,2\r\n"

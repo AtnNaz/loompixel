@@ -1,4 +1,5 @@
 #include "ui/features/SimulationView.h"
+#include "ui/EngineText.h"
 
 #include "core/Parallel.h"
 
@@ -403,10 +404,13 @@ void SimulationView::startJob()
         QString error;
         try {
             const auto drawing = job->design->simulation(job->settings, cancelled);
-            if (!drawing && !cancelled())
-                throw std::bad_alloc();
+            if (!drawing && !cancelled()) {
+                error = engineText(job->design->failure());
+                if (error.isEmpty())
+                    throw std::bad_alloc();
+            }
             const auto draw = [&](const std::vector<QPoint>& wanted, simulation::Rendering rendering, bool final) {
-                if (cancelled() || !drawing->prepare(job->scale, rendering, cancelled))
+                if (!drawing || cancelled() || !drawing->prepare(job->scale, rendering, cancelled))
                     return;
                 // Groups of tiles, so that the canvas gets its turn on the workers.
                 const std::size_t group = std::max<std::size_t>(4, parallelThreadCount());

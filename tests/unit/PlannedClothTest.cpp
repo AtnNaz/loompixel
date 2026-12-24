@@ -168,6 +168,11 @@ TEST(PlannedCarpet, HeightsLoopsAndGround)
     woven.structure.carpet->tufts(-8, 3, 8, tufts.data());
     EXPECT_FALSE(tufts[0].loop);
     EXPECT_TRUE(tufts[4].loop);
+    // Any part of the endless carpet gives the same.
+    std::vector<TuftedCarpet::Tuft> part(21);
+    woven.structure.carpet->tufts(-3, 11, 21, part.data());
+    for (int i = 0; i < 21; ++i)
+        EXPECT_EQ(part[static_cast<std::size_t>(i)].loop, tufts[static_cast<std::size_t>((i + 5) % 8)].loop) << i;
     EXPECT_FLOAT_EQ(tufts[4].height, 6.0F);
 
     Settings settings;
@@ -189,7 +194,7 @@ TEST(PlannedCarpet, HeightsLoopsAndGround)
     EXPECT_NEAR(highest(1, 3), 0.0F, 0.3F);
     EXPECT_NEAR(highest(5, 6) - highest(1, 3), -3.0F, 0.4F) << "6 mm beside 9 mm";
     // Half a tuft from the loops nothing stands.
-    EXPECT_LT(highest(7, 8), -1.5F);
+    EXPECT_LT(highest(7, 8), -8.5F) << "the ground is 9 mm below the tips, also below the loops";
 
     const WovenDesign lower = weaveCarpet(state, carpet, true).value();
     EXPECT_EQ(lower.picture.layers[0].pixels.pixel(0, 0), kTransparent);

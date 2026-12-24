@@ -181,6 +181,44 @@ private Q_SLOTS:
         QCOMPARE(production::pileCarpet(loaded.value().state).value(), stored);
     }
 
+    void rulesFollowTheirFrames()
+    {
+        DocumentState state = document().snapshot();
+        PileCarpet start;
+        start.frames = {{"", {{kWhite, 1}}}, {"", {{kRed, 1}}}, {"", {{kBlue, 1}}}};
+        start.setRule({kBlue, kBlue, 2, PileKind::Cut, std::nullopt});
+        start.setRule({kRed, kRed, 1, PileKind::Cut, std::nullopt});
+        production::setPileCarpet(state, start);
+        QVERIFY(document().apply(state, "Frames"));
+        withDialog([](PileDialog& dialog) {
+            auto* frames = child<QListWidget>(dialog, "pileFrames");
+            QTRY_COMPARE(child<QTableWidget>(dialog, "pileColors")->rowCount(), 3);
+            frames->setCurrentRow(0);
+            press(dialog, "pileFrameAdd"); // becomes the second one
+            QCOMPARE(dialog.carpet().findRule(kBlue)->frame, 3);
+            QCOMPARE(dialog.carpet().findRule(kRed)->frame, 2);
+            frames->setCurrentRow(2);
+            press(dialog, "pileFrameRemove"); // that of red
+            QCOMPARE(dialog.carpet().findRule(kBlue)->frame, 2);
+            QCOMPARE(dialog.carpet().ruleFor(kRed).frame, -1);
+            // The boxes on the other page know it at once.
+            const auto* colors = child<QTableWidget>(dialog, "pileColors");
+            for (int row = 0; row < 3; ++row) {
+                const auto* box = qobject_cast<QComboBox*>(colors->cellWidget(row, 2));
+                const bool isBlue = colors->item(row, 0)->text() == QString::fromStdString(toHex(kBlue));
+                QCOMPARE(box->currentData().toInt(), isBlue ? 2 : -1);
+            }
+            // A mistake does not cost the work: the dialog stays open and says why.
+            frames->setCurrentRow(0);
+            press(dialog, "pileGroupAdd");
+            child<QSpinBox>(dialog, "pileGroupCount")->setValue(LiftPlan::kMaxThreads);
+            accept(dialog);
+            QVERIFY(dialog.isVisible());
+            QVERIFY(says(dialog, u"colours of a frame are not valid"_s));
+            dialog.reject();
+        });
+    }
+
     void consumptionFollowsTheFrames()
     {
         action("production.show")->trigger();

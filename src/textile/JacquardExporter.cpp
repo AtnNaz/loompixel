@@ -196,18 +196,24 @@ std::string columnsOf(const ParamSet& settings)
 }
 
 /// The job with the plan of the hooks or of the whole cloth in place of the design's.
-Result<std::shared_ptr<const JacquardJob>> throughHarness(const JacquardJob& job, const ParamSet& settings, const OperationContext& context)
+/// Then the side that faces up is taken care of here, hook by hook, and `settings` say
+/// "face" so that the format does not invert everything once more.
+Result<std::shared_ptr<const JacquardJob>> throughHarness(const JacquardJob& job, ParamSet& settings, const OperationContext& context)
 {
     const std::string columns = columnsOf(settings);
     if (columns == "design" || !job.data.harness)
         return std::shared_ptr<const JacquardJob>(std::shared_ptr<void>(), &job); // not owned
-    Result<LiftPlan> plan = hookPlan(job.plan, *job.data.harness, job.data, context);
+    const bool faceDown = settings.text("side") == "back";
+    if (faceDown)
+        settings.set("side", "face");
+    Result<LiftPlan> plan = hookPlan(job.plan, *job.data.harness, job.data, faceDown, context);
     if (plan && columns == "cloth")
         plan = clothPlan(plan.value(), HarnessMap(*job.data.harness), context);
     if (!plan)
         return plan.error();
     auto arranged = std::make_shared<JacquardJob>(job);
     arranged->plan = std::move(plan).value();
+    arranged->warpColors = harnessColors(HarnessMap(*job.data.harness), job.data, job.plan.ends(), columns == "cloth");
     arranged->overviews.reset(); // belong to the other plan
     return std::shared_ptr<const JacquardJob>(std::move(arranged));
 }
@@ -218,10 +224,11 @@ std::vector<Finding> checkExport(const JacquardExporter& exporter, const Jacquar
 {
     if (columnsOf(settings) != "design" && !job.data.harness)
         return {{Severity::Error, kNoHarness, {}, {}}};
-    Result<std::shared_ptr<const JacquardJob>> arranged = throughHarness(job, settings, {});
+    ParamSet used = settings;
+    Result<std::shared_ptr<const JacquardJob>> arranged = throughHarness(job, used, {});
     if (!arranged)
         return {{Severity::Error, arranged.error().message, {}, {}}};
-    return exporter.validate(*arranged.value(), settings);
+    return exporter.validate(*arranged.value(), used);
 }
 
 Status exportJacquard(const JacquardExporter& exporter, const JacquardJob& job, const ParamSet& settings,
@@ -234,14 +241,15 @@ Status exportJacquard(const JacquardExporter& exporter, const JacquardJob& job, 
         return values.error();
     if (columnsOf(values.value()) != "design" && !job.data.harness)
         return Error{ErrorCode::InvalidArgument, kNoHarness};
-    Result<std::shared_ptr<const JacquardJob>> arranged = throughHarness(job, values.value(), context);
+    ParamSet used = values.value();
+    Result<std::shared_ptr<const JacquardJob>> arranged = throughHarness(job, used, context);
     if (!arranged)
         return arranged.error();
-    for (const Finding& finding : exporter.validate(*arranged.value(), values.value())) {
+    for (const Finding& finding : exporter.validate(*arranged.value(), used)) {
         if (finding.severity == Severity::Error)
             return Error{ErrorCode::UnsupportedFormat, describe(finding)};
     }
-    return exporter.write(*arranged.value(), values.value(), sink, context);
+    return exporter.write(*arranged.value(), used, sink, context);
 }
 
 Error exportWriteError() { return {ErrorCode::WriteFailed, "The file could not be written. The disk may be full."}; }

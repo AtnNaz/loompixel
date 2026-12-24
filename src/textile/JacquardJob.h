@@ -28,6 +28,9 @@ struct JacquardJob {
     RepeatFit fit;
     std::vector<Finding> findings;
     std::shared_ptr<const ClothOverviews> overviews; ///< only with several thread systems
+    /// Colour of every column of the plan if that is not the design's, but one of hooks
+    /// or of the whole cloth.
+    std::vector<Rgba8> warpColors;
 };
 
 [[nodiscard]] Result<JacquardJob> prepareJacquard(const DocumentState& state, const TextileData& data,

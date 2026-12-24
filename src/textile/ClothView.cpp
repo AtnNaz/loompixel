@@ -107,8 +107,12 @@ ThreadCells::ThreadCells(const SystemOrder& order, int systems)
     for (std::size_t i = 0; i < order.size(); ++i)
         members[static_cast<std::size_t>(order[i])].push_back(static_cast<int>(i));
     m_cells = 1;
-    for (const std::vector<int>& list : members)
-        m_cells = std::max(m_cells, static_cast<int>(list.size()));
+    for (std::size_t system = 0; system < members.size(); ++system) {
+        if (static_cast<int>(members[system].size()) > m_cells) {
+            m_cells = static_cast<int>(members[system].size());
+            m_finest = static_cast<int>(system);
+        }
+    }
     m_offsets.assign(static_cast<std::size_t>(m_cells) * members.size(), 0);
     m_first.assign(static_cast<std::size_t>(m_round), 0);
     for (std::size_t system = 0; system < members.size(); ++system) {
@@ -327,13 +331,18 @@ Result<std::vector<Float>> allLongFloats(const LiftPlan& plan, const TextileData
         const Result<LiftPlan> side = sidePlan(threads, cells, face == warp, context);
         if (!side)
             return side.error();
-        const Result<FloatRuns> runs = longRuns(side.value(), limit, context, true);
+        const auto floatOf = [&](const FloatRuns::Run& run) {
+            const int start = cells.threadAt(run.start, cells.finest());
+            return Float{warp, face, warp ? run.thread : start, warp ? start : run.thread, run.length};
+        };
+        // Sorted out while they are found: huge designs have hundreds of millions.
+        const Result<FloatRuns> runs = longRuns(side.value(), limit, context, true,
+                                                wanted ? [&](const FloatRuns::Run& run) { return wanted(floatOf(run)); }
+                                                       : std::function<bool(const FloatRuns::Run&)>());
         if (!runs)
             return runs.error();
-        for (const FloatRuns::Run& run : runs.value().worst) {
-            const int start = cells.threadAt(run.start, 0);
-            add({warp, face, warp ? run.thread : start, warp ? start : run.thread, run.length});
-        }
+        for (const FloatRuns::Run& run : runs.value().worst)
+            list.push_back(floatOf(run));
     }
     return list;
 }
@@ -377,7 +386,7 @@ Result<PlanFloats> analyseLayeredFloats(const LiftPlan& plan, const TextileData&
             longest = runs.value().longest;
             count += runs.value().count;
             for (const FloatRuns::Run& run : runs.value().worst) {
-                const int start = cells.threadAt(run.start, 0);
+                const int start = cells.threadAt(run.start, cells.finest());
                 list.push_back({warp, face, warp ? run.thread : start, warp ? start : run.thread, run.length});
             }
         }

@@ -57,7 +57,7 @@ FloatRepairDialog::FloatRepairDialog(TextileWorkspace& workspace, DocumentState 
         m_limits[i]->setKeyboardTracking(false);
         m_limits[i]->setValue(values[i]);
         limitForm->addRow(names[i], m_limits[i]);
-        connect(m_limits[i], &QSpinBox::valueChanged, this, [this] { m_delay.start(); });
+        connect(m_limits[i], &QSpinBox::valueChanged, this, [this] { changed(); });
     }
     m_all->setObjectName(u"repairAll"_s);
     m_all->setChecked(true);
@@ -136,12 +136,12 @@ FloatRepairDialog::FloatRepairDialog(TextileWorkspace& workspace, DocumentState 
     connect(look, &QComboBox::currentIndexChanged, this, [this, look] { m_view->setLook(static_cast<PlanLook>(look->currentData().toInt())); });
     connect(m_original, &QPushButton::pressed, this, &FloatRepairDialog::showSide);
     connect(m_original, &QPushButton::released, this, &FloatRepairDialog::showSide);
-    connect(m_all, &QCheckBox::toggled, this, [this] { m_delay.start(); });
-    connect(m_selection, &QCheckBox::toggled, this, [this] { m_delay.start(); });
-    connect(m_colors, &QListWidget::itemChanged, this, [this] { m_delay.start(); });
+    connect(m_all, &QCheckBox::toggled, this, [this] { changed(); });
+    connect(m_selection, &QCheckBox::toggled, this, [this] { changed(); });
+    connect(m_colors, &QListWidget::itemChanged, this, [this] { changed(); });
     connect(m_floats, &QTreeWidget::itemChanged, this, [this] {
         if (!m_loading && !m_all->isChecked())
-            m_delay.start();
+            changed();
     });
     connect(m_floats, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* item) {
         const auto row = static_cast<std::size_t>(m_floats->indexOfTopLevelItem(item));
@@ -180,6 +180,22 @@ void FloatRepairDialog::listColors()
         });
 }
 
+void FloatRepairDialog::changed()
+{
+    m_ok->setEnabled(false); // what has been calculated is not what is wanted any more
+    m_delay.start();
+}
+
+std::vector<Float> FloatRepairDialog::chosen() const
+{
+    std::vector<Float> list;
+    for (int row = 0; row < m_floats->topLevelItemCount(); ++row) {
+        if (m_floats->topLevelItem(row)->checkState(0) == Qt::Checked)
+            list.push_back(m_listed[static_cast<std::size_t>(row)]);
+    }
+    return list;
+}
+
 void FloatRepairDialog::calculate()
 {
     m_delay.stop();
@@ -192,13 +208,9 @@ void FloatRepairDialog::calculate()
         if (m_colors->item(i)->checkState() == Qt::Checked)
             options.keepColors.push_back(*colorFromHex(m_colors->item(i)->text().toStdString()));
     }
-    if (!m_all->isChecked()) {
-        options.only.emplace();
-        for (int row = 0; row < m_floats->topLevelItemCount(); ++row) {
-            if (m_floats->topLevelItem(row)->checkState(0) == Qt::Checked)
-                options.only->push_back(m_listed[static_cast<std::size_t>(row)]);
-        }
-    }
+    if (!m_all->isChecked())
+        options.only = chosen();
+    m_used = options.only;
     m_task.start<Outcome>(
         [design = m_design, before = m_before, options](const OperationContext& context) -> Result<Outcome> {
             Outcome outcome;
@@ -235,6 +247,17 @@ void FloatRepairDialog::showOutcome(Outcome outcome)
     listed.insert(listed.end(), outcome.found.weft.begin(), outcome.found.weft.end());
     if (listed != m_listed) {
         m_loading = true;
+        // Whoever was not wanted before is not wanted now either.
+        std::vector<Float> refused;
+        for (int row = 0; row < m_floats->topLevelItemCount(); ++row) {
+            if (m_floats->topLevelItem(row)->checkState(0) != Qt::Checked)
+                refused.push_back(m_listed[static_cast<std::size_t>(row)]);
+        }
+        const auto isRefused = [&](const Float& item) {
+            return std::any_of(refused.begin(), refused.end(), [&](const Float& old) {
+                return old.warp == item.warp && old.face == item.face && old.end == item.end && old.pick == item.pick;
+            });
+        };
         m_listed = std::move(listed);
         m_floats->clear();
         for (const Float& item : m_listed) {
@@ -244,9 +267,13 @@ void FloatRepairDialog::showOutcome(Outcome outcome)
                 : item.warp            ? (item.face ? tr("Warp over %1 on the face") : tr("Warp over %1 on the back")).arg(item.length)
                                        : (item.face ? tr("Weft over %1 on the face") : tr("Weft over %1 on the back")).arg(item.length);
             auto* entry = new QTreeWidgetItem(m_floats, {u"%1 – %2"_s.arg(what, place)});
-            entry->setCheckState(0, Qt::Checked);
+            entry->setCheckState(0, isRefused(item) ? Qt::Unchecked : Qt::Checked);
         }
         m_loading = false;
+    }
+    if (m_used && *m_used != chosen()) {
+        changed(); // the list has become another one
+        return;
     }
     const std::uint64_t found = outcome.found.warpCount + outcome.found.weftCount;
     const std::uint64_t left = outcome.repair.remaining.warpCount + outcome.repair.remaining.weftCount;

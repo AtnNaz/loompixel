@@ -15,7 +15,8 @@ class WifImportDialog final : public QDialog {
     Q_OBJECT
 
 public:
-    WifImportDialog(const WifDraft& draft, QWidget* parent);
+    /// `repeat` is repeatOf(draft.plan), which takes a moment for large drafts.
+    WifImportDialog(const WifDraft& draft, std::optional<Weave> repeat, QWidget* parent);
 
     /// The smallest repeat, if the draft is to become a weave; otherwise a new design is
     /// wanted.

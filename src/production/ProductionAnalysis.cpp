@@ -394,7 +394,9 @@ private:
         std::vector<const Quantity*> face;
         const Quantity assign = unavailable("g", {kAssignYarns});
         for (const ColorResult& color : r.colors) {
-            if (color.yarn != kNoYarn)
+            // Yarns of the frames that the design does not use have a row without pixels.
+            // What of them lies dead has a row of its own.
+            if (color.yarn != kNoYarn && (color.pixels > 0 || color.dead))
                 face.push_back(color.yarn == kNoChoice ? &assign : &color.mass);
         }
         const auto total = [this](std::vector<const Quantity*> parts, const std::string& unit) {

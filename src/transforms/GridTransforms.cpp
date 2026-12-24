@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <type_traits>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -219,38 +220,60 @@ void filterTile(const BasicTileGrid<Pixel>& source, const Axis& columns, const A
     }
 }
 
+std::uint32_t keyOf(Rgba8 c) { return std::uint32_t{c.r} << 24 | std::uint32_t{c.g} << 16 | std::uint32_t{c.b} << 8 | c.a; }
+std::uint32_t keyOf(std::uint8_t value) { return value; }
+
 /// Gives every pixel the colour that has the largest share of its surroundings. Of
 /// equal ones the nearest pixel's wins, so that patterns of single pixels survive.
 template <typename Pixel>
-void chooseTile(const BasicTileGrid<Pixel>& source, const Axis& columns, const Axis& rows, const Rect& part, BasicTile<Pixel>& tile)
+void chooseTile(const BasicTileGrid<Pixel>& source, const Axis& columns, const Axis& rows, const Rect& part, BasicTile<Pixel>& tile,
+                const OperationContext& context)
 {
     const auto [left, right] = columns.sources(part.left(), part.right());
-    const auto [top, bottom] = rows.sources(part.top(), part.bottom());
-    const Rect from = Rect::fromEdges(left, top, right, bottom);
-    std::vector<Pixel> pixels(static_cast<std::size_t>(from.size().area()));
-    source.readRect(from, pixels.data(), from.width);
+    const int width = right - left;
     struct Share {
         Pixel pixel{};
         float weight = 0.0F;
         float nearest = 0.0F; ///< the largest weight of one of its pixels
     };
+    std::vector<Pixel> pixels;
     std::vector<Share> shares;
-    for (int y = 0; y < part.height; ++y) {
+    std::unordered_map<std::uint32_t, std::size_t> places; // for many colours, when reducing a lot
+    constexpr std::size_t kFew = 16;
+    for (int y = 0; y < part.height && !context.isCancelled(); ++y) {
         const Axis::Entry& row = rows.entries[static_cast<std::size_t>(part.y + y)];
+        // Only the rows this one needs: a strong reduction covers huge areas.
+        pixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(row.count));
+        source.readRect(Rect{left, row.first, width, row.count}, pixels.data(), width);
         Pixel* out = tile.row(y);
         for (int x = 0; x < part.width; ++x) {
             const Axis::Entry& column = columns.entries[static_cast<std::size_t>(part.x + x)];
             shares.clear();
+            places.clear();
             for (int j = 0; j < row.count; ++j) {
                 const float high = rows.weights[row.weights + static_cast<std::size_t>(j)];
-                const Pixel* line = pixels.data() + static_cast<std::ptrdiff_t>(row.first + j - from.y) * from.width + (column.first - from.x);
+                const Pixel* line = pixels.data() + static_cast<std::ptrdiff_t>(j) * width + (column.first - left);
                 for (int i = 0; i < column.count; ++i) {
                     const float weight = high * columns.weights[column.weights + static_cast<std::size_t>(i)];
-                    auto share = std::find_if(shares.begin(), shares.end(), [&](const Share& s) { return s.pixel == line[i]; });
-                    if (share == shares.end())
-                        share = shares.insert(shares.end(), Share{line[i], 0.0F, 0.0F});
-                    share->weight += weight;
-                    share->nearest = std::max(share->nearest, weight);
+                    std::size_t place = 0;
+                    if (places.empty()) {
+                        while (place < shares.size() && !(shares[place].pixel == line[i]))
+                            ++place;
+                    } else {
+                        const auto found = places.find(keyOf(line[i]));
+                        place = found == places.end() ? shares.size() : found->second;
+                    }
+                    if (place == shares.size()) {
+                        shares.push_back(Share{line[i], 0.0F, 0.0F});
+                        if (!places.empty()) {
+                            places.emplace(keyOf(line[i]), place);
+                        } else if (shares.size() > kFew) {
+                            for (std::size_t k = 0; k < shares.size(); ++k)
+                                places.emplace(keyOf(shares[k].pixel), k);
+                        }
+                    }
+                    shares[place].weight += weight;
+                    shares[place].nearest = std::max(shares[place].nearest, weight);
                 }
             }
             constexpr float kEqual = 1.0e-5F;
@@ -326,7 +349,7 @@ BasicTileGrid<Pixel> rescaled(const BasicTileGrid<Pixel>& source, Size size, Sam
             return true;
         }
         if (sampling == Sampling::Majority) {
-            chooseTile(source, columns, rows, part, tile);
+            chooseTile(source, columns, rows, part, tile, context);
             return true;
         }
         if (sampling != Sampling::Nearest) {

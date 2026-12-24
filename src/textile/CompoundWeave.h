@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/Geometry.h"
 #include "core/Result.h"
 #include "pattern_fill/Weave.h"
 
@@ -61,6 +62,9 @@ using SystemOrder = std::vector<int>;
 
 using FindWeave = std::function<const Weave*(const std::string& id)>;
 
+/// How large the draft of composeWeave() is; fails in the same cases. Quick.
+[[nodiscard]] Result<Size> composedSize(const CompoundWeave& compound, const SystemOrder& warpOrder, const SystemOrder& weftOrder,
+                                        const FindWeave& find);
 /// The draft of all threads together. Fails if a base weave is missing or the
 /// repeat of all of them together is longer than a Weave can be.
 [[nodiscard]] Result<Weave> composeWeave(const CompoundWeave& compound, const SystemOrder& warpOrder,

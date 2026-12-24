@@ -295,7 +295,8 @@ void SurfaceSimulation::plantTufts(int row, Cells& cells) const
     Cells::Cell* cell = cells.cells.data() + static_cast<std::ptrdiff_t>(row - cells.area.y) * cells.area.width;
     for (const TuftedCarpet::Tuft& tuft : tufts) {
         cell->loop = mixed && tuft.loop;
-        cell->drop = highest - (tuft.height > 0.0F ? tuft.height : usual);
+        // The ground lies as deep as the highest pile stands.
+        cell->drop = cell->bare ? highest : highest - (tuft.height > 0.0F ? tuft.height : usual);
         cells.hasLoops = cells.hasLoops || (cell->loop && cell->present && !cell->bare);
         ++cell;
     }

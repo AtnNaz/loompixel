@@ -9,6 +9,7 @@
 #include <QHBoxLayout>
 #include <QImage>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLocale>
 #include <QMouseEvent>
@@ -28,6 +29,15 @@ namespace {
 using namespace Qt::StringLiterals;
 
 constexpr int kWheelStep = 120;
+
+/// The name of the key that Qt::ControlModifier stands for: the command key on a Mac.
+QString controlKey()
+{
+    QString key = QKeySequence(Qt::CTRL).toString(QKeySequence::NativeText);
+    while (key.endsWith(u'+'))
+        key.chop(1);
+    return key;
+}
 
 } // namespace
 
@@ -435,8 +445,9 @@ void JacquardPreviewWindow::showHovered(std::optional<Point> threads)
         m_status->setText(text.arg(threads->x + 1).arg(threads->y + 1));
     } else {
         const QLocale locale;
-        m_status->setText(tr("%1 ends × %2 picks. Drag to move, turn the wheel to zoom. Ctrl+click changes a single lift mark.")
-                              .arg(locale.toString(job->plan.ends()), locale.toString(job->plan.picks())));
+        m_status->setText(tr("%1 ends × %2 picks. Drag to move, turn the wheel to zoom. Hold %3 and click to change a single lift mark.")
+                              .arg(locale.toString(job->plan.ends()), locale.toString(job->plan.picks()))
+                              .arg(controlKey()));
     }
 }
 

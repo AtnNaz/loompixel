@@ -64,10 +64,9 @@ Result<YarnScan> toScan(const QImage& source)
     if (source.isNull() || qint64{source.width()} * source.height() > 200'000'000)
         return Error{ErrorCode::LimitExceeded, "The picture is too large. Cut out the part with the yarn first."};
     // Transparent pixels count as white paper.
-    QImage image(source.size(), QImage::Format_RGBA8888);
-    if (image.isNull())
-        return Error{ErrorCode::OutOfMemory, "There is not enough memory for this operation."};
     const QImage straight = source.convertToFormat(QImage::Format_RGBA8888);
+    if (straight.isNull())
+        return Error{ErrorCode::OutOfMemory, "There is not enough memory for this operation."};
     YarnScan scan{source.width(), source.height(), {}};
     scan.pixels.resize(static_cast<std::size_t>(scan.width) * static_cast<std::size_t>(scan.height));
     for (int y = 0; y < scan.height; ++y)

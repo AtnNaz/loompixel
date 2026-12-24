@@ -50,20 +50,28 @@ std::optional<int> wholeNumber(std::string_view text)
 std::optional<double> realNumber(std::string_view text)
 {
     text = trimmed(text);
+    if (text.size() > 60)
+        return std::nullopt;
     double value = 0.0;
-    double place = 0.0;
-    std::size_t digits = 0;
+    double place = 0.0; ///< 0: before the point
+    bool hasDigits = false;
+    int significant = 0;
     for (const char c : text) {
         if (c == '.' && place == 0.0) {
             place = 1.0;
-        } else if (c >= '0' && c <= '9' && ++digits <= 15) {
+        } else if (c >= '0' && c <= '9') {
+            hasDigits = true;
+            significant += significant > 0 || c != '0' ? 1 : 0;
+            // More digits than a double can hold are left out behind the point.
+            if (significant > 17 && place > 0.0)
+                continue;
             value = value * 10.0 + (c - '0');
             place *= 10.0;
         } else {
             return std::nullopt;
         }
     }
-    return digits == 0 ? std::nullopt : std::optional<double>(place > 0.0 ? value / place : value);
+    return hasDigits ? std::optional<double>(place > 0.0 ? value / place : value) : std::nullopt;
 }
 
 std::vector<int> numbersOf(std::string_view text)
@@ -146,15 +154,16 @@ std::optional<double> densityOf(const Sections& file, const char* section)
     if (!spacing || *spacing <= 0.0 || centimetres == 0.0)
         return std::nullopt;
     const double density = 1.0 / (*spacing * centimetres);
-    return density >= 0.01 && density <= 10000.0 ? std::optional<double>(density) : std::nullopt;
+    return density >= 0.01 && density <= TextileData::kMaxDensity ? std::optional<double>(density) : std::nullopt;
 }
 
 /// Colours are stated in a range of the file's own.
 std::map<int, Rgba8> paletteOf(const Sections& file)
 {
     const std::vector<int> range = numbersOf(file.value("color palette", "range"));
-    const int low = range.size() == 2 ? range[0] : 0;
-    const int high = range.size() == 2 && range[1] > range[0] ? range[1] : 255;
+    const bool isRange = range.size() == 2 && range[1] > range[0];
+    const int low = isRange ? range[0] : 0;
+    const int high = isRange ? range[1] : 255;
     std::map<int, Rgba8> colors;
     for (const auto& [number, channels] : file.lists("color table")) {
         if (channels.size() != 3)
@@ -261,17 +270,28 @@ Result<WifDraft> readWif(std::string_view text, const OperationContext& context)
                 set[static_cast<std::size_t>(shaft - 1) / 64] |= std::uint64_t{1} << ((shaft - 1) % 64);
         }
     };
+    // The shafts of each treadle are put together once.
+    std::map<int, Shafts> tied;
+    for (const auto& [treadle, list] : tieUp)
+        add(tied.emplace(treadle, Shafts(words, 0)).first->second, list);
     std::vector<Shafts> lifted(static_cast<std::size_t>(picks), Shafts(words, 0));
-    std::size_t open = static_cast<std::size_t>(picks) - shots.size();
+    const std::size_t open = static_cast<std::size_t>(picks) - shots.size();
     for (const auto& [pick, list] : shots) {
         Shafts& set = lifted[static_cast<std::size_t>(pick) - 1];
         if (!byTreadles) {
             add(set, list);
             continue;
         }
-        for (const int treadle : list) {
-            if (const auto tied = tieUp.find(treadle); tied != tieUp.end())
-                add(set, tied->second);
+        if (context.isCancelled())
+            return cancelledError();
+        std::vector<int> treadles = list;
+        std::sort(treadles.begin(), treadles.end());
+        treadles.erase(std::unique(treadles.begin(), treadles.end()), treadles.end());
+        for (const int treadle : treadles) {
+            if (const auto found = tied.find(treadle); found != tied.end()) {
+                for (std::size_t word = 0; word < words; ++word)
+                    set[word] |= found->second[word];
+            }
         }
     }
     if (isFalling) {
@@ -327,6 +347,11 @@ Result<WifDraft> readWif(std::string_view text, const OperationContext& context)
     draft.weft = threadColorsOf(file, palette, "weft", "weft colors", picks, kWhite);
     draft.endsPerCm = densityOf(file, "warp");
     draft.picksPerCm = densityOf(file, "weft");
+    for (const auto& [section, density] : {std::pair{"warp", draft.endsPerCm}, std::pair{"weft", draft.picksPerCm}}) {
+        if (!density && !file.value(section, "spacing").empty())
+            draft.notes.push_back({std::string(section) == "warp" ? "The spacing of the warp could not be used. Enter the density."
+                                                                  : "The spacing of the weft could not be used. Enter the density.", 0});
+    }
     return draft;
 }
 

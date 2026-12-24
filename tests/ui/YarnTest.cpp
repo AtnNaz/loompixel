@@ -6,6 +6,7 @@
 #include "textile/TextileJson.h"
 #include "textile/YarnFiles.h"
 #include "ui/UiTest.h"
+#include "ui/features/SimulationDesign.h"
 #include "ui/features/SimulationView.h"
 #include "ui/features/SimulationWindow.h"
 #include "ui/features/YarnDialog.h"
@@ -174,6 +175,22 @@ private Q_SLOTS:
         QVERIFY(!document().state().extensions.contains(kYarnExtension));
     }
 
+    void theLibraryKeepsWhatWasTypedLast()
+    {
+        withDialog([](YarnDialog& dialog) {
+            child<QPushButton>(dialog, "yarnNew")->click();
+            QTRY_COMPARE(child<QListWidget>(dialog, "yarnList")->count(), 1);
+            auto* diameter = child<QDoubleSpinBox>(dialog, "yarnDiameter");
+            diameter->setFocus();
+            diameter->selectAll();
+            QTest::keyClicks(diameter, diameter->locale().toString(0.7, 'f', 1));
+            dialog.reject(); // as the escape key does
+        });
+        const QList<LibraryYarn> library = loadYarns();
+        QCOMPARE(library.size(), 1);
+        QCOMPARE(library[0].yarn.diameter, 0.7);
+    }
+
     void theSimulationShowsWhatIsWoven()
     {
         DocumentState state = document().snapshot();
@@ -213,7 +230,19 @@ private Q_SLOTS:
         QTRY_COMPARE(structure->count(), 3);
         QCOMPARE(structure->currentIndex(), 0);
         QVERIFY(!child<QLabel>(*window, "simulationStructureNote")->text().isEmpty());
+        // The picture follows: the design is white, the carpet was, too, but the cloth's
+        // structure is gone from the view.
+        QTRY_VERIFY(window->view().design()->simulatedAs() == SimulatedAs::Settings);
         QTRY_VERIFY(!window->view().isDrawing());
+        // Errors are named, not blamed on the memory.
+        state = document().snapshot();
+        for (int i = 0; i < 400; ++i)
+            state.layers[0].pixels.setPixel(i % 100, i / 100, {static_cast<std::uint8_t>(i % 256), static_cast<std::uint8_t>(i / 256), 9, 255});
+        production::setPileCarpet(state, carpet);
+        QVERIFY(document().apply(state, "Many colours"));
+        QTRY_COMPARE(structure->count(), 4);
+        structure->setCurrentIndex(3);
+        QTRY_VERIFY(window->view().failure().contains(u"256"_s));
         window->close();
     }
 

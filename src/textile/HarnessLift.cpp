@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -20,6 +21,7 @@ struct Column {
     int weaveEnd = 0;
     const std::vector<bool>* picks = nullptr; ///< otherwise
     bool up = false;                          ///< otherwise
+    bool inverted = false;
 };
 
 Result<LiftPlan> fromColumns(const LiftPlan& source, const std::vector<Column>& columns, const OperationContext& context)
@@ -50,7 +52,7 @@ Result<LiftPlan> fromColumns(const LiftPlan& source, const std::vector<Column>& 
                 } else if (entry.up) {
                     line = ~std::uint64_t{0};
                 }
-                lines[i] = line;
+                lines[i] = entry.inverted ? ~line : line;
             }
             blocks[column / kSide] = transposed(lines);
         }
@@ -143,26 +145,33 @@ std::vector<Finding> checkHarness(const HarnessPlan& harness, const TextileData&
     return list;
 }
 
-Result<LiftPlan> hookPlan(const LiftPlan& design, const HarnessPlan& harness, const TextileData& data, const OperationContext& context)
+Result<LiftPlan> hookPlan(const LiftPlan& design, const HarnessPlan& harness, const TextileData& data, bool faceDown,
+                          const OperationContext& context)
 {
     if (const Status valid = checkHarnessValues(harness); !valid)
         return valid.error();
     const HarnessMap map(harness);
-    std::vector<Weave> weaves; // kept for the columns
-    weaves.reserve(harness.sections.size() + harness.reserved.size());
+    std::map<std::string, Weave> weaves; // kept for the columns, each once
+    const auto draftOf = [&](const std::string& id) -> const Weave* {
+        const auto known = weaves.find(id);
+        return known != weaves.end() ? &known->second : &weaves.emplace(id, data.draftOf(id).value_or(Weave::plain())).first->second;
+    };
     std::vector<std::vector<bool>> colors;
     colors.reserve(harness.reserved.size());
     std::vector<Column> columns(static_cast<std::size_t>(map.hooks()));
     for (std::size_t i = 0; i < map.designHooks().size(); ++i) {
-        if (static_cast<int>(i) < design.ends())
-            columns[static_cast<std::size_t>(map.designHooks()[i])].source = static_cast<int>(i);
+        if (static_cast<int>(i) < design.ends()) {
+            Column& column = columns[static_cast<std::size_t>(map.designHooks()[i])];
+            column.source = static_cast<int>(i);
+            column.inverted = faceDown;
+        }
     }
     for (const HarnessSection& section : harness.sections) {
         if (section.kind != HarnessSection::Kind::Selvedge)
             continue;
-        weaves.push_back(data.draftOf(section.weave).value_or(Weave::plain()));
+        const Weave* weave = draftOf(section.weave);
         for (int i = 0; i < section.hooks; ++i)
-            columns[static_cast<std::size_t>(section.firstHook + i)] = {-1, &weaves.back(), i, nullptr, false};
+            columns[static_cast<std::size_t>(section.firstHook + i)] = {-1, weave, i, nullptr, false, faceDown};
     }
     const std::vector<Rgba8> wefts = weftThreadColors(data, design.picks());
     for (const ReservedHooks& entry : harness.reserved) {
@@ -172,8 +181,7 @@ Result<LiftPlan> hookPlan(const LiftPlan& design, const HarnessPlan& harness, co
         case ReservedHooks::Content::Down: break;
         case ReservedHooks::Content::Up: column.up = true; break;
         case ReservedHooks::Content::Weave:
-            weaves.push_back(data.draftOf(entry.weave).value_or(Weave::plain()));
-            column.weave = &weaves.back();
+            column.weave = draftOf(entry.weave);
             break;
         case ReservedHooks::Content::WeftColor: {
             std::vector<bool>& picks = colors.emplace_back();
@@ -189,6 +197,19 @@ Result<LiftPlan> hookPlan(const LiftPlan& design, const HarnessPlan& harness, co
         }
     }
     return fromColumns(design, columns, context);
+}
+
+std::vector<Rgba8> harnessColors(const HarnessMap& map, const TextileData& data, int designEnds, bool ends)
+{
+    const std::vector<Rgba8> design = warpThreadColors(data, std::max(1, designEnds));
+    std::vector<Rgba8> colors(static_cast<std::size_t>(ends ? map.ends() : map.hooks()), design.front());
+    for (std::size_t i = 0; i < colors.size(); ++i) {
+        const int hook = ends ? map.hookOf(static_cast<int>(i)) : static_cast<int>(i);
+        const int end = hook < 0 ? -1 : map.designEndOf(hook);
+        if (end >= 0 && end < designEnds)
+            colors[i] = design[static_cast<std::size_t>(end)];
+    }
+    return colors;
 }
 
 Result<LiftPlan> clothPlan(const LiftPlan& hooks, const HarnessMap& map, const OperationContext& context)

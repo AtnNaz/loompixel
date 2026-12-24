@@ -115,6 +115,12 @@ Result<DocumentState> SimulationDesign::prepared(const OperationContext& context
     return std::move(woven).value().picture;
 }
 
+std::string SimulationDesign::failure() const
+{
+    const std::lock_guard lock(m_mutex);
+    return m_failure;
+}
+
 std::shared_ptr<const simulation::SurfaceSimulation>
 SimulationDesign::simulation(const simulation::Settings& settings, const simulation::CancelCheck& cancelled) const
 {
@@ -124,8 +130,11 @@ SimulationDesign::simulation(const simulation::Settings& settings, const simulat
         OperationContext context;
         context.cancelled = cancelled;
         Result<DocumentState> result = prepared(context);
-        if (!result)
+        if (!result) {
+            const ErrorCode code = result.error().code;
+            m_failure = code == ErrorCode::Cancelled || code == ErrorCode::OutOfMemory ? std::string() : result.error().message;
             return nullptr;
+        }
         m_colored = std::make_shared<const simulation::DesignSource>(std::move(result).value(), m_withRepeats);
     }
     if (!m_last || !(m_last->settings() == wanted))

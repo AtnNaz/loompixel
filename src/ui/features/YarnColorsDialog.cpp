@@ -83,16 +83,21 @@ void YarnColorsDialog::countColors()
                 return;
             }
             const double total = static_cast<double>(std::max<std::uint64_t>(1, counts.value().total()));
+            std::size_t skipped = 0;
             for (const ColorCount& entry : counts.value().colors) {
-                if (entry.color.a == 0 || m_colors.size() >= kMaxColors)
+                if (entry.color.a == 0)
                     continue;
+                if (m_colors.size() >= kMaxColors) {
+                    ++skipped;
+                    continue;
+                }
                 m_colors.push_back(entry.color);
                 m_shares.push_back(100.0 * static_cast<double>(entry.pixels) / total);
             }
-            if (counts.value().colors.size() > kMaxColors + 1)
-                m_note->setText(tr("The design has %1 colours; only the most frequent ones are listed. Reduce the colours first "
-                                   "(Colours menu).")
-                                    .arg(counts.value().colors.size()));
+            if (skipped > 0)
+                m_skipped = tr("The design has %1 colours; only the most frequent ones are listed. Reduce the colours first "
+                               "(Colours menu).")
+                                .arg(counts.value().colors.size());
             if (m_rules.empty()) {
                 // To begin with, the first weft shows every colour in a yarn of the same colour.
                 for (Rgba8 color : m_colors) {
@@ -182,6 +187,8 @@ void YarnColorsDialog::showRules()
     }
 }
 
+void YarnColorsDialog::showNote(const QString& text) { m_note->setText(m_skipped.isEmpty() ? text : m_skipped + u'\n' + text); }
+
 void YarnColorsDialog::calculate()
 {
     m_ok->setEnabled(false);
@@ -191,17 +198,17 @@ void YarnColorsDialog::calculate()
         },
         [this](Result<ThreadSelection> result) {
             if (!result) {
-                m_note->setText(engineText(result.error().message));
+                showNote(engineText(result.error().message));
                 return;
             }
             m_selection = std::move(result).value();
             m_ok->setEnabled(true);
             if (m_selection.systems.empty())
-                m_note->setText(tr("No threads change: none of these colours is shown by a warp or a weft."));
+                showNote(tr("No threads change: none of these colours is shown by a warp or a weft."));
             else if (m_selection.missingCount == 0)
-                m_note->setText(tr("Every row and column gets all the yarns it needs."));
+                showNote(tr("Every row and column gets all the yarns it needs."));
             else
-                m_note->setText(tr("%1 times a row or column needs more yarns than its system has threads there. The yarns with the "
+                showNote(tr("%1 times a row or column needs more yarns than its system has threads there. The yarns with the "
                                    "most pixels win. The check shows the places; more picks per pixel or a further weft system help.")
                                     .arg(m_selection.missingCount));
         });

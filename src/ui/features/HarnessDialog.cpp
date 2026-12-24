@@ -385,12 +385,14 @@ void HarnessDialog::showSections()
                 // A weave of the library first has to be saved in the design.
                 TextileData data = m_workspace.data();
                 const std::string id = chosenWeave(*weave, m_workspace, data);
-                if (!m_workspace.data().hasWeave(id))
-                    m_summary->setText(tr("Save the weave in the design first."));
-                else
+                const bool isKnown = m_workspace.data().hasWeave(id);
+                if (isKnown)
                     m_plan.sections[i].weave = id;
                 selectWeave(*weave, m_plan.sections[i].weave);
-                m_delay.start();
+                if (isKnown)
+                    m_delay.start();
+                else
+                    m_summary->setText(tr("Save the weave in the design first."));
             });
             m_sections->setCellWidget(at, DetailColumn, weave);
         }
@@ -461,10 +463,14 @@ void HarnessDialog::showReserved()
             connect(weave, &QComboBox::activated, this, [this, i, weave] {
                 TextileData data = m_workspace.data();
                 const std::string id = chosenWeave(*weave, m_workspace, data);
-                if (m_workspace.data().hasWeave(id))
+                const bool isKnown = m_workspace.data().hasWeave(id);
+                if (isKnown)
                     m_plan.reserved[i].weave = id;
                 selectWeave(*weave, m_plan.reserved[i].weave);
-                m_delay.start();
+                if (isKnown)
+                    m_delay.start();
+                else
+                    m_summary->setText(tr("Save the weave in the design first."));
             });
             m_reserved->setCellWidget(at, ReservedDetailColumn, weave);
         } else if (entry.content == Content::WeftColor) {

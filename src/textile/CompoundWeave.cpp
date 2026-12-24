@@ -42,15 +42,13 @@ int numberInSystem(const SystemOrder& order, int thread)
     return round * threadsOfSystem(order, *place) + static_cast<int>(std::count(order.begin(), place, *place));
 }
 
-Result<Weave> composeWeave(const CompoundWeave& compound, const SystemOrder& warpOrder, const SystemOrder& weftOrder,
-                           const FindWeave& find)
+Result<Size> composedSize(const CompoundWeave& compound, const SystemOrder& warpOrder, const SystemOrder& weftOrder, const FindWeave& find)
 {
     if (compound.warps < 1 || compound.wefts < 1
         || compound.crossings.size() != static_cast<std::size_t>(compound.warps) * static_cast<std::size_t>(compound.wefts)
         || !isValidOrder(warpOrder, compound.warps) || !isValidOrder(weftOrder, compound.wefts))
         return Error{ErrorCode::InvalidArgument, "The compound weave does not suit the thread systems."};
 
-    std::vector<const Weave*> base(compound.crossings.size(), nullptr);
     std::int64_t warpRounds = 1;
     std::int64_t weftRounds = 1;
     for (int warp = 0; warp < compound.warps; ++warp) {
@@ -63,7 +61,6 @@ Result<Weave> composeWeave(const CompoundWeave& compound, const SystemOrder& war
             const Weave* weave = find(crossing.weave);
             if (!weave)
                 return Error{ErrorCode::InvalidArgument, "A base weave of the compound weave is missing."};
-            base[static_cast<std::size_t>(warp) * static_cast<std::size_t>(compound.wefts) + static_cast<std::size_t>(weft)] = weave;
             warpRounds = rounds(warpRounds, weave->ends(), ends);
             weftRounds = rounds(weftRounds, weave->picks(), picks);
             if (warpRounds > Weave::kMaxThreads || weftRounds > Weave::kMaxThreads)
@@ -75,6 +72,20 @@ Result<Weave> composeWeave(const CompoundWeave& compound, const SystemOrder& war
     // The product as well: a draft of 4096 x 4096 threads takes 16 MB.
     if (ends > Weave::kMaxThreads || picks > Weave::kMaxThreads)
         return tooLong();
+    return Size{static_cast<int>(ends), static_cast<int>(picks)};
+}
+
+Result<Weave> composeWeave(const CompoundWeave& compound, const SystemOrder& warpOrder, const SystemOrder& weftOrder,
+                           const FindWeave& find)
+{
+    const Result<Size> size = composedSize(compound, warpOrder, weftOrder, find);
+    if (!size)
+        return size.error();
+    const int ends = size.value().width;
+    const int picks = size.value().height;
+    std::vector<const Weave*> base;
+    for (const Crossing& crossing : compound.crossings) // null where a system has no thread
+        base.push_back(crossing.kind == Crossing::Kind::Weave ? find(crossing.weave) : nullptr);
 
     struct Thread {
         int system = 0;
@@ -91,7 +102,7 @@ Result<Weave> composeWeave(const CompoundWeave& compound, const SystemOrder& war
     };
     const std::vector<Thread> warp = threads(warpOrder, ends);
     const std::vector<Thread> weft = threads(weftOrder, picks);
-    return makeWeave(static_cast<int>(ends), static_cast<int>(picks), [&](int end, int pick) {
+    return makeWeave(ends, picks, [&](int end, int pick) {
         const Thread& e = warp[static_cast<std::size_t>(end)];
         const Thread& p = weft[static_cast<std::size_t>(pick)];
         const Crossing& crossing = compound.at(e.system, p.system);

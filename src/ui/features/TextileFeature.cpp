@@ -313,49 +313,67 @@ private:
         m_host.rememberDirectory(path);
         importWifFile(path);
     }
+    /// What the file task hands over. Large drafts take a moment, so everything that
+    /// looks at all crossings happens there.
+    struct WifImport {
+        std::optional<WifDraft> draft;
+        std::optional<Weave> repeat;
+        std::optional<DocumentState> design;
+    };
     void importWifFile(const QString& path)
     {
         const QString name = QFileInfo(path).fileName();
-        m_wif = std::make_shared<Result<WifDraft>>(cancelledError());
+        const auto import = std::make_shared<WifImport>();
         m_host.fileTasks().runTask(
             Textile::tr("Reading %1").arg(name), this,
-            [path, result = m_wif]() -> Status {
+            [path, import]() -> Status {
                 QFile file(path);
                 if (!file.open(QIODevice::ReadOnly))
                     return Error{ErrorCode::ReadFailed, "The file could not be read."};
-                *result = readWif(file.read(static_cast<qint64>(kMaxWifBytes) + 1).toStdString());
-                return *result ? okStatus() : Status(result->error());
+                Result<WifDraft> draft = readWif(file.read(static_cast<qint64>(kMaxWifBytes) + 1).toStdString());
+                if (!draft)
+                    return draft.error();
+                import->draft = std::move(draft).value();
+                import->repeat = repeatOf(import->draft->plan);
+                return okStatus();
             },
-            [this, path, name, result = m_wif](const Status& status) {
-                if (!status) {
+            [this, path, name, import](const Status& status) {
+                if (status)
+                    useDraft(import, QFileInfo(path).completeBaseName());
+                else
                     m_host.showError(Textile::tr("“%1” could not be read.").arg(name), engineText(status.error().message));
-                    return;
-                }
-                useDraft(result->value(), QFileInfo(path).completeBaseName());
             });
     }
-    void useDraft(const WifDraft& draft, const QString& name)
+    void useDraft(const std::shared_ptr<WifImport>& import, const QString& name)
     {
         const QPointer<QObject> guard(this);
-        WifImportDialog dialog(draft, m_host.window());
+        WifImportDialog dialog(*import->draft, import->repeat, m_host.window());
         if (dialog.exec() != QDialog::Accepted || !guard)
             return;
         if (const std::optional<Weave> weave = dialog.weave()) {
-            m_weaves->showNewWeave(boundedName(draft.title.empty() ? name : foreignText(draft.title)), *weave);
+            m_weaves->showNewWeave(boundedName(import->draft->title.empty() ? name : foreignText(import->draft->title)), *weave);
             show(m_weaveDock);
             return;
         }
-        Result<WifDesign> design = designOf(draft);
-        if (!design) {
-            m_host.showError(Textile::tr("The draft could not be made a design."), engineText(design.error().message));
-            return;
-        }
-        design.value().state.extensions[kTextileExtension] = writeTextileData(design.value().data);
-        m_host.addDocument(std::move(design).value().state, name);
+        m_host.fileTasks().runTask(
+            Textile::tr("Reading %1").arg(name), this,
+            [import]() -> Status {
+                Result<WifDesign> design = designOf(*import->draft);
+                if (!design)
+                    return design.error();
+                design.value().state.extensions[kTextileExtension] = writeTextileData(design.value().data);
+                import->design = std::move(design).value().state;
+                return okStatus();
+            },
+            [this, import, name](const Status& status) {
+                if (status)
+                    m_host.addDocument(std::move(*import->design), name);
+                else
+                    m_host.showError(Textile::tr("The draft could not be made a design."), engineText(status.error().message));
+            });
     }
 
     FeatureHost& m_host;
-    std::shared_ptr<Result<WifDraft>> m_wif; ///< written by the file task
     TextileWorkspace* m_workspace = nullptr;
     WeavePanel* m_weaves = nullptr;
     JacquardPanel* m_jacquard = nullptr;

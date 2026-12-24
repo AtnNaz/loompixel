@@ -42,6 +42,7 @@ struct ThreadScan {
     int longestBack = 0;
     int loose = 0;
     std::uint64_t count = 0;
+    const std::function<bool(const FloatRuns::Run&)>* wanted = nullptr; ///< for ends only
     std::vector<Float> list;
 
     void report(int thread, int start, int length, bool warpUp, bool isLoose)
@@ -59,6 +60,8 @@ struct ThreadScan {
                 return;
         }
         ++count;
+        if (wanted && !(*wanted)({thread, start, length}))
+            return;
         list.push_back({warp, face, warp ? thread : start, warp ? start : thread, length});
         if (!keepAll && list.size() >= 4 * PlanFloats::kMaxListed)
             keepWorst(list, PlanFloats::kMaxListed);
@@ -183,7 +186,8 @@ FloatLimits floatLimits(const MachineProfile& machine)
             back(machine.maxWeftFloatBack, machine.maxWeftFloat)};
 }
 
-Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationContext& context, bool all)
+Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationContext& context, bool all,
+                           const std::function<bool(const FloatRuns::Run&)>& wanted)
 {
     FloatRuns result;
     std::vector<Float> found;
@@ -196,6 +200,7 @@ Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationConte
         scan.warp = true;
         scan.onlySet = true;
         scan.keepAll = all;
+        scan.wanted = wanted ? &wanted : nullptr;
         scan.faceLimit = limit;
         const int column = static_cast<int>(job);
         std::vector<std::uint64_t> lines(static_cast<std::size_t>(blocks) * kSide);

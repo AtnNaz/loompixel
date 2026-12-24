@@ -91,6 +91,8 @@ YarnDialog::YarnDialog(YarnSet set, std::vector<Thread> threads, const QString& 
     m_saveSoon.setInterval(600);
     connect(&m_saveSoon, &QTimer::timeout, this, &YarnDialog::save);
     connect(buttons, &QDialogButtonBox::accepted, this, [this] {
+        for (QDoubleSpinBox* box : {m_count, m_turns, m_diameter})
+            box->interpretText();
         save();
         applyThreads();
         if (const Status valid = checkYarnSet(m_set); !valid) {
@@ -99,16 +101,22 @@ YarnDialog::YarnDialog(YarnSet set, std::vector<Thread> threads, const QString& 
         }
         accept();
     });
-    connect(buttons, &QDialogButtonBox::rejected, this, [this] {
-        save(); // the library is not part of the design
-        reject();
-    });
+    connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     showYarn();
     showThreads();
     reload({});
 }
 
 YarnDialog::~YarnDialog() { m_files.waitForDone(); }
+
+void YarnDialog::done(int result)
+{
+    // Numbers that are still being typed count as well.
+    for (QDoubleSpinBox* box : {m_count, m_turns, m_diameter})
+        box->interpretText();
+    save();
+    QDialog::done(result);
+}
 
 bool YarnDialog::forProduction() const { return m_production->isChecked(); }
 

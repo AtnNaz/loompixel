@@ -310,8 +310,11 @@ Result<DocumentState> kaleidoscope(DocumentState state, const ParamSet& p, const
                 if (angle > sector)
                     angle = 2.0 * sector - angle;
                 const double radius = std::hypot(dx, dy);
-                const int px = static_cast<int>(std::floor(cx + radius * std::cos(angle + start)));
-                const int py = static_cast<int>(std::floor(cy + radius * std::sin(angle + start)));
+                // Places exactly between two pixels must not depend on rounding, or the
+                // mirrored parts differ.
+                constexpr double kBias = 1.0e-6;
+                const int px = static_cast<int>(std::floor(cx + radius * std::cos(angle + start) + kBias));
+                const int py = static_cast<int>(std::floor(cy + radius * std::sin(angle + start) + kBias));
                 const bool inside = px >= 0 && py >= 0 && px < image.size.width && py < image.size.height;
                 out[x] = inside ? source.row(py)[px] : kTransparent;
             }

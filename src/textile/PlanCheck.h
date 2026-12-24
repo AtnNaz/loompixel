@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -82,7 +83,8 @@ struct FloatRuns {
     std::vector<Run> worst;  ///< at most PlanFloats::kMaxListed of them, unless all are asked for
 };
 /// Ends that are set everywhere are left out.
-[[nodiscard]] Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationContext& context = {}, bool all = false);
+[[nodiscard]] Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationContext& context = {}, bool all = false,
+                                          const std::function<bool(const FloatRuns::Run&)>& wanted = {}); ///< the others are only counted
 
 // ------------------------------------------------------------------ alignment
 

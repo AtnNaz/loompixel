@@ -182,6 +182,14 @@ Status checkCompounds(const TextileData& data)
                 return invalid("The compound weave does not suit the thread systems.");
         }
     }
+    // Their drafts are made anew for every plan.
+    std::int64_t crossings = 0;
+    for (const CompoundWeave& item : data.compounds) {
+        if (const Result<Size> size = composedSize(item, data.warpOrder, data.weftOrder, [&](const std::string& base) { return data.findWeave(base); }))
+            crossings += size.value().area();
+        if (crossings > TextileData::kMaxCompoundCrossings)
+            return Error{ErrorCode::LimitExceeded, "The compound weaves are too large together. Use base weaves whose repeats suit each other."};
+    }
     return okStatus();
 }
 

@@ -286,6 +286,37 @@ private Q_SLOTS:
         });
         action("textile.repairFloats")->trigger();
         QTRY_VERIFY(!data().bindings.empty());
+        const TextileData repaired = data();
+        withNextDialog([](QDialog& dialog) {
+            auto* ok = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            auto* floats = dialog.findChild<QTreeWidget*>(u"repairFloats"_s);
+            auto* all = dialog.findChild<QCheckBox*>(u"repairAll"_s);
+            auto* limit = dialog.findChild<QSpinBox*>(u"repairLimit0"_s);
+            QTRY_VERIFY(ok->isEnabled());
+            // A new limit counts at once: nothing old can be accepted.
+            limit->setValue(5);
+            QVERIFY(!ok->isEnabled());
+            QTRY_VERIFY(ok->isEnabled());
+            // What is not ticked stays so in a new list.
+            all->setChecked(false);
+            QTRY_VERIFY(ok->isEnabled());
+            for (int row = 1; row < floats->topLevelItemCount(); ++row)
+                floats->topLevelItem(row)->setCheckState(0, Qt::Unchecked);
+            const QString first = floats->topLevelItem(0)->text(0);
+            QTRY_VERIFY(ok->isEnabled());
+            limit->setValue(4);
+            QVERIFY(!ok->isEnabled());
+            QTRY_VERIFY(ok->isEnabled());
+            for (int row = 0; row < floats->topLevelItemCount(); ++row) {
+                if (floats->topLevelItem(row)->text(0) == first)
+                    QCOMPARE(floats->topLevelItem(row)->checkState(0), Qt::Checked);
+            }
+            dialog.reject();
+        });
+        action("textile.repairFloats")->trigger();
+        QTest::qWait(50);
+        QTRY_VERIFY(!QApplication::activeModalWidget());
+        QCOMPARE(data(), repaired);
         for (const BindingPoint& point : data().bindings)
             QVERIFY(point.end >= 40);
         const std::size_t left = count();

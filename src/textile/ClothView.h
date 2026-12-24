@@ -36,6 +36,8 @@ public:
             + m_offsets[static_cast<std::size_t>(cell % m_cells) * static_cast<std::size_t>(m_systems)
                         + static_cast<std::size_t>(system)];
     }
+    /// The system with a thread of its own in every cell.
+    [[nodiscard]] int finest() const { return m_finest; }
     /// First cell that a thread covers.
     [[nodiscard]] int cellOf(int thread) const { return thread / m_round * m_cells + m_first[static_cast<std::size_t>(thread % m_round)]; }
 
@@ -43,6 +45,7 @@ private:
     int m_round = 1;
     int m_cells = 1;
     int m_systems = 1;
+    int m_finest = 0;
     std::vector<int> m_offsets{0}; ///< per cell and system: the thread within the round
     std::vector<int> m_first{0};   ///< per thread of the round: its first cell
 };

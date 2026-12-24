@@ -35,6 +35,7 @@ private:
     void showRules();
     void setRule(Rgba8 design, bool warp, int system, std::optional<Rgba8> yarn);
     [[nodiscard]] const YarnRule* ruleOf(Rgba8 design, bool warp) const;
+    void showNote(const QString& text);
     void calculate();
 
     TextileWorkspace& m_workspace;
@@ -44,6 +45,7 @@ private:
     std::vector<YarnRule> m_rules;
     ThreadSelection m_selection;
     QTreeWidget* m_table;
+    QString m_skipped; ///< that the list is not complete
     QLabel* m_note;
     QPushButton* m_ok = nullptr;
     QTimer m_delay;

@@ -8,6 +8,7 @@
 #include <cmath>
 #include <numbers>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -75,16 +76,16 @@ public:
             threads.reserve(colors.size());
             for (const Rgba8 color : colors) {
                 const Rgba8 shown = recoloring ? recoloring(color) : color;
-                Dress dress{toLinear(shown), shown, nullptr};
+                Dress look{toLinear(shown), shown, nullptr};
                 if (const YarnLink* link = yarns.linkOf(color)) {
                     const YarnSample* yarn = yarns.find(link->yarn);
-                    dress.yarn = &m_looks[static_cast<std::size_t>(yarn - yarns.yarns.data())];
+                    look.yarn = &m_looks[static_cast<std::size_t>(yarn - yarns.yarns.data())];
                     if (!link->dyed) {
-                        dress.color = toLinear(yarn->color);
-                        dress.shown = yarn->color;
+                        look.color = toLinear(yarn->color);
+                        look.shown = yarn->color;
                     }
                 }
-                threads.push_back(dress);
+                threads.push_back(look);
             }
         };
         dress(warpThreadColors(data, m_plan.ends()), m_ends);
@@ -173,32 +174,43 @@ public:
         for (const PileRule& rule : carpet.rules) {
             m_highest = std::max(m_highest, static_cast<float>(rule.height.value_or(0.0)));
             m_loops = m_loops || (rule.yarn && rule.kind == PileKind::Loop);
+            m_rules.emplace(keyOf(rule.design), Tuft{static_cast<float>(rule.height.value_or(0.0)), rule.kind == PileKind::Loop});
         }
     }
     [[nodiscard]] float highest() const override { return m_highest; }
     [[nodiscard]] bool hasLoops() const override { return m_loops; }
     void tufts(int column, int row, int count, Tuft* dst) const override
     {
-        if (m_carpet.rules.empty()) {
-            std::fill_n(dst, count, Tuft{0.0F, m_carpet.kind == PileKind::Loop});
+        const Tuft usual{0.0F, m_carpet.kind == PileKind::Loop};
+        std::fill_n(dst, count, usual);
+        if (m_rules.empty())
             return;
-        }
         thread_local std::vector<Rgba8> pixels;
-        pixels.resize(static_cast<std::size_t>(m_design.size.width));
         const int y = wrapped(row, m_tufts.height) / m_carpet.tuftsPerPixelY;
-        compositeStraight(m_design, Rect{0, y, m_design.size.width, 1}, pixels.data(), m_design.size.width);
-        for (int i = 0; i < count; ++i) {
-            int x = wrapped(column + i, m_tufts.width);
-            if (m_mirrored)
-                x = m_tufts.width - 1 - x;
-            const PileRule rule = m_carpet.ruleFor(pixels[static_cast<std::size_t>(x / m_carpet.tuftsPerPixelX)]);
-            dst[i] = {static_cast<float>(rule.height.value_or(0.0)), rule.kind == PileKind::Loop};
+        // Piece by piece up to the edge of a repeat, reading only what is asked for.
+        for (int done = 0; done < count;) {
+            const int first = wrapped(column + done, m_tufts.width);
+            const int piece = std::min(count - done, m_tufts.width - first);
+            const auto designColumn = [&](int tuft) { return (m_mirrored ? m_tufts.width - 1 - tuft : tuft) / m_carpet.tuftsPerPixelX; };
+            const int from = std::min(designColumn(first), designColumn(first + piece - 1));
+            const int width = std::max(designColumn(first), designColumn(first + piece - 1)) - from + 1;
+            pixels.resize(static_cast<std::size_t>(width));
+            compositeStraight(m_design, Rect{from, y, width, 1}, pixels.data(), width);
+            for (int i = 0; i < piece; ++i) {
+                const auto rule = m_rules.find(keyOf(pixels[static_cast<std::size_t>(designColumn(first + i) - from)]));
+                if (rule != m_rules.end())
+                    dst[done + i] = rule->second;
+            }
+            done += piece;
         }
     }
 
 private:
+    static std::uint32_t keyOf(Rgba8 c) { return std::uint32_t{c.r} << 16 | std::uint32_t{c.g} << 8 | c.b; }
+
     DocumentState m_design;
     PileCarpet m_carpet;
+    std::unordered_map<std::uint32_t, Tuft> m_rules; ///< by colour of the design
     Size m_tufts;
     bool m_mirrored;
     bool m_loops;

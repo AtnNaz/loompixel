@@ -8,6 +8,7 @@
 #include <QTimer>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 class QCheckBox;
@@ -42,6 +43,8 @@ private:
         JobPtr after;
     };
     [[nodiscard]] FloatLimits limits() const;
+    [[nodiscard]] std::vector<Float> chosen() const; ///< the ticked ones
+    void changed();
     void listColors();
     void calculate();
     void showOutcome(Outcome outcome);
@@ -53,6 +56,7 @@ private:
     JobPtr m_after;
     std::vector<BindingPoint> m_points;
     std::vector<Float> m_listed; ///< floats in the list, row by row
+    std::optional<std::vector<Float>> m_used; ///< what the last calculation was to repair; nothing: all
     bool m_removeAll = false;
     bool m_loading = false;
 

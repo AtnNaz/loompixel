@@ -12,6 +12,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <utility>
 
 namespace loom::ui {
 namespace {
@@ -42,18 +43,19 @@ QString foreignText(const std::string& text)
     return utf8.hasError() ? QString::fromLatin1(QByteArray::fromStdString(text)) : decoded;
 }
 
-WifImportDialog::WifImportDialog(const WifDraft& draft, QWidget* parent)
-    : QDialog(parent), m_repeat(repeatOf(draft.plan)), m_asWeave(new QRadioButton(tr("As a weave, in the weave editor")))
+WifImportDialog::WifImportDialog(const WifDraft& draft, std::optional<Weave> repeat, QWidget* parent)
+    : QDialog(parent), m_repeat(std::move(repeat)), m_asWeave(new QRadioButton(tr("As a weave, in the weave editor")))
 {
     setObjectName(u"wifImport"_s);
     setWindowTitle(tr("Import WIF"));
     QString about = tr("%1 ends, %2 picks, %3 shafts.").arg(draft.plan.ends()).arg(draft.plan.picks()).arg(draft.shafts);
     if (!draft.title.empty())
-        about.prepend(u"“%1” – "_s.arg(foreignText(draft.title).toHtmlEscaped()));
+        about.prepend(u"“%1” – "_s.arg(foreignText(draft.title)));
     if (m_repeat)
         about += u' ' + tr("The smallest repeat has %1 ends and %2 picks.").arg(m_repeat->ends()).arg(m_repeat->picks());
     auto* text = new QLabel(about);
     text->setObjectName(u"wifAbout"_s);
+    text->setTextFormat(Qt::PlainText);
     text->setWordWrap(true);
     auto* picture = new QLabel;
     picture->setPixmap(clothPicture(draft));

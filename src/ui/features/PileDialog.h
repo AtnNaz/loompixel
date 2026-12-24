@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 class QCheckBox;
@@ -95,7 +96,10 @@ private:
     void showLooks();
     void framesFromDesign();
     void changed();
+    /// Also refills the boxes that offer the frames.
+    void framesChanged(int row);
     void calculate();
+    void showProblem(const std::string& message);
     void showOutcome(Outcome outcome);
 
     DocumentState m_design;
@@ -103,6 +107,7 @@ private:
     std::vector<Rgba8> m_designColors; ///< most used first
     bool m_loading = false;
 
+    QWidget* m_pages = nullptr;
     QListWidget* m_frames;
     QLineEdit* m_name;
     QListWidget* m_groups;

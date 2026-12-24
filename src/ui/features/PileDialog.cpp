@@ -261,6 +261,7 @@ PileDialog::PileDialog(DocumentState design, PileCarpet carpet, QWidget* parent)
     setObjectName(u"pileDialog"_s);
     setWindowTitle(tr("Pile Carpet"));
     auto* pages = new QTabWidget;
+    m_pages = pages;
     pages->addTab(createFrames(), tr("Frames"));
     pages->addTab(createColors(), tr("Colours"));
     pages->addTab(createConstruction(), tr("Construction"));
@@ -277,7 +278,13 @@ PileDialog::PileDialog(DocumentState design, PileCarpet carpet, QWidget* parent)
     layout->addWidget(buttons);
     resize(1080, 720);
 
-    connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::accepted, this, [this] {
+        if (const Status valid = checkPileCarpet(m_carpet); !valid) {
+            showProblem(valid.error().message); // nothing that was entered is lost
+            return;
+        }
+        accept();
+    });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(without, &QPushButton::clicked, this, [this] {
         m_carpet = {};
@@ -318,16 +325,18 @@ QWidget* PileDialog::createFrames()
         const int at = currentFrame() + 1;
         const std::vector<Rgba8> yarns = knownYarns();
         m_carpet.frames.insert(m_carpet.frames.begin() + at, PileFrame{{}, {{yarns.empty() ? kBlack : yarns.front(), 1}}});
-        showFrames(at);
-        changed();
+        for (PileRule& rule : m_carpet.rules)
+            rule.frame += rule.frame >= at ? 1 : 0;
+        framesChanged(at);
     });
     button(bar, u"pileFrameRemove"_s, tr("Remove"), [this] {
         const int at = currentFrame();
         if (at < 0)
             return;
         m_carpet.frames.erase(m_carpet.frames.begin() + at);
-        showFrames(at);
-        changed();
+        for (PileRule& rule : m_carpet.rules)
+            rule.frame = rule.frame == at ? -1 : rule.frame > at ? rule.frame - 1 : rule.frame;
+        framesChanged(at);
     });
     const auto move = [this](int by) {
         const int from = currentFrame();
@@ -338,8 +347,7 @@ QWidget* PileDialog::createFrames()
         // Rules that name a frame follow it.
         for (PileRule& rule : m_carpet.rules)
             rule.frame = rule.frame == from ? to : rule.frame == to ? from : rule.frame;
-        showFrames(to);
-        changed();
+        framesChanged(to);
     };
     button(bar, u"pileFrameUp"_s, tr("Up"), [move] { move(-1); });
     button(bar, u"pileFrameDown"_s, tr("Down"), [move] { move(1); });
@@ -525,19 +533,24 @@ void PileDialog::framesFromDesign()
                                           1, static_cast<int>(PileCarpet::kMaxFrames), 1, &accepted);
     if (!accepted)
         return;
+    // Nothing may be changed meanwhile, or accepted without the result.
+    m_pages->setEnabled(false);
+    m_ok->setEnabled(false);
+    m_findings->clear();
+    m_findings->addItem(tr("Calculating…"));
     m_arrange.start<std::vector<PileFrame>>(
         [design = m_design, carpet = m_carpet, most](const OperationContext& context) { return framesForDesign(design, carpet, most, context); },
         [this](Result<std::vector<PileFrame>> frames) {
+            m_pages->setEnabled(true);
             if (!frames) {
-                m_findings->clear();
-                m_findings->addItem(engineText(frames.error().message));
+                calculate();
+                showProblem(frames.error().message);
                 return;
             }
             m_carpet.frames = std::move(frames).value();
             for (PileRule& rule : m_carpet.rules)
                 rule.frame = -1; // the numbers mean other frames now
-            showFrames(0);
-            changed();
+            framesChanged(0);
         });
 }
 
@@ -580,8 +593,17 @@ void PileDialog::showColors()
         fillYarns(*yarn, rule.yarn);
         yarn->setEnabled(rule.yarn.has_value());
         connect(yarn, &QComboBox::activated, this, [this, yarn, edit](int index) {
-            const std::optional<Rgba8> known = colorFromHex(yarn->itemData(index).toString().toStdString());
-            edit([&](PileRule& r) { r.yarn = known ? *known : askForYarn(r.yarn.value_or(r.design)).value_or(r.yarn.value_or(r.design)); });
+            if (const std::optional<Rgba8> known = colorFromHex(yarn->itemData(index).toString().toStdString())) {
+                edit([&](PileRule& r) { r.yarn = *known; });
+                return;
+            }
+            // Later: this box may be replaced while the colour dialog is open.
+            QMetaObject::invokeMethod(this, [this, edit] {
+                edit([this](PileRule& r) {
+                    const Rgba8 before = r.yarn.value_or(r.design);
+                    r.yarn = askForYarn(before).value_or(before);
+                });
+            }, Qt::QueuedConnection);
         });
         auto* frame = new QComboBox;
         frame->setObjectName(u"pileFrame%1"_s.arg(row));
@@ -773,14 +795,25 @@ void PileDialog::calculate()
         },
         [this](Result<Outcome> outcome) {
             // Before that the data does not fit together or the design has too many colours.
-            m_ok->setEnabled(outcome.ok());
-            if (outcome) {
+            m_ok->setEnabled(outcome.ok() && !m_arrange.isRunning());
+            if (outcome)
                 showOutcome(std::move(outcome).value());
-                return;
-            }
-            m_findings->clear();
-            m_findings->addItem(new QListWidgetItem(style()->standardIcon(QStyle::SP_MessageBoxCritical), engineText(outcome.error().message)));
+            else
+                showProblem(outcome.error().message);
         });
+}
+
+void PileDialog::showProblem(const std::string& message)
+{
+    m_findings->clear();
+    m_findings->addItem(new QListWidgetItem(style()->standardIcon(QStyle::SP_MessageBoxCritical), engineText(message)));
+}
+
+void PileDialog::framesChanged(int row)
+{
+    showFrames(row);
+    showColors();
+    changed();
 }
 
 void PileDialog::showOutcome(Outcome outcome)
@@ -791,11 +824,6 @@ void PileDialog::showOutcome(Outcome outcome)
             m_designColors.push_back(color.rule.design);
         showColors();
         showFrame(); // whose list of yarns has the colours of the design now
-    } else if (m_colors->rowCount() > 0) {
-        // The frames to choose from may have changed.
-        const auto* box = qobject_cast<QComboBox*>(m_colors->cellWidget(0, FrameColumn));
-        if (box && box->count() != static_cast<int>(m_carpet.frames.size()) + 1)
-            showColors();
     }
     m_findings->clear();
     for (const Finding& finding : outcome.findings) {

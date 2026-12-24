@@ -978,3 +978,35 @@ TEST(Kaleidoscope, RepeatsOneSectorAround)
         }
     }
 }
+
+TEST(Kaleidoscope, MirrorsExactlyInAreasOfAnySize)
+{
+    for (const loom::Size size : {loom::Size{100, 101}, loom::Size{37, 64}}) {
+        loom::DocumentState state = loom::DocumentState::create(size, loom::kWhite);
+        std::mt19937 random(3);
+        for (int y = 0; y < size.height; ++y) {
+            for (int x = 0; x < size.width; ++x)
+                state.layers[0].pixels.setPixel(x, y, {static_cast<std::uint8_t>(random() % 256), static_cast<std::uint8_t>(random() % 256), 0, 255});
+        }
+        const loom::DocumentState result = operations().run("transform.kaleidoscope", state, {{"mirrors", std::int64_t{4}}}).value();
+        const auto at = [&](int x, int y) { return result.layers[0].pixels.pixel(x, y); };
+        for (int y = 0; y < size.height; ++y) {
+            for (int x = 0; x < size.width; ++x) {
+                ASSERT_EQ(at(x, y), at(size.width - 1 - x, y)) << x << "," << y;
+                ASSERT_EQ(at(x, y), at(x, size.height - 1 - y)) << x << "," << y;
+            }
+        }
+    }
+}
+
+TEST(ResizeDesign, StrongReductionCountsManyColours)
+{
+    // 200 x 200 pixels become one: forty of a colour win against single ones.
+    loom::DocumentState state = loom::DocumentState::create({400, 400}, loom::kWhite);
+    for (int i = 0; i < 160000; ++i)
+        state.layers[0].pixels.setPixel(i % 400, i / 400, {static_cast<std::uint8_t>(i % 251), static_cast<std::uint8_t>(i / 400 % 253), static_cast<std::uint8_t>(i % 7), 255});
+    for (int y = 90; y < 110; ++y)
+        state.layers[0].pixels.fillSpan(y, 90, 110, kInk);
+    const loom::DocumentState small = operations().run("transform.canvasResize", state, {{"width", std::int64_t{2}}, {"height", std::int64_t{2}}, {"resampling", std::string("majority")}}).value();
+    EXPECT_EQ(small.layers[0].pixels.pixel(0, 0), kInk);
+}

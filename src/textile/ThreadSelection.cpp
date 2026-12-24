@@ -42,6 +42,12 @@ Result<Needs> countNeeds(const DocumentState& state, const TextileData& data, co
     for (const YarnRule& rule : rules) {
         if (rule.system < 0 || rule.system >= (rule.warp ? data.warpSystems() : data.weftSystems()) || rule.design.a == 0)
             continue;
+        // One colour can have one yarn in a system; a second rule would count it twice.
+        const std::vector<std::size_t>* known = table.find(rule.design);
+        if (known && std::any_of(known->begin(), known->end(), [&](std::size_t need) {
+                return needs.list[need].warp == rule.warp && needs.list[need].system == rule.system;
+            }))
+            continue;
         const auto same = std::find_if(needs.list.begin(), needs.list.end(), [&](const Need& item) {
             return item.warp == rule.warp && item.system == rule.system && item.yarn == rule.yarn;
         });

@@ -52,7 +52,7 @@ struct ReservedHooks {
 
 /// How the hooks of a jacquard machine lift the ends across the whole width.
 struct HarnessPlan {
-    static constexpr int kMaxHooks = 65536;
+    static constexpr int kMaxHooks = 32768; ///< as many as a lift plan has columns
     static constexpr int kMaxEnds = 200000;
     static constexpr std::size_t kMaxSections = 256;
     static constexpr std::size_t kMaxOrderLength = 20000;

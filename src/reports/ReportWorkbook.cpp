@@ -169,9 +169,15 @@ private:
         QString perTuft;
         QString tufts;
         if (pile) {
-            tufts = line(reportText("Tufts per area"), m_r.tuftsPerArea, u"per m²"_s,
-                         m_d.tuftSource == production::TuftSource::Pixels ? u"%1/0.0254*%2/0.0254"_s.arg(densityX, densityY) : QString(),
-                         kWhole);
+            QString perArea;
+            if (m_c.design.pile) {
+                const QString across = plain(reportText("Tufts across for one pixel"), m_c.design.pile->tuftsPerPixelX, {}, kWhole, ValueKind::Entered);
+                const QString along = plain(reportText("Tufts along for one pixel"), m_c.design.pile->tuftsPerPixelY, {}, kWhole, ValueKind::Entered);
+                perArea = u"%1/0.0254*%2*%3/0.0254*%4"_s.arg(densityX, across, densityY, along);
+            } else if (m_d.tuftSource == production::TuftSource::Pixels) {
+                perArea = u"%1/0.0254*%2/0.0254"_s.arg(densityX, densityY);
+            }
+            tufts = line(reportText("Tufts per area"), m_r.tuftsPerArea, u"per m²"_s, perArea, kWhole);
             line(reportText("Tufts per piece"), m_r.tufts, {}, tufts + u'*' + m_area, kWhole);
             QString formula;
             if (m_d.lengthMethod == production::LengthMethod::PileGeometry) {
@@ -296,8 +302,11 @@ private:
             QStringList lengths;
             for (const std::size_t color : result.colors)
                 lengths << m_colors.reference(kFirstRow + static_cast<int>(color), Length);
-            if (!result.colors.empty())
-                uses << reportText("%1 colours").arg(result.colors.size());
+            const auto dead = std::count_if(result.colors.begin(), result.colors.end(), [&](std::size_t color) { return m_r.colors[color].dead; });
+            if (const auto shown = static_cast<std::ptrdiff_t>(result.colors.size()) - dead; shown > 0)
+                uses << reportText("%1 colours").arg(shown);
+            if (dead > 0)
+                uses << reportText("Dead yarn");
             if (result.warp) {
                 uses << reportText("Warp");
                 lengths << onSummary(m_warp);
