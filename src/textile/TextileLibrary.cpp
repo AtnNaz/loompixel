@@ -3,6 +3,7 @@
 #include "database/Database.h"
 #include "files/SaveFile.h"
 #include "textile/TextileJson.h"
+#include "textile/YarnFiles.h"
 
 #include <QByteArray>
 #include <QDir>
@@ -24,6 +25,8 @@ constexpr qint64 kMaxFileSize = 8 * 1024 * 1024;
 constexpr QLatin1StringView kWeaves{"weaves"};
 constexpr QLatin1StringView kMachines{"machines"};
 constexpr QLatin1StringView kHarnesses{"harnesses"};
+constexpr QLatin1StringView kYarns{"yarns"};
+constexpr QLatin1StringView kYarnFormat{"loompixel-yarn"};
 constexpr QLatin1StringView kWeaveFormat{"loompixel-weave"};
 constexpr QLatin1StringView kMachineFormat{"loompixel-machine"};
 constexpr QLatin1StringView kHarnessFormat{"loompixel-harness"};
@@ -126,6 +129,31 @@ QList<LibraryHarness> loadHarnesses()
     });
     return list;
 }
+
+QList<LibraryYarn> loadYarns()
+{
+    QList<LibraryYarn> list;
+    readFolder(kYarns, kYarnFormat, [&](const QString& file, const QJsonObject& root) {
+        Result<YarnSample> yarn = yarnFromJson(root["yarn"_L1].toObject());
+        if (!yarn)
+            return false;
+        list.append({file, std::move(yarn).value()});
+        return true;
+    });
+    std::sort(list.begin(), list.end(), [](const LibraryYarn& a, const LibraryYarn& b) {
+        return QString::fromStdString(a.yarn.name).localeAwareCompare(QString::fromStdString(b.yarn.name)) < 0;
+    });
+    return list;
+}
+
+Status saveYarn(const LibraryYarn& yarn)
+{
+    if (const Status valid = checkYarn(yarn.yarn); !valid)
+        return valid;
+    return write(kYarns, kYarnFormat, yarn.file, {{u"yarn"_s, yarnToJson(yarn.yarn)}});
+}
+
+Status deleteYarn(const QString& file) { return remove(kYarns, file); }
 
 Status saveHarness(LibraryHarness harness)
 {

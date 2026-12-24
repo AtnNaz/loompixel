@@ -110,7 +110,11 @@ Rect cellsFor(const Geometry& g, const Rect& samples, double samplesPerMm)
 void buildRelief(const Geometry& geometry, const Cells& cells, Relief& relief)
 {
     switch (geometry.settings.construction) {
-    case Construction::CutPile: drawCutPile(geometry, cells, relief); break;
+    case Construction::CutPile:
+        if (cells.hasLoops)
+            drawLoopPile(geometry, cells, relief);
+        drawCutPile(geometry, cells, relief);
+        break;
     case Construction::LoopPile: drawLoopPile(geometry, cells, relief); break;
     case Construction::FlatWeave: drawFlatWeave(geometry, cells, relief); break;
     }

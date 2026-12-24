@@ -155,7 +155,7 @@ Result<PileCarpet> pileFromJson(std::string_view text)
 Result<PileCarpet> pileCarpet(const DocumentState& state)
 {
     const auto it = state.extensions.find(kPileExtension);
-    return it == state.extensions.end() ? Result<PileCarpet>(PileCarpet{}) : pileFromJson(it->second);
+    return it == state.extensions.end() ? Result<PileCarpet>(PileCarpet{}) : pileFromJson(it->second.str());
 }
 
 void setPileCarpet(DocumentState& state, const PileCarpet& carpet)

@@ -110,8 +110,10 @@ Cells uniformCells(const Rect& area)
 
 /// A piece of white carpet as `light` shows it, about `units` times the smaller
 /// tuft distance wide and high. The diffuse light includes the tint of the fibres.
-std::vector<Lit> swatch(const Geometry& geometry, const Light& light, double scale, int units)
+std::vector<Lit> swatch(const Geometry& wanted, const Light& light, double scale, int units)
 {
+    Geometry geometry = wanted;
+    geometry.cloth = nullptr; // white threads in a regular weave
     const auto length = [&](double pitch) {
         const double tufts = std::max(1.0, std::round(units * static_cast<double>(geometry.unit) / pitch));
         return std::max(1, static_cast<int>(tufts * pitch * scale));
@@ -143,11 +145,13 @@ std::size_t exposureLevel(double samplesPerTuft)
 
 } // namespace
 
-SurfaceSimulation::SurfaceSimulation(std::shared_ptr<const DesignSource> design, const Settings& settings)
+SurfaceSimulation::SurfaceSimulation(std::shared_ptr<const DesignSource> design, const Settings& settings, Structure structure)
     : m_design(std::move(design))
+    , m_structure(std::move(structure))
     , m_geometry(makeGeometry(settings, m_design->pitchX(), m_design->pitchY()))
     , m_ground(toLinear(m_geometry.settings.ground))
 {
+    m_geometry.cloth = m_structure.cloth.get();
 }
 
 Rect SurfaceSimulation::pictureArea(double scale) const
@@ -268,11 +272,33 @@ Cells SurfaceSimulation::cellsOf(const Rect& area) const
         Cells::Cell* out = cells.cells.data() + static_cast<std::ptrdiff_t>(y - area.y) * area.width;
         for (int x = area.left(); x < area.right(); ++x, ++out) {
             const int column = pixelOf(x);
-            if (column >= left && column < right)
-                *out = {over(line[static_cast<std::size_t>(column - left)], m_ground), true};
+            if (column >= left && column < right) {
+                const Rgba8 pixel = line[static_cast<std::size_t>(column - left)];
+                *out = {over(pixel, m_ground), true, false, m_structure.carpet && pixel.a == 0, 0.0F};
+            }
         }
+        if (m_structure.carpet)
+            plantTufts(y, cells);
     }
     return cells;
+}
+
+void SurfaceSimulation::plantTufts(int row, Cells& cells) const
+{
+    const TuftedCarpet& carpet = *m_structure.carpet;
+    thread_local std::vector<TuftedCarpet::Tuft> tufts;
+    tufts.resize(static_cast<std::size_t>(cells.area.width));
+    carpet.tufts(cells.area.left(), row, cells.area.width, tufts.data());
+    const auto usual = static_cast<float>(m_geometry.settings.material.pileHeight);
+    const float highest = std::max(usual, carpet.highest());
+    const bool mixed = m_geometry.settings.construction == Construction::CutPile;
+    Cells::Cell* cell = cells.cells.data() + static_cast<std::ptrdiff_t>(row - cells.area.y) * cells.area.width;
+    for (const TuftedCarpet::Tuft& tuft : tufts) {
+        cell->loop = mixed && tuft.loop;
+        cell->drop = highest - (tuft.height > 0.0F ? tuft.height : usual);
+        cells.hasLoops = cells.hasLoops || (cell->loop && cell->present && !cell->bare);
+        ++cell;
+    }
 }
 
 bool SurfaceSimulation::prepare(double scale, Rendering rendering, const CancelCheck& cancelled) const

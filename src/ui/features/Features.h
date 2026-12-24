@@ -20,6 +20,7 @@ void installMotifsFeature(FeatureHost& host);
 void installMacrosFeature(FeatureHost& host);
 void installTextileFeature(FeatureHost& host);
 void installPileFeature(FeatureHost& host);
+void installYarnFeature(FeatureHost& host);
 void installProductionFeature(FeatureHost& host);
 void installReportsFeature(FeatureHost& host);
 void installSimulationFeature(FeatureHost& host);

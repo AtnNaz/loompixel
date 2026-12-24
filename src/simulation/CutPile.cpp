@@ -43,13 +43,13 @@ void drawCutPile(const Geometry& g, const Cells& cells, Relief& relief)
     for (int row = cells.area.top(); row < cells.area.bottom(); ++row) {
         for (int column = cells.area.left(); column < cells.area.right(); ++column) {
             const Cells::Cell& cell = cells.at(column, row);
-            if (!cell.present)
+            if (!cell.present || cell.loop || cell.bare)
                 continue;
             const double x = (column + 0.5) * g.pitchX;
             const double y = (row + 0.5) * g.pitchY;
             const Anchor anchor(x, y, relief.scale);
             Random random(hashOf(column, row, static_cast<std::uint32_t>(g.settings.seed)));
-            const float level = random.symmetric() * noise * 0.16F * g.unit;
+            const float level = random.symmetric() * noise * 0.16F * g.unit - cell.drop;
             const float turn = random.unit() * 2.0F * std::numbers::pi_v<float>;
             const float tuftTint = 1.0F + variation * 0.22F * random.symmetric();
             const std::array<float, 2> patch = g.patchAt(x, y);
@@ -120,7 +120,7 @@ void drawCutPile(const Geometry& g, const Cells& cells, Relief& relief)
             const Cells::Cell& cell = cells.at(column, row);
             if (!cell.present)
                 continue;
-            relief.height[i] = -depth;
+            relief.height[i] = -depth - (cell.bare ? 0.0F : cell.drop);
             relief.albedo[i] = cell.color;
         }
     }

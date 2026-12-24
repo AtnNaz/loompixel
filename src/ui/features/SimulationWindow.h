@@ -26,6 +26,7 @@ namespace loom::ui {
 class FeatureHost;
 class LightDial;
 class ParamForm;
+enum class SimulatedAs;
 class SimulationDesign;
 class SimulationView;
 
@@ -53,6 +54,9 @@ private:
     /// Hands the present design to the view.
     void showDesign();
     void listColorways();
+    /// Offers what the design has data for.
+    void listStructures();
+    [[nodiscard]] SimulatedAs chosenStructure() const;
     void listMaterials(const std::string& current);
     void chooseMaterial();
     void saveMaterial(bool asNew);
@@ -74,6 +78,8 @@ private:
     QLabel* m_zoom = nullptr;
     QToolButton* m_flat = nullptr;
     QComboBox* m_colors = nullptr;
+    QComboBox* m_structure = nullptr;
+    QLabel* m_structureNote = nullptr;
     QCheckBox* m_repeats = nullptr;
     QCheckBox* m_live = nullptr;
     QPushButton* m_refreshNow = nullptr;

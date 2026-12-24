@@ -95,7 +95,7 @@ void prepareTable(QTableWidget& table, const QStringList& titles)
 std::string storedPile(const DocumentState& state)
 {
     const auto found = state.extensions.find(kPileExtension);
-    return found == state.extensions.end() ? std::string() : found->second;
+    return found == state.extensions.end() ? std::string() : found->second.str();
 }
 
 } // namespace

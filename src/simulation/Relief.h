@@ -3,6 +3,7 @@
 #include "core/Geometry.h"
 #include "simulation/LinearColor.h"
 #include "simulation/Material.h"
+#include "simulation/WovenCloth.h"
 
 #include <array>
 #include <cstddef>
@@ -41,6 +42,7 @@ struct Relief {
 struct Geometry {
     Settings settings;
     Weave weave = Weave::plain();
+    const WovenCloth* cloth = nullptr; ///< for FlatWeave: takes the place of `weave`
     double pitchX = 1.0; ///< mm between tufts or yarns
     double pitchY = 1.0;
     float unit = 1.0F;   ///< the smaller pitch, mm
@@ -64,9 +66,13 @@ struct Cells {
     struct Cell {
         LinearColor color;
         bool present = false; ///< false outside the design
+        bool loop = false;    ///< among cut pile
+        bool bare = false;    ///< the ground shows; no tuft stands here
+        float drop = 0.0F;    ///< mm that the tip lies below the highest pile
     };
     Rect area;
     std::vector<Cell> cells;
+    bool hasLoops = false; ///< some of them are loops though the carpet has cut pile
 
     [[nodiscard]] const Cell& at(int x, int y) const
     {
@@ -82,6 +88,7 @@ struct Cells {
 void buildRelief(const Geometry& geometry, const Cells& cells, Relief& relief);
 
 // The two families of constructions; see buildRelief().
+/// Mixed cut and loop pile; each of the two takes only its own tufts.
 void drawCutPile(const Geometry& geometry, const Cells& cells, Relief& relief);
 void drawLoopPile(const Geometry& geometry, const Cells& cells, Relief& relief);
 void drawFlatWeave(const Geometry& geometry, const Cells& cells, Relief& relief);

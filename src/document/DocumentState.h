@@ -6,6 +6,7 @@
 #include "document/DocumentChange.h"
 #include "raster/TileGrid.h"
 #include "rapport/Rapport.h"
+#include "document/SharedText.h"
 
 #include <cstdint>
 #include <map>
@@ -104,7 +105,7 @@ struct DocumentState {
     std::vector<MotifReference> motifs;
     /// JSON text per module ("production", "textile", ...), saved with the
     /// project. The document model does not interpret it.
-    std::map<std::string, std::string> extensions;
+    std::map<std::string, SharedText> extensions;
 
     /// Null: nothing is selected, and edits reach the whole canvas. Otherwise a
     /// mask as large as the canvas. Undoable, but not saved.

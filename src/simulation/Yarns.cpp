@@ -73,6 +73,31 @@ YarnPoint yarnAt(const YarnStyle& style, float u, double s, std::uint32_t yarn)
     return point;
 }
 
+/// The surface of a scanned yarn at a place `u` across it (-1..1) and `way` mm along
+/// it, between the four nearest pixels.
+LinearColor surfaceOf(const YarnLook& yarn, float u, double way, std::uint32_t thread)
+{
+    // Every thread shows another part of the yarn.
+    const double turns = way / static_cast<double>(yarn.length) + static_cast<double>(unitFloat(thread));
+    const double column = (turns - std::floor(turns)) * yarn.columns;
+    const float row = std::clamp((u + 1.0F) * 0.5F * static_cast<float>(yarn.rows) - 0.5F, 0.0F, static_cast<float>(yarn.rows - 1));
+    const int left = std::min(static_cast<int>(column), yarn.columns - 1);
+    const int right = (left + 1) % yarn.columns;
+    const int upper = static_cast<int>(row);
+    const int lower = std::min(upper + 1, yarn.rows - 1);
+    const auto x = static_cast<float>(column - left);
+    const float y = row - static_cast<float>(upper);
+    const auto at = [&](int c, int r) -> const LinearColor& {
+        return yarn.texture[static_cast<std::size_t>(r) * static_cast<std::size_t>(yarn.columns) + static_cast<std::size_t>(c)];
+    };
+    const auto mix = [&](auto channel) {
+        const float above = channel(at(left, upper)) * (1.0F - x) + channel(at(right, upper)) * x;
+        const float below = channel(at(left, lower)) * (1.0F - x) + channel(at(right, lower)) * x;
+        return above * (1.0F - y) + below * y;
+    };
+    return {mix([](const LinearColor& c) { return c.r; }), mix([](const LinearColor& c) { return c.g; }), mix([](const LinearColor& c) { return c.b; })};
+}
+
 void put(Relief& relief, std::size_t i, float z, float tangentX, float tangentY, const LinearColor& color, float tint)
 {
     relief.height[i] = z;
@@ -145,11 +170,13 @@ void drawLoopPile(const Geometry& g, const Cells& cells, Relief& relief)
     const float arch = std::min(static_cast<float>(m.pileHeight), 0.85F * g.unit);
     const YarnStyle style = styleOf(m, 2.0 * radius * relief.scale);
     const float patchStrength = g.patchStrength();
+    // Among cut pile only some tufts are loops.
+    const bool mixed = g.settings.construction == Construction::CutPile;
 
     for (int row = cells.area.top(); row < cells.area.bottom(); ++row) {
         for (int column = cells.area.left(); column < cells.area.right(); ++column) {
             const Cells::Cell& cell = cells.at(column, row);
-            if (!cell.present)
+            if (!cell.present || cell.bare || cell.loop != mixed)
                 continue;
             const double x = (column + 0.5) * g.pitchX;
             const double y = (row + 0.5) * g.pitchY;
@@ -158,7 +185,7 @@ void drawLoopPile(const Geometry& g, const Cells& cells, Relief& relief)
             const float angle = random.symmetric() * (0.05F + 0.22F * noise);
             const float sine = std::sin(angle);
             const float cosine = std::cos(angle);
-            const float level = random.symmetric() * noise * 0.14F * g.unit;
+            const float level = random.symmetric() * noise * 0.14F * g.unit - cell.drop;
             const float wide = radius * (1.0F + 0.12F * noise * random.symmetric());
             const float tint = 1.0F + variation * 0.2F * random.symmetric();
             const double start = random.unit() * 20.0;
@@ -213,12 +240,13 @@ void drawLoopPile(const Geometry& g, const Cells& cells, Relief& relief)
             if (relief.height[i] > kNothing)
                 continue;
             const Cells::Cell& cell = cells.at(static_cast<int>(std::floor((x + 0.5) / relief.scale / g.pitchX)), row);
-            if (cell.present)
-                put(relief, i, -arch - thick, 0.0F, 1.0F, cell.color, 0.8F);
+            if (cell.present && (!mixed || (cell.loop && !cell.bare)))
+                put(relief, i, -arch - thick - cell.drop, 0.0F, 1.0F, cell.color, 0.8F);
         }
     }
     relief.computeNormals();
-    drawHairs(g, cells, relief, 0.0F);
+    if (!mixed)
+        drawHairs(g, cells, relief, 0.0F);
 }
 
 void drawFlatWeave(const Geometry& g, const Cells& cells, Relief& relief)
@@ -263,24 +291,28 @@ void drawFlatWeave(const Geometry& g, const Cells& cells, Relief& relief)
         float tint = 1.0F;
         int thread = 0;
         int crossing = 0;
+        LinearColor color; ///< of a planned cloth, with the surface of its yarn
     };
-    // `up` tells whether the thread is on the face at a crossing.
-    const auto trace = [&](const Direction& d, double position, double way, const auto& up, const auto& present) {
+    // `probe` tells which thread lies at a crossing and whether it is on the face.
+    const auto trace = [&](const Direction& d, bool isWarp, double position, double way, const auto& probe, const auto& present) {
         Hit best;
         const double threadPlace = position / d.pitch;
         const int nearest = static_cast<int>(std::floor(threadPlace));
         // Thick threads reach into the space of their neighbours.
         const int other = threadPlace - nearest < 0.5 ? nearest - 1 : nearest + 1;
         for (const int thread : {nearest, other}) {
-            const std::uint32_t id = hashOf(thread, 0, seed ^ d.salt);
             const double crossPlace = way / d.cross;
             const int crossing = static_cast<int>(std::floor(crossPlace));
             if (!present(thread, crossing))
                 continue;
             const float inside = static_cast<float>(crossPlace - crossing) - 0.5F;
             const int side = inside < 0.0F ? crossing - 1 : crossing + 1;
-            const float here = up(thread, crossing) ? 1.0F : -1.0F;
-            const float there = up(thread, side) ? 1.0F : -1.0F;
+            const WovenCloth::Thread at = probe(thread, crossing);
+            const WovenCloth::Thread beside = probe(thread, side);
+            const std::uint32_t id = hashOf(static_cast<int>(at.number), 0, seed ^ d.salt);
+            const float here = at.visible ? 1.0F : -1.0F;
+            // Where another thread of the cloth comes up, this one goes down.
+            const float there = beside.visible && (!at.visible || beside.number == at.number) ? 1.0F : -1.0F;
             // Half way between two crossings the thread changes sides. Over a
             // float it rises a little further, as nothing presses it down.
             const float t = std::abs(inside);
@@ -291,25 +323,53 @@ void drawFlatWeave(const Geometry& g, const Cells& cells, Relief& relief)
             const float slub = 1.0F + 0.16F * noise * noise1(id + 3U, way / (d.cross * 2.3))
                 + 0.1F * noise * noise1(id + 4U, way / (d.cross * 0.6));
             const double wander = 0.07 * static_cast<double>(noise) * d.pitch * static_cast<double>(noise1(id + 5U, way / (d.cross * 3.1)));
-            const float half = d.halfWidth * spread * slub;
+            // A thin yarn leaves gaps, a thick one is squeezed by its neighbours.
+            const bool measured = at.yarn && at.yarn->width > 0.0F;
+            const float own = measured ? std::clamp(0.5F * at.yarn->width, 0.1F * static_cast<float>(d.pitch), 0.75F * static_cast<float>(d.pitch)) : d.halfWidth;
+            const float thick = measured ? std::min(own * 0.7F, 0.45F * g.unit * std::max(1.0F, thickness)) : d.thick;
+            const float half = own * spread * slub;
             const float u = static_cast<float>(position - (thread + 0.5) * d.pitch - wander) / half;
             if (std::abs(u) >= 1.0F)
                 continue;
             level += 0.12F * noise * noise1(id + 6U, way / (d.cross * 1.7));
-            const YarnPoint yarn = yarnAt(d.style, u, way / static_cast<double>(d.halfWidth), id);
-            const float z = level * crimp + d.thick * slub * yarn.profile;
+            YarnStyle style = d.style;
+            if (at.yarn && at.yarn->hasTwist) {
+                // The same twist rises to the other side in a thread that lies across.
+                style.slope = isWarp ? at.yarn->slope : -at.yarn->slope;
+                style.cosine = 1.0F / std::sqrt(1.0F + style.slope * style.slope);
+                style.sine = style.slope * style.cosine;
+            }
+            const bool scanned = at.yarn && !at.yarn->texture.empty();
+            if (scanned)
+                style.groove *= 0.4F; // the scan shows the plies already
+            YarnPoint yarn = yarnAt(style, u, way / static_cast<double>(own), id);
+            const float z = level * crimp + thick * slub * yarn.profile;
             if (z <= best.z)
                 continue;
             // The colour changes where the thread is hidden or, on a float, at
             // the middle between two crossings.
-            best = {z, yarn.along, yarn.across, yarn.tint, thread, crossing};
+            LinearColor color = at.color;
+            if (scanned) {
+                const LinearColor factor = surfaceOf(*at.yarn, isWarp ? -u : u, way, id);
+                color = {color.r * factor.r, color.g * factor.g, color.b * factor.b};
+                yarn.tint = 1.0F;
+            }
+            best = {z, yarn.along, yarn.across, yarn.tint, thread, crossing, color};
             if (variation > 0.0F)
                 best.tint *= 1.0F + 0.2F * variation * noise1(id + 9U, way / (d.cross * 5.3));
         }
         return best;
     };
-    const auto warpUp = [&](int thread, int crossing) { return g.weave.isWarpUp(thread, crossing); };
-    const auto weftUp = [&](int thread, int crossing) { return !g.weave.isWarpUp(crossing, thread); };
+    const auto endAt = [&](int thread, int crossing) {
+        if (g.cloth)
+            return g.cloth->end(thread, crossing);
+        return WovenCloth::Thread{g.weave.isWarpUp(thread, crossing), static_cast<std::uint32_t>(thread), {}, nullptr};
+    };
+    const auto pickAt = [&](int thread, int crossing) {
+        if (g.cloth)
+            return g.cloth->pick(crossing, thread);
+        return WovenCloth::Thread{!g.weave.isWarpUp(crossing, thread), static_cast<std::uint32_t>(thread), {}, nullptr};
+    };
     const auto warpPresent = [&](int thread, int crossing) { return cells.at(thread, crossing).present; };
     const auto weftPresent = [&](int thread, int crossing) { return cells.at(crossing, thread).present; };
 
@@ -318,8 +378,8 @@ void drawFlatWeave(const Geometry& g, const Cells& cells, Relief& relief)
         for (int sampleX = relief.area.left(); sampleX < relief.area.right(); ++sampleX) {
             const double x = (sampleX + 0.5) / relief.scale;
             const std::size_t i = relief.index(sampleX, sampleY);
-            const Hit a = trace(warp, x, y, warpUp, warpPresent);
-            const Hit b = trace(weft, y, x, weftUp, weftPresent);
+            const Hit a = trace(warp, true, x, y, endAt, warpPresent);
+            const Hit b = trace(weft, false, y, x, pickAt, weftPresent);
             if (a.z <= kNothing && b.z <= kNothing) {
                 const Cells::Cell& cell = cells.at(static_cast<int>(std::floor(x / g.pitchX)), static_cast<int>(std::floor(y / g.pitchY)));
                 if (cell.present) // one sees through; the picture shows a dark gap
@@ -327,10 +387,10 @@ void drawFlatWeave(const Geometry& g, const Cells& cells, Relief& relief)
                 continue;
             }
             if (a.z > b.z) {
-                const LinearColor& color = g.settings.warpFollowsDesign ? cells.at(a.thread, a.crossing).color : warpColor;
-                put(relief, i, a.z - top, a.across, a.along, color, a.tint);
+                const LinearColor& color = g.cloth ? a.color : g.settings.warpFollowsDesign ? cells.at(a.thread, a.crossing).color : warpColor;
+                put(relief, i, a.z - top, -a.across, a.along, color, a.tint);
             } else {
-                put(relief, i, b.z - top, b.along, -b.across, cells.at(b.crossing, b.thread).color, b.tint);
+                put(relief, i, b.z - top, b.along, -b.across, g.cloth ? b.color : cells.at(b.crossing, b.thread).color, b.tint);
             }
         }
     }

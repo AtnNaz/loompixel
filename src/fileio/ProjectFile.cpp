@@ -166,7 +166,7 @@ QJsonObject manifestFor(const DocumentState& state)
         motifs.append(QJsonObject{{u"id"_s, text(motif.id)}, {u"name"_s, text(motif.name)}});
     QJsonObject extensions;
     for (const auto& [module, json] : state.extensions)
-        extensions.insert(text(module), text(json));
+        extensions.insert(text(module), text(json.str()));
 
     QJsonArray entries;
     for (const PaletteEntry& entry : state.palette.entries)

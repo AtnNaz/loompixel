@@ -4,6 +4,7 @@
 #include "ui/EngineText.h"
 #include "ui/FeatureHost.h"
 #include "ui/ParamForm.h"
+#include "ui/features/SimulationDesign.h"
 #include "ui/features/SimulationExport.h"
 #include "ui/features/SimulationLight.h"
 #include "ui/features/SimulationView.h"
@@ -29,7 +30,9 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -126,6 +129,7 @@ SimulationWindow::SimulationWindow(FeatureHost& host, DocumentSession& session)
     connect(m_view, &SimulationView::progressChanged, this, &SimulationWindow::updateProgress);
 
     listColorways();
+    listStructures();
     m_view->setSettings(m_settings);
     updateControls();
     showDesign();
@@ -224,6 +228,18 @@ QWidget* SimulationWindow::createControls()
     m_colors->setObjectName(u"simulationColors"_s);
     m_colors->setToolTip(tr("The colours of the design or of one of its colourways"));
     connect(m_colors, &QComboBox::currentIndexChanged, this, &SimulationWindow::showDesign);
+    m_structure = new QComboBox;
+    m_structure->setObjectName(u"simulationStructure"_s);
+    m_structure->setToolTip(tr("A regular surface with the settings below, or what is really woven: with the lift plan, all thread systems and "
+                               "the yarns of the Textile menu, or with the frames of the pile carpet"));
+    connect(m_structure, &QComboBox::currentIndexChanged, this, [this] {
+        updateControls();
+        showDesign();
+    });
+    m_structureNote = new QLabel;
+    m_structureNote->setObjectName(u"simulationStructureNote"_s);
+    m_structureNote->setWordWrap(true);
+    m_structureNote->hide();
     m_repeats = new QCheckBox(tr("Show repeats"));
     m_repeats->setObjectName(u"simulationRepeats"_s);
     m_repeats->setToolTip(tr("Repeats the design as set in the Rapport menu"));
@@ -240,6 +256,8 @@ QWidget* SimulationWindow::createControls()
     });
     connect(m_refreshNow, &QPushButton::clicked, this, &SimulationWindow::showDesign);
     design->addWidget(m_colors);
+    design->addWidget(m_structure);
+    design->addWidget(m_structureNote);
     design->addWidget(m_repeats);
     design->addWidget(m_live);
     design->addWidget(m_refreshNow);
@@ -328,13 +346,53 @@ void SimulationWindow::listColorways()
     m_colors->setCurrentIndex(std::max(0, m_colors->findData(current)));
 }
 
+SimulatedAs SimulationWindow::chosenStructure() const { return static_cast<SimulatedAs>(m_structure->currentData().toInt()); }
+
+void SimulationWindow::listStructures()
+{
+    if (!m_session)
+        return;
+    const DocumentState& state = m_session->document().state();
+    const SimulatedAs before = m_structure->count() > 0 ? chosenStructure() : SimulatedAs::Settings;
+    bool isLost = false;
+    {
+        const QSignalBlocker blocker(m_structure);
+        m_structure->clear();
+        QString problem;
+        const auto offer = [&](SimulatedAs as, const QString& name) {
+            std::string why;
+            if (SimulationDesign::isPossible(state, as, &why))
+                m_structure->addItem(name, static_cast<int>(as));
+            else if (as == before)
+                problem = engineText(why);
+        };
+        offer(SimulatedAs::Settings, tr("Regular surface (settings below)"));
+        offer(SimulatedAs::ClothFace, tr("As woven: face of the cloth"));
+        offer(SimulatedAs::ClothBack, tr("As woven: back of the cloth"));
+        offer(SimulatedAs::CarpetUpper, tr("As woven: pile carpet with frames"));
+        offer(SimulatedAs::CarpetLower, tr("As woven: lower carpet (mirrored)"));
+        const int index = m_structure->findData(static_cast<int>(before));
+        isLost = index < 0;
+        m_structure->setCurrentIndex(std::max(0, index));
+        m_structureNote->setText(problem);
+        m_structureNote->setVisible(!problem.isEmpty());
+    }
+    updateControls();
+    if (isLost)
+        m_outdated = true;
+}
+
 void SimulationWindow::onDesignChanged(const DocumentChange& change)
 {
     if (change.colorways)
         listColorways();
-    if (change.pixels.isEmpty() && !change.canvasSize && !change.layers && !change.properties && !change.colorways && !change.rapport)
+    if (change.extensions || change.canvasSize)
+        listStructures();
+    // Weaves, yarns and frames count only if they are shown.
+    const bool data = change.extensions && chosenStructure() != SimulatedAs::Settings;
+    if (change.pixels.isEmpty() && !change.canvasSize && !change.layers && !change.properties && !change.colorways && !change.rapport && !data)
         return;
-    const bool more = change.canvasSize || change.properties || change.colorways || change.rapport;
+    const bool more = data || change.canvasSize || change.properties || change.colorways || change.rapport;
     if (!m_outdated)
         m_changed = change.pixels;
     else if (m_changed)
@@ -361,11 +419,13 @@ void SimulationWindow::showDesign()
         mappings = colorway->mappings;
     // Nothing but these pixels is different, unless a control was used.
     const std::optional<Rect> changed = m_outdated ? m_changed : std::nullopt;
-    const bool onlyPixels = changed && sender() != m_colors && sender() != m_repeats;
+    const bool onlyPixels = changed && sender() != m_colors && sender() != m_repeats && sender() != m_structure
+        && chosenStructure() == SimulatedAs::Settings;
     m_outdated = false;
     m_changed.reset();
     m_refreshNow->setEnabled(false);
-    m_view->setDesign(std::make_shared<const SimulationDesign>(m_session->document().snapshot(), m_repeats->isChecked(), std::move(mappings)),
+    m_view->setDesign(std::make_shared<const SimulationDesign>(m_session->document().snapshot(), m_repeats->isChecked(), std::move(mappings),
+                                                               chosenStructure()),
                       onlyPixels ? changed : std::nullopt);
     updateProgress();
 }
@@ -452,14 +512,18 @@ void SimulationWindow::applyForms()
 
 void SimulationWindow::updateControls()
 {
-    const bool flat = m_settings.construction == simulation::Construction::FlatWeave;
+    const SimulatedAs as = m_structure->count() > 0 ? chosenStructure() : SimulatedAs::Settings;
+    const bool regular = as == SimulatedAs::Settings;
+    const bool flat = regular ? m_settings.construction == simulation::Construction::FlatWeave : as == SimulatedAs::ClothFace || as == SimulatedAs::ClothBack;
     const auto enable = [](QWidget* form, const char* id, bool on) {
         if (auto* field = form->findChild<QWidget*>(QLatin1StringView(id)))
             field->setEnabled(on);
     };
-    enable(m_construction, "weave", flat);
-    enable(m_construction, "warpFollowsDesign", flat);
-    enable(m_construction, "warpColor", flat && !m_settings.warpFollowsDesign);
+    enable(m_construction, "construction", regular);
+    enable(m_construction, "density", regular);
+    enable(m_construction, "weave", regular && flat);
+    enable(m_construction, "warpFollowsDesign", regular && flat);
+    enable(m_construction, "warpColor", regular && flat && !m_settings.warpFollowsDesign);
     enable(m_construction, "pileDirection", !flat);
     for (const char* id : {"pileHeight", "lean", "unevenness"})
         enable(m_materialForm, id, !flat);

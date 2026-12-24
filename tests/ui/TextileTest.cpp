@@ -516,7 +516,7 @@ private Q_SLOTS:
             QVERIFY(!find<QTabWidget>("jacquardPages")->isEnabled());
             action("textile.export")->trigger();
             QVERIFY(!QApplication::activeModalWidget());
-            QCOMPARE(document().state().extensions.at("textile"), std::string(content));
+            QCOMPARE(document().state().extensions.at("textile").str(), std::string(content));
             press("jacquardReset");
             QVERIFY(find<QLabel>("jacquardProblem")->text().isEmpty());
             QVERIFY(find<QTabWidget>("jacquardPages")->isEnabled());

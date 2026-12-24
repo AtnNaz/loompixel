@@ -313,7 +313,7 @@ Result<ProductionData> fromJson(std::string_view text)
 Result<ProductionData> productionData(const DocumentState& state)
 {
     const auto it = state.extensions.find(kExtension);
-    return it == state.extensions.end() ? Result<ProductionData>(ProductionData{}) : fromJson(it->second);
+    return it == state.extensions.end() ? Result<ProductionData>(ProductionData{}) : fromJson(it->second.str());
 }
 
 void setProductionData(DocumentState& state, const ProductionData& data)

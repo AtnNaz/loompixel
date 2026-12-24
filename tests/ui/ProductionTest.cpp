@@ -355,7 +355,7 @@ private Q_SLOTS:
         QVERIFY(document().apply(std::move(state), "x"));
         QTRY_VERIFY(child<QLabel>("production.problem").isVisible());
         QVERIFY(!child<QTabWidget>("production.pages").isEnabled());
-        QCOMPARE(document().state().extensions.at("production"), std::string("{\"version\":7,\"future\":true}"));
+        QCOMPARE(document().state().extensions.at("production").str(), std::string("{\"version\":7,\"future\":true}"));
     }
 
     void worksWithoutADesign()

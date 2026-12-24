@@ -17,6 +17,7 @@ loom_add_module(textile
         textile/TextileData.cpp textile/TextileData.h
         textile/ThreadSelection.cpp textile/ThreadSelection.h
         textile/WeaveTools.cpp textile/WeaveTools.h
+        textile/Yarns.cpp textile/Yarns.h
         textile/WifExporter.cpp textile/WifExporter.h
     DEPENDS loom::operations loom::rendering loom::pattern_fill loom::color_operations)
 
@@ -26,6 +27,7 @@ loom_add_module(textile_files QT
         textile/PileFiles.cpp textile/PileFiles.h
         textile/TextileJson.cpp textile/TextileJson.h
         textile/TextileLibrary.cpp textile/TextileLibrary.h
+        textile/YarnFiles.cpp textile/YarnFiles.h
     DEPENDS loom::textile loom::database Qt6::Core Qt6::Gui)
 
 # The caller adds loom::textile by itself, but does not know the second library.

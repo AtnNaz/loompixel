@@ -5,6 +5,7 @@
 #include "simulation/Material.h"
 #include "simulation/Relief.h"
 #include "simulation/Shading.h"
+#include "simulation/WovenCloth.h"
 
 #include <array>
 #include <cstddef>
@@ -30,7 +31,9 @@ enum class Rendering {
 /// All functions may be called from several threads at once.
 class SurfaceSimulation {
 public:
-    SurfaceSimulation(std::shared_ptr<const DesignSource> design, const Settings& settings);
+    /// With a structure the design is its picture, one pixel for each of its places,
+    /// and the density must be 1.
+    SurfaceSimulation(std::shared_ptr<const DesignSource> design, const Settings& settings, Structure structure = {});
 
     [[nodiscard]] const Settings& settings() const { return m_geometry.settings; }
     [[nodiscard]] const DesignSource& design() const { return *m_design; }
@@ -65,6 +68,8 @@ private:
     using ToneCurve = std::array<float, kTones>;
 
     [[nodiscard]] Cells cellsOf(const Rect& area) const;
+    /// Heights and loops of a planned carpet for one row of cells.
+    void plantTufts(int row, Cells& cells) const;
     /// Makes a surface in neutral light as light as its yarn.
     [[nodiscard]] Exposure exposureFor(double samplesPerTuft) const;
     [[nodiscard]] const std::array<ToneCurve, 9>& toneCurves() const;
@@ -73,6 +78,7 @@ private:
     void renderAverages(const Rect& block, double scale, bool flat, Rgba8* dst, std::ptrdiff_t stride) const;
 
     std::shared_ptr<const DesignSource> m_design;
+    Structure m_structure;
     Geometry m_geometry;
     LinearColor m_ground;
 
