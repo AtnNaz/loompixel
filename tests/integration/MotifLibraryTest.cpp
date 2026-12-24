@@ -490,6 +490,10 @@ TEST_F(MotifLibraryTest, StaysFastWithThousandsOfMotifs)
     EXPECT_LT(timer.elapsed(), 2000);
 }
 
+/// With a time limit: the answer may have been delivered just before the wait,
+/// and then no further event would end it.
+static void waitForEvents() { QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20); }
+
 TEST_F(MotifLibraryTest, ThreadRunsWorkInOrderAndReportsErrors)
 {
     QObject receiver;
@@ -511,7 +515,7 @@ TEST_F(MotifLibraryTest, ThreadRunsWorkInOrderAndReportsErrors)
             [&](const Result<QStringList>&) { log << u"must not be called"_s; });
         gone.reset();
         while (thread.isBusy())
-            QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
+            waitForEvents();
         // Still finished although nobody waits for the answer.
         thread.run<QString>(
             &receiver, [](MotifLibrary& library) { return library.add(sampleMotif(), {u"Two"_s, {}, {}, {}}); }, {});
@@ -526,7 +530,7 @@ TEST_F(MotifLibraryTest, ThreadRunsWorkInOrderAndReportsErrors)
     broken.run<QStringList>(&receiver, [](MotifLibrary& library) { return library.tags(); },
                             [&](const Result<QStringList>& result) { failed = !result.ok(); });
     while (broken.isBusy())
-        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
+        waitForEvents();
     EXPECT_TRUE(failed);
 }
 

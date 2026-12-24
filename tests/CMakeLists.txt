@@ -74,8 +74,15 @@ if(WIN32)
 endif()
 
 gtest_discover_tests(loom_unit_tests)
-add_test(NAME integration COMMAND loom_integration_tests)
-set_tests_properties(integration ${ui_tests} PROPERTIES
+# One program, split into parts that run at the same time.
+foreach(part RANGE 3)
+    add_test(NAME integration.${part} COMMAND loom_integration_tests)
+    set_tests_properties(integration.${part} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;GTEST_TOTAL_SHARDS=4;GTEST_SHARD_INDEX=${part}"
+        ENVIRONMENT_MODIFICATION "${qt_path}"
+        TIMEOUT 120)
+endforeach()
+set_tests_properties(${ui_tests} PROPERTIES
     # On Windows, Qt Test writes to the debugger unless told there is a console.
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_ASSUME_STDERR_HAS_CONSOLE=1;QT_LOGGING_TO_CONSOLE=1"
     ENVIRONMENT_MODIFICATION "${qt_path}"

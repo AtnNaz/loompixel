@@ -351,14 +351,9 @@ private Q_SLOTS:
 
     void unreadableFilesReportAnError()
     {
-        QTimer::singleShot(200, qApp, [] {
-            for (QWidget* widget : QApplication::topLevelWidgets()) {
-                if (auto* box = qobject_cast<QMessageBox*>(widget))
-                    box->close();
-            }
-        });
         m_window->openPaths({u"/nowhere/missing.loompixel"_s});
         QTRY_VERIFY(!m_window->findChildren<QMessageBox*>().isEmpty());
+        m_window->findChild<QMessageBox*>()->close();
         QTRY_VERIFY(m_window->findChildren<QMessageBox*>().isEmpty());
         QCOMPARE(m_window->findChild<QTabWidget*>()->count(), 1);
     }
