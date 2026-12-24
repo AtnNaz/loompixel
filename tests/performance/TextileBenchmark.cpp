@@ -1,6 +1,7 @@
 // Prints time and peak memory of the weaving functions for a large design with several
 // thread systems and for a pile carpet. A measuring tool, not a pass/fail test.
 
+#include "color_operations/ColorOperations.h"
 #include "production/PileStorage.h"
 #include "production/ProductionAnalysis.h"
 #include "simulation/PlannedCloth.h"
@@ -9,10 +10,13 @@
 #include "textile/JacquardJob.h"
 #include "textile/PileCarpet.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <functional>
+#include <string>
+#include <vector>
 
 #ifndef _WIN32
 #include <sys/resource.h>
@@ -75,6 +79,24 @@ int main(int count, char** arguments)
     const int side = count > 1 ? std::atoi(arguments[1]) : 4096;
     const DocumentState design = ornament(side);
     std::printf("Design of %d x %d pixels, eight colours. The memory is the peak so far.\n\n", side, side);
+
+    // A scan has noise, and with it a million colours.
+    OperationRegistry registry;
+    registerColorOperations(registry);
+    DocumentState scan = design;
+    std::vector<Rgba8> noisy(static_cast<std::size_t>(side));
+    std::uint32_t random = 1;
+    for (int y = 0; y < side; ++y) {
+        scan.layers[0].pixels.readRect(Rect{0, y, side, 1}, noisy.data(), side);
+        for (Rgba8& pixel : noisy) {
+            random = random * 1664525U + 1013904223U;
+            pixel = {static_cast<std::uint8_t>(std::min(255U, pixel.r + (random >> 28))), static_cast<std::uint8_t>(std::min(255U, pixel.g + (random >> 24 & 15U))),
+                     static_cast<std::uint8_t>(std::min(255U, pixel.b + (random >> 20 & 15U))), 255};
+        }
+        scan.layers[0].pixels.writeRect(Rect{0, y, side, 1}, noisy.data(), side);
+    }
+    for (const char* method : {"kMeans", "distinct"})
+        (void)measure(method, [&] { return registry.run("colors.reduce", scan, {{"count", std::int64_t{8}}, {"method", std::string(method)}, {"layers", std::string("all")}}); });
 
     TextileData data;
     data.warp = {{kBlack, 1}};

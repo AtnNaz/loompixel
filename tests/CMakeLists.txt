@@ -67,7 +67,7 @@ target_link_libraries(loom_benchmark PRIVATE loom_options loom::fileio loom::too
 target_include_directories(loom_benchmark PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 
 add_executable(loom_textile_benchmark performance/TextileBenchmark.cpp)
-target_link_libraries(loom_textile_benchmark PRIVATE loom::production loom::simulation loom::textile)
+target_link_libraries(loom_textile_benchmark PRIVATE loom_options loom::production loom::simulation loom::textile loom::color_operations)
 add_executable(loom_simulation_benchmark performance/SimulationBenchmark.cpp)
 target_link_libraries(loom_simulation_benchmark PRIVATE loom_options loom::simulation Qt6::Gui)
 
