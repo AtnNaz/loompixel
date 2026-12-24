@@ -65,7 +65,7 @@ PlanScale PlanScale::fitting(int ends, int picks, Size room)
 }
 
 PlanRenderer::PlanRenderer(const LiftPlan& plan, const TextileData& data)
-    : m_plan(plan), m_warp(threadColors(data.warp, plan.ends())), m_weft(threadColors(data.weft, plan.picks())),
+    : m_plan(plan), m_warp(warpThreadColors(data, plan.ends())), m_weft(weftThreadColors(data, plan.picks())),
       m_masks(static_cast<std::size_t>(plan.blockColumns()))
 {
     for (int end = 0; end < plan.ends(); ++end) {
@@ -109,9 +109,9 @@ void PlanRenderer::renderEnlarged(PlanLook look, int side, const Rect& area, int
     const bool shaded = side >= kShadingFrom;
     const bool pickEdge = shaded && (offsetY == 0 || offsetY == side - 1);
     for (int x = area.left(); x < area.right(); ++x) {
-        const int end = x / side;
+        const int end = look == PlanLook::Back ? m_plan.ends() - 1 - x / side : x / side;
         const int offsetX = x % side;
-        const bool up = m_plan.isWarpUp(end, pick);
+        const bool up = m_plan.isWarpUp(end, pick) != (look == PlanLook::Back);
         Rgba8 color;
         if (look == PlanLook::Lift) {
             color = up ? kBlack : kWhite;
@@ -135,8 +135,9 @@ void PlanRenderer::renderReduced(PlanLook look, int threads, const Rect& area, i
     const int pickCount = std::min(threads, m_plan.picks() - firstPick);
     const int blockRow = firstPick / kBlock;
     const auto firstWord = static_cast<std::size_t>(firstPick % kBlock);
+    const int lastColumn = (m_plan.ends() + threads - 1) / threads - 1;
     for (int x = area.left(); x < area.right(); ++x) {
-        const int firstEnd = x * threads;
+        const int firstEnd = (look == PlanLook::Back ? lastColumn - x : x) * threads;
         const int endCount = std::min(threads, m_plan.ends() - firstEnd);
         const int column = firstEnd / kBlock;
         const std::uint64_t mask
@@ -160,7 +161,8 @@ void PlanRenderer::renderReduced(PlanLook look, int threads, const Rect& area, i
             sum[3] += color.a * weight;
         };
         for (int i = 0; i < pickCount; ++i) {
-            const std::uint64_t marks = block[firstWord + static_cast<std::size_t>(i)] & mask;
+            const std::uint64_t up = block[firstWord + static_cast<std::size_t>(i)];
+            const std::uint64_t marks = (look == PlanLook::Back ? ~up : up) & mask;
             add(m_weft[static_cast<std::size_t>(firstPick + i)], endCount - std::popcount(marks));
             for (const ColorMask& entry : m_masks[static_cast<std::size_t>(column)])
                 add(entry.color, std::popcount(marks & entry.ends));

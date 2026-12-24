@@ -320,7 +320,7 @@ TEST(PlanFloats, AgreeWithTheWeaveAnalysis)
             mark = random() % 4 == 0 ? 1 : 0;
         const Weave weave = Weave::create(size.width, size.height, marks).value();
         const LiftPlan plan = planOf(size.width, size.height, [&](int e, int p) { return weave.isWarpUp(e, p); });
-        const PlanFloats floats = analyseFloats(plan, 6, 6).value();
+        const PlanFloats floats = analyseFloats(plan, {6, 6, 6, 6}).value();
         const FloatAnalysis expected = weave.analyseFloats();
         EXPECT_EQ(floats.summary.warpFace, expected.warpFace);
         EXPECT_EQ(floats.summary.warpBack, expected.warpBack);
@@ -347,13 +347,13 @@ TEST(PlanFloats, CrossTheEdgeAndAreCappedAtTheWorst)
 {
     // Pick 0 is up from end 298 over the edge to end 3.
     const LiftPlan plan = planOf(300, 4, [](int e, int p) { return p == 0 ? e >= 298 || e <= 3 : (e + p) % 2 == 0; });
-    const PlanFloats floats = analyseFloats(plan, 0, 5).value();
+    const PlanFloats floats = analyseFloats(plan, {0, 0, 5, 5}).value();
     ASSERT_EQ(floats.weft.size(), 2U);
     EXPECT_EQ(floats.weft[0], (Float{false, true, 4, 0, 294}));
     EXPECT_EQ(floats.weft[1], (Float{false, false, 298, 0, 6}));
 
     const LiftPlan many = planOf(1000, 600, [](int e, int p) { return (e + p) % 10 < 5 + (p == 77 ? 1 : 0); });
-    const PlanFloats listed = analyseFloats(many, 0, 4).value();
+    const PlanFloats listed = analyseFloats(many, {0, 0, 4, 4}).value();
     EXPECT_EQ(listed.weft.size(), PlanFloats::kMaxListed);
     EXPECT_EQ(listed.weftCount, 600U * 200U - 100U) << "pick 77 has floats of six and four";
     EXPECT_EQ(listed.weft.front().pick, 77);

@@ -1,6 +1,9 @@
 # The engine is free of Qt; reading and writing JSON, PNG and the libraries is not.
 loom_add_module(textile
     SOURCES
+        textile/ClothView.cpp textile/ClothView.h
+        textile/CompoundWeave.cpp textile/CompoundWeave.h
+        textile/CrossSection.cpp textile/CrossSection.h
         textile/JacquardExporter.cpp textile/JacquardExporter.h
         textile/JacquardJob.cpp textile/JacquardJob.h
         textile/LiftPlan.cpp textile/LiftPlan.h

@@ -34,6 +34,17 @@ struct Finding {
 
 // --------------------------------------------------------------------- floats
 
+/// Threads that a float may pass over on each side of the cloth; 0: any number.
+struct FloatLimits {
+    int warpFace = 0;
+    int warpBack = 0;
+    int weftFace = 0;
+    int weftBack = 0;
+};
+/// As the machine profile states them. The back takes the limit of the face
+/// unless it has its own.
+[[nodiscard]] FloatLimits floatLimits(const MachineProfile& machine);
+
 /// Longest floats of a whole plan and the places where they are too long. The
 /// repeat goes on beyond every edge, so a float may cross the edge.
 struct PlanFloats {
@@ -44,11 +55,33 @@ struct PlanFloats {
     std::vector<Float> weft;
     std::uint64_t warpCount = 0; ///< all of them, listed or not
     std::uint64_t weftCount = 0;
+    /// Threads and cells of one round of the order that the floats pass over. The
+    /// lengths count cells; with a single system those are threads.
+    struct Round {
+        int threads = 1;
+        int cells = 1;
+    };
+    Round warpRound;
+    Round weftRound;
 };
-/// A limit of 0 lists only threads that are never bound; their length is that
+/// Works on plans with a single system; see analyseLayeredFloats(). A limit of 0 lists only threads that are never bound; their length is that
 /// of the whole repeat.
-[[nodiscard]] Result<PlanFloats> analyseFloats(const LiftPlan& plan, int maxWarpFloat, int maxWeftFloat,
+[[nodiscard]] Result<PlanFloats> analyseFloats(const LiftPlan& plan, const FloatLimits& limits,
                                                const OperationContext& context = {});
+
+/// Runs of set marks along the ends of a plan, which goes on beyond its edges.
+struct FloatRuns {
+    struct Run {
+        int thread = 0;
+        int start = 0;
+        int length = 0;
+    };
+    int longest = 0;
+    std::uint64_t count = 0; ///< longer than the limit
+    std::vector<Run> worst;  ///< at most PlanFloats::kMaxListed of them
+};
+/// Ends that are set everywhere are left out.
+[[nodiscard]] Result<FloatRuns> longRuns(const LiftPlan& plan, int limit, const OperationContext& context = {});
 
 // ------------------------------------------------------------------ alignment
 

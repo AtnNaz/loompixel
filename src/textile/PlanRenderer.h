@@ -13,7 +13,8 @@ namespace loom {
 
 enum class PlanLook {
     Lift, ///< as on point paper: black where the warp is up
-    Cloth ///< the colour of the thread that lies on the face
+    Cloth, ///< the colour of the thread that lies on the face
+    Back   ///< of the thread on the back, seen after turning the cloth over from left to right
 };
 
 /// Either several pixels per thread or several threads per pixel.

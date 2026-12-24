@@ -15,7 +15,7 @@ namespace {
 
 using namespace Qt::StringLiterals;
 
-constexpr int kVersion = 1;
+constexpr int kVersion = 2;
 /// More than the largest valid data needs.
 constexpr std::size_t kMaxJsonBytes = std::size_t{64} * 1024 * 1024;
 
@@ -51,6 +51,14 @@ public:
         const QJsonValue value = m_object.value(key);
         if (value.isString())
             target = value.toString().toStdString();
+        else if (!value.isUndefined())
+            m_valid = false;
+    }
+    void read(QLatin1StringView key, bool& target)
+    {
+        const QJsonValue value = m_object.value(key);
+        if (value.isBool())
+            target = value.toBool();
         else if (!value.isUndefined())
             m_valid = false;
     }
@@ -104,11 +112,112 @@ std::optional<std::vector<ThreadGroup>> sequenceFromJson(const QJsonArray& list)
     return sequence;
 }
 
+/// Everything that version 1 does not know: several thread systems, compound
+/// weaves and separate limits for the back.
+bool needsVersion2(const TextileData& data)
+{
+    return data.isLayered() || data.warpOrder.size() > 1 || data.weftOrder.size() > 1 || !data.compounds.empty()
+        || !data.warpName.empty() || !data.weftName.empty() || data.machine.maxWarpFloatBack > 0
+        || data.machine.maxWeftFloatBack > 0;
+}
+
+QJsonArray systemsToJson(const std::vector<ThreadSystem>& systems)
+{
+    QJsonArray list;
+    for (const ThreadSystem& system : systems)
+        list.append(QJsonObject{{u"name"_s, text(system.name)}, {u"colors"_s, sequenceToJson(system.colors)}});
+    return list;
+}
+
+bool systemsFromJson(const QJsonArray& list, std::vector<ThreadSystem>& systems)
+{
+    if (list.size() >= TextileData::kMaxSystems)
+        return false;
+    for (const QJsonValue& value : list) {
+        Reader reader(value.toObject());
+        ThreadSystem system;
+        reader.read("name"_L1, system.name);
+        auto colors = sequenceFromJson(reader.array("colors"_L1));
+        if (!reader.isValid() || !colors)
+            return false;
+        system.colors = std::move(*colors);
+        systems.push_back(std::move(system));
+    }
+    return true;
+}
+
+QJsonArray orderToJson(const SystemOrder& order)
+{
+    QJsonArray list;
+    for (const int system : order)
+        list.append(system);
+    return list;
+}
+
+bool orderFromJson(const QJsonArray& list, SystemOrder& order)
+{
+    if (list.isEmpty() || list.size() > static_cast<qsizetype>(TextileData::kMaxOrder))
+        return false;
+    order.clear();
+    for (const QJsonValue& value : list) {
+        const double system = value.toDouble(-1.0);
+        if (system != std::floor(system) || system < 0.0 || system >= TextileData::kMaxSystems)
+            return false;
+        order.push_back(static_cast<int>(system));
+    }
+    return true;
+}
+
+QJsonObject compoundToJson(const CompoundWeave& compound)
+{
+    QJsonArray crossings;
+    for (const Crossing& item : compound.crossings) {
+        if (item.kind != Crossing::Kind::Weave) {
+            crossings.append(item.kind == Crossing::Kind::WarpAbove ? u"above"_s : u"below"_s);
+            continue;
+        }
+        crossings.append(QJsonObject{{u"weave"_s, text(item.weave)}, {u"shiftEnds"_s, item.shiftEnds},
+                                     {u"shiftPicks"_s, item.shiftPicks}, {u"inverted"_s, item.inverted}});
+    }
+    return {{u"id"_s, text(compound.id)}, {u"name"_s, text(compound.name)}, {u"crossings"_s, crossings}};
+}
+
+/// The number of systems is not stored: it is that of the design.
+bool compoundFromJson(const QJsonObject& object, CompoundWeave& compound)
+{
+    Reader reader(object);
+    reader.read("id"_L1, compound.id);
+    reader.read("name"_L1, compound.name);
+    const QJsonArray crossings = reader.array("crossings"_L1);
+    if (crossings.size() > TextileData::kMaxSystems * TextileData::kMaxSystems)
+        return false;
+    compound.crossings.clear();
+    for (const QJsonValue& value : crossings) {
+        Crossing item;
+        if (value.isString()) {
+            if (value != "above"_L1 && value != "below"_L1)
+                return false;
+            item.kind = value == "above"_L1 ? Crossing::Kind::WarpAbove : Crossing::Kind::WarpBelow;
+        } else {
+            Reader crossing(value.toObject());
+            item.kind = Crossing::Kind::Weave;
+            crossing.read("weave"_L1, item.weave);
+            crossing.read("shiftEnds"_L1, item.shiftEnds);
+            crossing.read("shiftPicks"_L1, item.shiftPicks);
+            crossing.read("inverted"_L1, item.inverted);
+            if (!crossing.isValid())
+                return false;
+        }
+        compound.crossings.push_back(std::move(item));
+    }
+    return reader.isValid();
+}
+
 } // namespace
 
 QJsonObject machineToJson(const MachineProfile& profile)
 {
-    return {{u"name"_s, text(profile.name)},
+    QJsonObject object{{u"name"_s, text(profile.name)},
             {u"hooks"_s, profile.hooks},
             {u"repeatsAcross"_s, profile.repeatsAcross},
             {u"maxWarpFloat"_s, profile.maxWarpFloat},
@@ -120,6 +229,11 @@ QJsonObject machineToJson(const MachineProfile& profile)
             {u"minPicksPerCm"_s, profile.minPicksPerCm},
             {u"maxPicksPerCm"_s, profile.maxPicksPerCm},
             {u"workingWidthCm"_s, profile.workingWidthCm}};
+    if (profile.maxWarpFloatBack > 0)
+        object.insert(u"maxWarpFloatBack"_s, profile.maxWarpFloatBack);
+    if (profile.maxWeftFloatBack > 0)
+        object.insert(u"maxWeftFloatBack"_s, profile.maxWeftFloatBack);
+    return object;
 }
 
 Result<MachineProfile> machineFromJson(const QJsonObject& object)
@@ -131,6 +245,8 @@ Result<MachineProfile> machineFromJson(const QJsonObject& object)
     reader.read("repeatsAcross"_L1, profile.repeatsAcross);
     reader.read("maxWarpFloat"_L1, profile.maxWarpFloat);
     reader.read("maxWeftFloat"_L1, profile.maxWeftFloat);
+    reader.read("maxWarpFloatBack"_L1, profile.maxWarpFloatBack);
+    reader.read("maxWeftFloatBack"_L1, profile.maxWeftFloatBack);
     reader.read("maxWarpColors"_L1, profile.maxWarpColors);
     reader.read("maxWeftColors"_L1, profile.maxWeftColors);
     reader.read("minEndsPerCm"_L1, profile.minEndsPerCm);
@@ -151,8 +267,10 @@ std::string writeTextileData(const TextileData& data)
     QJsonArray assignments;
     for (const WeaveAssignment& item : data.assignments)
         assignments.append(QJsonObject{{u"color"_s, text(toHex(item.color))}, {u"weave"_s, text(item.weave)}});
-    const QJsonObject root{
-        {u"version"_s, kVersion},
+    // Older versions of the program can open everything that they understand.
+    const bool extended = needsVersion2(data);
+    QJsonObject root{
+        {u"version"_s, extended ? kVersion : 1},
         {u"endsPerCm"_s, data.endsPerCm},
         {u"picksPerCm"_s, data.picksPerCm},
         {u"endsPerPixel"_s, data.endsPerPixel},
@@ -167,6 +285,18 @@ std::string writeTextileData(const TextileData& data)
         {u"assignments"_s, assignments},
         {u"machine"_s, machineToJson(data.machine)},
     };
+    if (extended) {
+        QJsonArray compounds;
+        for (const CompoundWeave& item : data.compounds)
+            compounds.append(compoundToJson(item));
+        root.insert(u"warpName"_s, text(data.warpName));
+        root.insert(u"weftName"_s, text(data.weftName));
+        root.insert(u"extraWarps"_s, systemsToJson(data.extraWarps));
+        root.insert(u"extraWefts"_s, systemsToJson(data.extraWefts));
+        root.insert(u"warpOrder"_s, orderToJson(data.warpOrder));
+        root.insert(u"weftOrder"_s, orderToJson(data.weftOrder));
+        root.insert(u"compounds"_s, compounds);
+    }
     return QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
 }
 
@@ -206,6 +336,27 @@ Result<TextileData> readTextileData(const std::string& json)
         if (!sequence)
             return corrupt();
         *target = std::move(*sequence);
+    }
+
+    if (version >= 2) {
+        root.read("warpName"_L1, data.warpName);
+        root.read("weftName"_L1, data.weftName);
+        if (!systemsFromJson(root.array("extraWarps"_L1), data.extraWarps)
+            || !systemsFromJson(root.array("extraWefts"_L1), data.extraWefts)
+            || (root.contains("warpOrder"_L1) && !orderFromJson(root.array("warpOrder"_L1), data.warpOrder))
+            || (root.contains("weftOrder"_L1) && !orderFromJson(root.array("weftOrder"_L1), data.weftOrder)))
+            return corrupt();
+        const QJsonArray compounds = root.array("compounds"_L1);
+        if (compounds.size() > static_cast<qsizetype>(TextileData::kMaxCompounds))
+            return corrupt();
+        for (const QJsonValue& value : compounds) {
+            CompoundWeave item;
+            item.warps = data.warpSystems();
+            item.wefts = data.weftSystems();
+            if (!compoundFromJson(value.toObject(), item))
+                return corrupt();
+            data.compounds.push_back(std::move(item));
+        }
     }
 
     const QJsonArray weaves = root.array("weaves"_L1);

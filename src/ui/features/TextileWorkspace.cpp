@@ -187,8 +187,8 @@ void TextileWorkspace::showOnCanvas(const Rect& threads)
     CanvasViewport* viewport = m_host.currentViewport();
     if (!viewport || !m_job)
         return;
-    const double ends = m_job->data.endsPerPixel;
-    const double picks = m_job->data.picksPerPixel;
+    const double ends = m_job->data.threadsPerPixelX();
+    const double picks = m_job->data.threadsPerPixelY();
     viewport->centreOn({(threads.x + threads.width / 2.0) / ends, (threads.y + threads.height / 2.0) / picks});
 }
 

@@ -4,11 +4,13 @@
 #include "core/Result.h"
 #include "document/DocumentState.h"
 #include "operations/Operation.h"
+#include "textile/ClothView.h"
 #include "textile/LiftPlan.h"
 #include "textile/LiftPlanBuilder.h"
 #include "textile/PlanCheck.h"
 #include "textile/TextileData.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,7 @@ struct JacquardJob {
     PlanFloats floats;
     RepeatFit fit;
     std::vector<Finding> findings;
+    std::shared_ptr<const ClothOverviews> overviews; ///< only with several thread systems
 };
 
 [[nodiscard]] Result<JacquardJob> prepareJacquard(const DocumentState& state, const TextileData& data,

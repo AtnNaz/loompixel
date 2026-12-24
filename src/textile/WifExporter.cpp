@@ -116,9 +116,9 @@ public:
         ColorNumbers colors;
         std::vector<int> warp;
         std::vector<int> weft;
-        for (const Rgba8 color : threadColors(job.data.warp, rows.ends()))
+        for (const Rgba8 color : warpThreadColors(job.data, rows.ends()))
             warp.push_back(colors.number(color));
-        const std::vector<Rgba8> wefts = threadColors(job.data.weft, rows.picks());
+        const std::vector<Rgba8> wefts = weftThreadColors(job.data, rows.picks());
         for (int row = 0; row < rows.picks(); ++row)
             weft.push_back(colors.number(wefts[static_cast<std::size_t>(rows.planPick(row))]));
         const auto isPlain = [](const std::vector<int>& numbers) {

@@ -10,7 +10,8 @@ Result<JacquardJob> prepareJacquard(const DocumentState& state, const TextileDat
     if (!woven)
         return woven.error();
     Result<PlanFloats> floats
-        = analyseFloats(woven.value().plan, data.machine.maxWarpFloat, data.machine.maxWeftFloat, context);
+        = data.isLayered() ? analyseLayeredFloats(woven.value().plan, data, floatLimits(data.machine), context)
+                           : analyseFloats(woven.value().plan, floatLimits(data.machine), context);
     if (!floats)
         return floats.error();
     JacquardJob job;
@@ -22,6 +23,12 @@ Result<JacquardJob> prepareJacquard(const DocumentState& state, const TextileDat
     job.plan = std::move(woven.value().plan);
     job.use = std::move(woven.value().use);
     job.floats = std::move(floats).value();
+    if (data.isLayered()) {
+        Result<std::shared_ptr<const ClothOverviews>> overviews = ClothView(job.plan, job.data).overviews(context);
+        if (!overviews)
+            return overviews.error();
+        job.overviews = std::move(overviews).value();
+    }
     return job;
 }
 

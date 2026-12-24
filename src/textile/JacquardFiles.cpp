@@ -90,7 +90,7 @@ public:
         const TextileData& data = job.data;
         const double pixels = static_cast<double>(job.design.area());
         const auto weave = [&](const std::string& id) {
-            const Weave* draft = data.findWeave(id);
+            const std::optional<Weave> draft = data.draftOf(id);
             return QJsonObject{{u"id"_s, text(id)},
                                {u"name"_s, text(data.weaveName(id))},
                                {u"draft"_s, draft ? QJsonValue(text(draft->toText())) : QJsonValue()}};
@@ -118,6 +118,23 @@ public:
                 item.insert("place"_L1, placeToJson(*finding.place));
             findings.append(item);
         }
+        const auto systems = [&](bool warp) {
+            const SystemOrder& order = warp ? data.warpOrder : data.weftOrder;
+            const double density = (warp ? data.endsPerCm : data.picksPerCm) / static_cast<double>(order.size());
+            QJsonArray list;
+            for (int i = 0; i < (warp ? data.warpSystems() : data.weftSystems()); ++i) {
+                const ThreadSystem system = warp ? data.warpSystem(i) : data.weftSystem(i);
+                list.append(QJsonObject{{u"name"_s, text(system.name)}, {u"threadsPerRound"_s, threadsOfSystem(order, i)},
+                                        {u"perCm"_s, density * threadsOfSystem(order, i)}, {u"colors"_s, threads(system.colors)}});
+            }
+            return list;
+        };
+        const auto orderOf = [](const SystemOrder& order) {
+            QJsonArray list;
+            for (const int system : order)
+                list.append(system + 1);
+            return list;
+        };
         const QJsonObject root{
             {u"format"_s, u"loompixel-weaving-sheet"_s},
             {u"version"_s, 1},
@@ -135,6 +152,10 @@ public:
             {u"hooks"_s, data.hooks > 0 ? data.hooks : job.plan.ends()},
             {u"warp"_s, threads(data.warp)},
             {u"weft"_s, threads(data.weft)},
+            {u"warpSystems"_s, systems(true)},
+            {u"weftSystems"_s, systems(false)},
+            {u"warpOrder"_s, orderOf(data.warpOrder)},
+            {u"weftOrder"_s, orderOf(data.weftOrder)},
             {u"weaveOrigin"_s, data.origin == WeaveOrigin::Area ? u"area"_s : u"cloth"_s},
             {u"ground"_s, QJsonObject{{u"share"_s, static_cast<double>(job.use.transparent + job.use.unassigned) / pixels},
                                       {u"weave"_s, weave(data.groundWeave)}}},

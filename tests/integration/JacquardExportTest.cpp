@@ -394,6 +394,34 @@ TEST(TextileJson, SurvivesAProjectFile)
     EXPECT_EQ(textileDataOf(project::load(path).value().state).value(), data);
 }
 
+TEST(TextileJson, SeveralThreadSystemsSurvive)
+{
+    TextileData data;
+    data.warpName = "Ön";
+    addWarpSystem(data, {"Arka", {{{1, 2, 3, 255}, 2}, {{9, 9, 9, 255}, 1}}});
+    addWeftSystem(data, {"", {{{4, 5, 6, 255}, 1}}});
+    setWarpOrder(data, {0, 0, 1});
+    CompoundWeave compound = doubleCloth({0, 0, 1, 1, "twill22z", "plain", "sateen5", "sateen8", 2, -3}, 2, 2);
+    compound.id = "c";
+    compound.name = "Çift kat";
+    data.compounds.push_back(compound);
+    data.groundWeave = "c";
+    data.machine.maxWarpFloatBack = 7;
+    ASSERT_TRUE(checkTextileData(data).ok());
+    const std::string json = writeTextileData(data);
+    EXPECT_NE(json.find("\"version\":2"), std::string::npos);
+    EXPECT_EQ(readTextileData(json).value(), data);
+}
+
+TEST(TextileJson, OldProgramsCanReadWhatTheyUnderstand)
+{
+    TextileData data;
+    data.warp = {{{1, 2, 3, 255}, 2}};
+    const std::string json = writeTextileData(data);
+    EXPECT_NE(json.find("\"version\":1"), std::string::npos);
+    EXPECT_EQ(json.find("extraWarps"), std::string::npos);
+}
+
 TEST(TextileJson, MissingMembersKeepDefaults)
 {
     const TextileData data = readTextileData(R"({"version": 1, "picksPerCm": 12.5})").value();
@@ -404,7 +432,7 @@ TEST(TextileJson, MissingMembersKeepDefaults)
 
 TEST(TextileJson, RefusesWhatIsNotValid)
 {
-    EXPECT_EQ(readTextileData(R"({"version": 2})").error().code, ErrorCode::UnsupportedVersion);
+    EXPECT_EQ(readTextileData(R"({"version": 3})").error().code, ErrorCode::UnsupportedVersion);
     for (const char* text : {
              "", "[]", "{", R"({"picksPerCm": 12})", R"({"version": "1"})", R"({"version": 0})",
              R"({"version": 1, "picksPerCm": "12"})", R"({"version": 1, "picksPerCm": -1})",
@@ -416,6 +444,12 @@ TEST(TextileJson, RefusesWhatIsNotValid)
              R"({"version": 1, "weaves": [{"id": "", "name": "A", "draft": "10/01"}]})",
              R"({"version": 1, "weaves": [{"id": "plain", "name": "A", "draft": "10/01"}]})",
              R"({"version": 1, "weaves": [7]})", R"({"version": 1, "assignments": [{"color": "#FF0000"}]})",
+             R"({"version": 2, "warpOrder": [0, 1]})", R"({"version": 2, "warpOrder": []})", R"({"version": 2, "warpOrder": [0.5]})",
+             R"({"version": 2, "extraWarps": [{"name": "x"}]})", R"({"version": 2, "extraWarps": [{"colors": 3}]})",
+             R"({"version": 2, "extraWarps": [{"colors": [{"color": "#000000", "count": 1}]}]})",
+             R"({"version": 2, "compounds": [{"id": "a", "name": "a", "crossings": []}]})",
+             R"({"version": 2, "compounds": [{"id": "a", "name": "a", "crossings": ["middle"]}]})",
+             R"({"version": 2, "compounds": [{"id": "a", "name": "a", "crossings": [{"weave": "plain", "shiftEnds": 1e9}]}]})",
              R"({"version": 1, "machine": []})", R"({"version": 1, "machine": {"hooks": -5}})",
          })
         EXPECT_EQ(readTextileData(text).error().code, ErrorCode::CorruptData) << text;

@@ -60,18 +60,28 @@ class Weaver {
 public:
     Weaver(const DocumentState& state, const TextileData& data) : m_state(state), m_data(data)
     {
-        const Weave* ground = data.findWeave(data.groundWeave);
-        m_weaves.emplace_back(ground ? *ground : Weave::plain());
+        const Weave ground = data.draftOf(data.groundWeave).value_or(Weave::plain());
+        m_weaves.emplace_back(ground);
+        m_weaveOf.push_back(0);
         m_use.assigned.resize(data.assignments.size());
         for (std::size_t i = 0; i < data.assignments.size(); ++i) {
-            const Weave* weave = data.findWeave(data.assignments[i].weave);
-            m_weaves.emplace_back(weave ? *weave : ground ? *ground : Weave::plain());
+            // Many colours may share one large compound weave.
+            const std::string& id = data.assignments[i].weave;
+            const auto same = std::find_if(data.assignments.begin(), data.assignments.begin() + static_cast<std::ptrdiff_t>(i),
+                                           [&](const WeaveAssignment& item) { return item.weave == id; });
+            const auto before = static_cast<std::size_t>(same - data.assignments.begin());
+            if (before < i) {
+                m_weaveOf.push_back(m_weaveOf[before + 1]);
+            } else {
+                m_weaveOf.push_back(m_weaves.size());
+                m_weaves.emplace_back(data.draftOf(id).value_or(ground));
+            }
             m_slots[data.assignments[i].color] = static_cast<std::uint16_t>(i + 1);
         }
     }
 
-    [[nodiscard]] int ends() const { return m_state.size.width * m_data.endsPerPixel; }
-    [[nodiscard]] int picks() const { return m_state.size.height * m_data.picksPerPixel; }
+    [[nodiscard]] int ends() const { return m_state.size.width * m_data.threadsPerPixelX(); }
+    [[nodiscard]] int picks() const { return m_state.size.height * m_data.threadsPerPixelY(); }
     [[nodiscard]] const WeaveUse& use() const { return m_use; }
 
     /// The runs of rows y0 to y1 of the design; `rowEnds` receives the end of
@@ -127,7 +137,7 @@ public:
     void weave(std::vector<LiftPlan::Block>& blocks, int pick, int firstEnd, int lastEnd, std::uint16_t slot,
                Point origin) const
     {
-        const PackedWeave& weave = m_weaves[slot];
+        const PackedWeave& weave = m_weaves[m_weaveOf[slot]];
         const int row = (pick - origin.y) % weave.picks();
         for (int end = firstEnd; end < lastEnd;) {
             const int bit = end % kSide;
@@ -146,7 +156,8 @@ public:
 private:
     const DocumentState& m_state;
     const TextileData& m_data;
-    std::vector<PackedWeave> m_weaves; ///< by slot
+    std::vector<PackedWeave> m_weaves;
+    std::vector<std::size_t> m_weaveOf; ///< number of the weave, by slot
     ColorTable<std::uint16_t> m_slots;
     std::mutex m_mutex;
     WeaveUse m_use;
@@ -271,8 +282,8 @@ Result<WovenPlan> buildLiftPlan(const DocumentState& state, const TextileData& d
         return Error{ErrorCode::LimitExceeded, "The cloth would have more than 32768 ends or picks in one repeat."};
 
     const int width = state.size.width;
-    const int endFactor = data.endsPerPixel;
-    const int pickFactor = data.picksPerPixel;
+    const int endFactor = data.threadsPerPixelX();
+    const int pickFactor = data.threadsPerPixelY();
     const bool byArea = data.origin == WeaveOrigin::Area;
     Areas areas;
     if (byArea) {

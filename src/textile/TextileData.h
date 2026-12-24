@@ -4,7 +4,9 @@
 #include "core/Result.h"
 #include "document/DocumentState.h"
 #include "pattern_fill/Weave.h"
+#include "textile/CompoundWeave.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,6 +20,14 @@ struct ThreadGroup {
     Rgba8 color = kBlack;
     int count = 1;
     friend bool operator==(const ThreadGroup&, const ThreadGroup&) = default;
+};
+
+/// Threads that are wound and let off together, or that come from one set of weft
+/// selectors, such as the warp of the back or a pattern weft.
+struct ThreadSystem {
+    std::string name;
+    std::vector<ThreadGroup> colors{{kBlack, 1}}; ///< repeated from its first thread on
+    friend bool operator==(const ThreadSystem&, const ThreadSystem&) = default;
 };
 
 /// Limits of a loom as its owner states them. The program knows no machine by
@@ -35,6 +45,8 @@ struct MachineProfile {
     double minPicksPerCm = 0.0;
     double maxPicksPerCm = 0.0;
     double workingWidthCm = 0.0;
+    int maxWarpFloatBack = 0; ///< on the back of the cloth; 0: as on the face
+    int maxWeftFloatBack = 0;
     friend bool operator==(const MachineProfile&, const MachineProfile&) = default;
 };
 
@@ -69,22 +81,49 @@ struct TextileData {
     static constexpr std::size_t kMaxAssignments = 4096;
     static constexpr std::size_t kMaxThreadGroups = 1024;
     static constexpr std::size_t kMaxNameLength = 100; ///< in bytes
+    static constexpr int kMaxSystems = 8;          ///< of warp and of weft
+    static constexpr std::size_t kMaxOrder = 64;
+    static constexpr std::size_t kMaxCompounds = 500;
+    static constexpr int kMaxShift = 4096;
 
-    double endsPerCm = 40.0;
+    double endsPerCm = 40.0; ///< all systems together
     double picksPerCm = 40.0;
+    /// Rounds of the thread order that one design pixel becomes. With a single
+    /// system that is the number of ends or picks.
     int endsPerPixel = 1;
     int picksPerPixel = 1;
     int hooks = 0; ///< hooks the harness uses for one repeat; 0: one per end
     int repeatsAcross = 1;
-    std::vector<ThreadGroup> warp{{kBlack, 1}}; ///< repeated from the first end on
+    std::vector<ThreadGroup> warp{{kBlack, 1}}; ///< of the first system, repeated from the first end on
     std::vector<ThreadGroup> weft{{kWhite, 1}};
+    std::string warpName; ///< of the first system; empty: no name given
+    std::string weftName;
+    std::vector<ThreadSystem> extraWarps; ///< the second system and further ones
+    std::vector<ThreadSystem> extraWefts;
+    SystemOrder warpOrder{0};
+    SystemOrder weftOrder{0};
     WeaveOrigin origin = WeaveOrigin::Cloth;
     std::string groundWeave = "plain"; ///< for transparent pixels and colours without a weave
     std::vector<WeaveAssignment> assignments;
     std::vector<DesignWeave> weaves;
+    std::vector<CompoundWeave> compounds; ///< every one for all systems of the design
     MachineProfile machine;
 
-    /// A preset or a weave of the design; null for an unknown id.
+    [[nodiscard]] int warpSystems() const { return static_cast<int>(extraWarps.size()) + 1; }
+    [[nodiscard]] int weftSystems() const { return static_cast<int>(extraWefts.size()) + 1; }
+    [[nodiscard]] bool isLayered() const { return !extraWarps.empty() || !extraWefts.empty(); }
+    [[nodiscard]] ThreadSystem warpSystem(int index) const;
+    [[nodiscard]] ThreadSystem weftSystem(int index) const;
+    [[nodiscard]] int threadsPerPixelX() const { return endsPerPixel * static_cast<int>(warpOrder.size()); }
+    [[nodiscard]] int threadsPerPixelY() const { return picksPerPixel * static_cast<int>(weftOrder.size()); }
+
+    [[nodiscard]] const CompoundWeave* findCompound(const std::string& id) const;
+    /// Whether an id names a preset, a weave or a compound weave of the design.
+    [[nodiscard]] bool hasWeave(const std::string& id) const { return findCompound(id) || findWeave(id); }
+    /// The draft for all threads: compound weaves are put together. Nothing if the
+    /// id is unknown or the compound weave cannot be built.
+    [[nodiscard]] std::optional<Weave> draftOf(const std::string& id) const;
+    /// A preset or a weave of the design; null for an unknown id and for compound weaves.
     [[nodiscard]] const Weave* findWeave(const std::string& id) const;
     [[nodiscard]] std::string weaveName(const std::string& id) const; ///< the id itself if unknown
     [[nodiscard]] const WeaveAssignment* findAssignment(Rgba8 color) const;
@@ -102,6 +141,22 @@ struct TextileData {
 
 /// The colour of every thread for a whole number of threads.
 [[nodiscard]] std::vector<Rgba8> threadColors(const std::vector<ThreadGroup>& sequence, int threads);
+/// The colour of every end or pick of the cloth, with all systems.
+[[nodiscard]] std::vector<Rgba8> warpThreadColors(const TextileData& data, int ends);
+[[nodiscard]] std::vector<Rgba8> weftThreadColors(const TextileData& data, int picks);
+
+/// Adds a system with one thread after each round of the order, or removes one.
+/// The compound weaves follow: a new warp lies on the back, below all picks, and a
+/// new weft on the back, below all ends. The density of the other systems stays.
+/// The first system cannot be removed while it is the only one.
+void addWarpSystem(TextileData& data, ThreadSystem system);
+void addWeftSystem(TextileData& data, ThreadSystem system);
+void removeWarpSystem(TextileData& data, int index);
+void removeWeftSystem(TextileData& data, int index);
+/// Changes the order and keeps the density of the first system that stays.
+void setWarpOrder(TextileData& data, const SystemOrder& order);
+void setWeftOrder(TextileData& data, const SystemOrder& order);
+
 [[nodiscard]] int sequenceLength(const std::vector<ThreadGroup>& sequence);
 [[nodiscard]] int distinctColors(const std::vector<ThreadGroup>& sequence);
 
