@@ -2,9 +2,12 @@
 
 #include "rendering/SelectionOutline.h"
 
+#include <QDragEnterEvent>
+#include <QDropEvent>
 #include <QGridLayout>
 #include <QImage>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QPainter>
@@ -118,6 +121,7 @@ CanvasViewport::CanvasViewport(DocumentSession& session, EditorState& editor, QW
     setFocusPolicy(Qt::StrongFocus);
     setAttribute(Qt::WA_OpaquePaintEvent);
     setMinimumSize(64, 64);
+    setAcceptDrops(true);
 
     m_scene.pyramid.setSource(&session.document().displayState());
     updateWorld();
@@ -532,6 +536,30 @@ void CanvasViewport::mouseReleaseEvent(QMouseEvent* event)
     }
 }
 
+/// Leaves everything else to the main window, which opens dropped files.
+void CanvasViewport::dragEnterEvent(QDragEnterEvent* event)
+{
+    if (event->mimeData()->hasFormat(QLatin1StringView(kMotifMimeType)))
+        event->acceptProposedAction();
+    else
+        event->ignore();
+}
+
+void CanvasViewport::dropEvent(QDropEvent* event)
+{
+    if (!event->mimeData()->hasFormat(QLatin1StringView(kMotifMimeType))) {
+        event->ignore();
+        return;
+    }
+    event->acceptProposedAction();
+    if (m_session.isBusy()) {
+        Q_EMIT busyRefused();
+        return;
+    }
+    Q_EMIT motifDropped(QString::fromLatin1(event->mimeData()->data(QLatin1StringView(kMotifMimeType))),
+                        m_scene.view.toCanvas(toDevice(event->position())));
+}
+
 /// Takes the pressure and leaves the event to become a mouse event.
 void CanvasViewport::tabletEvent(QTabletEvent* event)
 {
@@ -562,7 +590,8 @@ void CanvasViewport::wheelEvent(QWheelEvent* event)
 void CanvasViewport::keyPressEvent(QKeyEvent* event)
 {
     if (event->key() == Qt::Key_Space) {
-        if (!event->isAutoRepeat() && !m_interaction) {
+        // Some tools go on between clicks; the view can still be moved then.
+        if (!event->isAutoRepeat() && !m_buttonDown) {
             m_spaceHeld = true;
             updateCursor();
         }
