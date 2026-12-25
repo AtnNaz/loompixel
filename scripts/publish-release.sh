@@ -15,12 +15,13 @@ fail() { echo "$*" >&2; exit 1; }
 git fetch -q origin main
 [ "$commit" = "$(git rev-parse origin/main)" ] || fail "This commit is not the one on GitHub."
 ! gh release view "v$version" >/dev/null 2>&1 || fail "Version $version is published already."
-run=$(gh run list --workflow ci.yml --commit "$commit" --status success --limit 1 --json databaseId --jq '.[].databaseId')
-[ -n "$run" ] || fail "CI has not finished this commit successfully."
+# The systems may have been built by separate runs.
+runs=$(gh run list --workflow ci.yml --commit "$commit" --status success --json databaseId --jq '.[].databaseId')
+[ -n "$runs" ] || fail "CI has not finished this commit successfully."
 
 folder=$(mktemp -d)
 trap 'rm -rf "$folder"' EXIT
-gh run download "$run" --dir "$folder/ci"
+for run in $runs; do gh run download "$run" --dir "$folder/ci/$run"; done
 mkdir "$folder/files"
 find "$folder/ci" -type f \( -name "LoomPixel-$version-*.msi" -o -name "LoomPixel-$version-*.dmg" -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) \
     -exec mv {} "$folder/files" \;
@@ -28,7 +29,7 @@ find "$folder/ci" -type f \( -name "LoomPixel-$version-*.msi" -o -name "LoomPixe
 awk -v v="$version" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > "$folder/notes.md"
 [ -s "$folder/notes.md" ] || fail "CHANGELOG.md says nothing about $version."
 
-echo "Version $version, commit $commit, CI run $run:"
+echo "Version $version, commit $commit, CI runs" $runs
 ls -l "$folder/files"
 cat "$folder/notes.md"
 if [ "${1:-}" = "--publish" ]; then

@@ -228,8 +228,7 @@ void forEachAverage(PixelImage& image, int radius, bool gaussian, const Use& use
     double factor = 1.0;
     if (gaussian) {
         cv::Mat blurred; // OpenCV computes 16-bit input in fixed point
-        cv::GaussianBlur(weighted, blurred, window, radius / 3.0, radius / 3.0, cv::BORDER_REPLICATE,
-                         cv::ALGO_HINT_ACCURATE);
+        gaussianBlur(weighted, blurred, window, radius / 3.0);
         blurred.convertTo(sums, CV_32S);
     } else {
         cv::boxFilter(weighted, sums, CV_32S, window, cv::Point(-1, -1), false, cv::BORDER_REPLICATE);

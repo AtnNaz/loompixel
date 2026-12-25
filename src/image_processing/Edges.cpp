@@ -147,8 +147,7 @@ Result<DocumentState> cannyEdges(DocumentState state, const ParamSet& values, co
         if (smoothing > 0) {
             const int window = 2 * smoothing + 1;
             cv::Mat blurred;
-            cv::GaussianBlur(grey, blurred, cv::Size(window, window), smoothing / 3.0, smoothing / 3.0,
-                             cv::BORDER_REPLICATE, cv::ALGO_HINT_ACCURATE);
+            gaussianBlur(grey, blurred, cv::Size(window, window), smoothing / 3.0);
             grey = blurred;
         }
         context.report(0.2);

@@ -32,4 +32,7 @@ inline constexpr std::int64_t kNonLocalMemoryLimit = std::int64_t{1} << 30;
     return {image.size.height, image.size.width, CV_8UC4, image.pixels.data()};
 }
 
+/// cv::GaussianBlur with repeated borders and the same result on every processor.
+void gaussianBlur(const cv::Mat& source, cv::Mat& target, cv::Size window, double sigma);
+
 } // namespace loom::image

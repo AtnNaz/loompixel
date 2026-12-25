@@ -67,7 +67,7 @@ std::optional<double> estimateTurn(const TileGrid& grid, const Rect& area)
     if (reduced.cols < 16 || reduced.rows < 16)
         return std::nullopt;
     cv::Mat grey; // smooth steps have a more precise direction
-    cv::GaussianBlur(reduced, grey, cv::Size(7, 7), 1.5, 1.5, cv::BORDER_REPLICATE, cv::ALGO_HINT_ACCURATE);
+    gaussianBlur(reduced, grey, cv::Size(7, 7), 1.5);
     cv::Mat dx;
     cv::Mat dy;
     cv::Sobel(grey, dx, CV_16S, 1, 0, 3, 1, 0, cv::BORDER_REPLICATE);

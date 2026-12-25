@@ -2,6 +2,7 @@
 
 #include <opencv2/core/utility.hpp>
 #include <opencv2/core/utils/logger.hpp>
+#include <opencv2/imgproc.hpp>
 
 #include <mutex>
 #include <new>
@@ -48,6 +49,15 @@ Result<DocumentState> guarded(const std::function<Result<DocumentState>()>& work
     } catch (const std::bad_alloc&) {
         return outOfMemory();
     }
+}
+
+void gaussianBlur(const cv::Mat& source, cv::Mat& target, cv::Size window, double sigma)
+{
+#if CV_VERSION_MAJOR > 4 || (CV_VERSION_MAJOR == 4 && CV_VERSION_MINOR >= 11)
+    cv::GaussianBlur(source, target, window, sigma, sigma, cv::BORDER_REPLICATE, cv::ALGO_HINT_ACCURATE);
+#else // where nothing else exists
+    cv::GaussianBlur(source, target, window, sigma, sigma, cv::BORDER_REPLICATE);
+#endif
 }
 
 } // namespace loom::image

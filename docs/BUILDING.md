@@ -97,7 +97,8 @@ package named `LoomPixel-<version>-windows-x64.msi`, `-macos-arm64.dmg` or
 `-macos-x86_64.dmg`, and only with the checksum that GitHub gives for it.
 
 1. Set the version in `CMakeLists.txt`, describe it in `CHANGELOG.md`, commit and push.
-2. For macOS and Linux packages, start the CI workflow by hand: `gh workflow run ci.yml`.
+2. For macOS and Linux packages, start the CI workflow by hand:
+   `gh workflow run ci.yml -f platform=macos` and `-f platform=linux`.
    A push builds only the one for Windows.
 3. `./scripts/publish-release.sh` shows what would be published from that commit, and with
    `--publish` it does so.

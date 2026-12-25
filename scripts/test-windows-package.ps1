@@ -59,6 +59,7 @@ if (Test-Path $program) { throw "Uninstalling left $program behind" }
 Write-Host "Package $version is good."
 
 if ($Older) {
+    $Helper = (Resolve-Path $Helper).Path
     function Get-InstalledVersion {
         @(Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*" |
             Where-Object DisplayName -eq "LoomPixel" | ForEach-Object DisplayVersion)

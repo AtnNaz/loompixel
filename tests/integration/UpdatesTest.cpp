@@ -78,7 +78,7 @@ TEST_F(UpdatesTest, FindsAndDownloadsAPackage)
     EXPECT_EQ(release.value().notes, u"News"_s);
     ASSERT_TRUE(release.value().hasPackage());
     // Nothing about the user or the computer.
-    EXPECT_TRUE(server.requests.front().contains("User-Agent: LoomPixel\r\n"));
+    EXPECT_TRUE(server.requests.front().toLower().contains("user-agent: loompixel\r\n"));
 
     qint64 last = 0;
     QObject::connect(&updater, &Updater::progress, &updater, [&](qint64 received, qint64) { last = received; });

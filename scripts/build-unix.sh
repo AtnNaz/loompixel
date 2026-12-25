@@ -16,5 +16,6 @@ if [ -f "$vcpkg/scripts/buildsystems/vcpkg.cmake" ]; then
         "-DVCPKG_OVERLAY_TRIPLETS=$root/cmake/triplets" "$@"
 fi
 cmake --preset "$preset" "$@"
-cmake --build --preset "$preset"
+# Keeps going after an error, so that one run shows all of them.
+cmake --build --preset "$preset" -- -k 0
 ctest --preset "$preset" --parallel 4
