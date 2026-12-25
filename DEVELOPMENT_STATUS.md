@@ -27,6 +27,8 @@ Version 0.4.0, 25 December 2026. Windows x64 is the primary platform.
   their borders pixel by pixel
 - Cleaning of scans, colour reduction, colour statistics, palettes with a library,
   colourways, repeats with seam check, motif library, macros with batch processing, plugins
+- Panels for the history, any step of which one click brings back, and for an overview of the
+  whole design. A crash writes its cause to the log; one command collects all logs
 - Projects are saved in the background with backups and recovery. PNG, JPEG, BMP and TIFF in
   and out. English and Turkish
 
@@ -67,7 +69,7 @@ heights and mixed pile.
 
 ## Checked, and how
 
-556 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
+557 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
 themselves with simulated mouse and keyboard. Weaving functions have examples that were
 worked out by hand in `tests/unit` (Compound, Harness, FloatRepair, Pile, Yarn, PlannedCloth,
 WifReader). Damaged and hostile files are part of the tests. All tests also pass under the
