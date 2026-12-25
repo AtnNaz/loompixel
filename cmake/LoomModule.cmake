@@ -7,6 +7,11 @@ if(MSVC)
     target_compile_definitions(loom_options INTERFACE NOMINMAX _CRT_SECURE_NO_WARNINGS)
 else()
     target_compile_options(loom_options INTERFACE -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        # GCC goes further with these than Clang: variables named like a member function,
+        # members with a default value, and the macros of GoogleTest.
+        target_compile_options(loom_options INTERFACE -Wno-shadow -Wno-missing-field-initializers -Wno-dangling-else)
+    endif()
 endif()
 if(LOOM_WARNINGS_AS_ERRORS)
     target_compile_options(loom_options INTERFACE $<IF:$<CXX_COMPILER_ID:MSVC>,/WX,-Werror>)

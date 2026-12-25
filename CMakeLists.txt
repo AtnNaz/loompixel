@@ -11,6 +11,8 @@ option(LOOM_ENABLE_ASAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer"
 option(LOOM_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
 option(LOOM_WITH_LIBTIFF "Use libtiff for TIFF files when it is available" ON)
 
+# The plugins are shared libraries that contain parts of the engine.
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
