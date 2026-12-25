@@ -25,6 +25,7 @@ Preferences Preferences::load()
     p.recoveryMinutes = std::clamp(settings.value(u"recoveryMinutes"_s, p.recoveryMinutes).toInt(), 0, 60);
     p.keepBackup = settings.value(u"keepBackup"_s, p.keepBackup).toBool();
     p.undoMegabytes = std::clamp(settings.value(u"undoMegabytes"_s, p.undoMegabytes).toInt(), 64, 65536);
+    p.checkForUpdates = settings.value(u"checkForUpdates"_s, p.checkForUpdates).toBool();
     return p;
 }
 
@@ -35,6 +36,7 @@ void Preferences::save() const
     settings.setValue(u"recoveryMinutes"_s, recoveryMinutes);
     settings.setValue(u"keepBackup"_s, keepBackup);
     settings.setValue(u"undoMegabytes"_s, undoMegabytes);
+    settings.setValue(u"checkForUpdates"_s, checkForUpdates);
 }
 
 PreferencesDialog::PreferencesDialog(const Preferences& p, QWidget* parent)
@@ -43,6 +45,7 @@ PreferencesDialog::PreferencesDialog(const Preferences& p, QWidget* parent)
     , m_recovery(new QSpinBox)
     , m_backup(new QCheckBox(tr("Keep the previous version as a .bak file when saving")))
     , m_undo(new QSpinBox)
+    , m_updates(new QCheckBox(tr("Look for a new version once a day")))
 {
     setWindowTitle(tr("Preferences"));
     m_language->addItem(tr("Same as the system"), u"system"_s);
@@ -61,12 +64,16 @@ PreferencesDialog::PreferencesDialog(const Preferences& p, QWidget* parent)
     m_undo->setValue(p.undoMegabytes);
     m_undo->setToolTip(tr("More memory keeps more undo steps. Applies to designs opened from now on."));
 
+    m_updates->setChecked(p.checkForUpdates);
+    m_updates->setToolTip(tr("Asks GitHub for the latest version when the program starts. Nothing is installed without asking you."));
+
     auto* form = new QFormLayout;
     form->addRow(tr("Language:"), m_language);
     form->addRow(QString(), new QLabel(tr("A new language is used after the next start.")));
     form->addRow(tr("Recovery copy every:"), m_recovery);
     form->addRow(QString(), m_backup);
     form->addRow(tr("Undo memory per design:"), m_undo);
+    form->addRow(tr("Updates:"), m_updates);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -77,7 +84,7 @@ PreferencesDialog::PreferencesDialog(const Preferences& p, QWidget* parent)
 
 Preferences PreferencesDialog::preferences() const
 {
-    return {m_language->currentData().toString(), m_recovery->value(), m_backup->isChecked(), m_undo->value()};
+    return {m_language->currentData().toString(), m_recovery->value(), m_backup->isChecked(), m_undo->value(), m_updates->isChecked()};
 }
 
 } // namespace loom::ui

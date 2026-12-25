@@ -65,6 +65,10 @@ Bu kılavuz dokuma ve halı işlevlerini kısaca anlatır. Komutlar `Menü > Kom
 - `Görüntü > Deseni Yeniden Boyutlandır…` içindeki **Yumuşak kenarlar, renkleri korur** yöntemi yeni renk üretmeden büyütür.
 - `Dönüşüm > Kaleydoskop…` seçimin bir dilimini ortanın çevresinde aynalar.
 
+## Yeni sürümler
+
+LoomPixel günde bir kez, açılırken yeni sürüm olup olmadığına bakar. `Yardım > Güncellemeleri Denetle…` ile istediğiniz zaman da bakabilirsiniz. Siz onaylayınca yeni sürümü indirir, program kapanınca kurar ve yeniden açar. Günlük aramayı `Düzen > Tercihler…` içinde kapatabilirsiniz.
+
 ## Bir sorun olursa
 
 `Yardım > Günlükleri Tek Dosyaya Kaydet…` şimdiki, önceki ve en son çöken oturumun günlüklerini tek bir metin dosyasında toplar. Dosyada açtığınız dosyaların adları geçebilir; desenlerin kendisi içinde yoktur.

@@ -36,3 +36,10 @@ Prerequisites and packaging are described in [docs/BUILDING.md](docs/BUILDING.md
 - [Adding features](docs/EXTENDING.md) and [plugins](docs/PLUGINS.md)
 - [Building and packaging](docs/BUILDING.md)
 - [Coding standards](docs/CODING_STANDARDS.md)
+
+## Licence
+
+The source code is published for reading only: it may not be changed, reused or published
+elsewhere. The packages of the [releases](https://github.com/AtnNaz/loompixel/releases)
+may be installed and used, also for commercial work. The terms are in
+[LICENSE.txt](LICENSE.txt).

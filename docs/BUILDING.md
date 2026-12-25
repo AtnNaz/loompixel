@@ -89,3 +89,18 @@ scripts/symbolize.py loompixel.crash.log LoomPixel.map
 
 names the functions. The artifact is deleted after some time, so keep the map of a version
 that is given to somebody.
+
+## Publishing a version
+
+Installed programs ask GitHub for the latest release of this repository. They take the
+package named `LoomPixel-<version>-windows-x64.msi`, `-macos-arm64.dmg` or
+`-macos-x86_64.dmg`, and only with the checksum that GitHub gives for it.
+
+1. Set the version in `CMakeLists.txt`, describe it in `CHANGELOG.md`, commit and push.
+2. For macOS and Linux packages, start the CI workflow by hand: `gh workflow run ci.yml`.
+   A push builds only the one for Windows.
+3. `./scripts/publish-release.sh` shows what would be published from that commit, and with
+   `--publish` it does so.
+
+Drafts and pre-releases are not offered to users. CI has the new package installed over an
+older one on Windows; `scripts/test-update-macos.sh` does the same on a Mac.

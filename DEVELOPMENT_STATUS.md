@@ -1,12 +1,12 @@
 # Development status
 
-Version 0.4.0, 25 December 2026. Windows x64 is the primary platform.
+Version 0.5.0, 25 December 2026. Windows x64 is the primary platform.
 
 ## Platforms
 
 | Platform | State |
 |---|---|
-| Windows x64 | Built with MSVC 2022 and Qt 6.8.3 on GitHub's Windows Server 2022 runner. All tests pass there. The MSI is installed, started with Direct3D 11 (software device) and uninstalled on every push. On a real laptop the tests of 0.3.0 were run once: 448 of 452 passed, and the causes of the other four were fixed in 0.3.1. The windows added since have been looked at on macOS only |
+| Windows x64 | Built with MSVC 2022 and Qt 6.8.3 on GitHub's Windows Server 2022 runner. All tests pass there. The MSI is installed, started with Direct3D 11 (software device), brought up to date from an older one and uninstalled on every push. On a real laptop the tests of 0.3.0 were run once: 448 of 452 passed, and the causes of the other four were fixed in 0.3.1. The windows added since have been looked at on macOS only |
 | macOS ARM64 | Built with Qt 6.12.1 on macOS 27. All tests pass. Runs with Metal; the DMG builds |
 | macOS Intel | CI job defined, never run |
 | Linux x86_64 | CI job, DEB and RPM defined, never run. No AppImage |
@@ -31,6 +31,7 @@ Version 0.4.0, 25 December 2026. Windows x64 is the primary platform.
   whole design. A crash writes its cause to the log; one command collects all logs
 - Projects are saved in the background with backups and recovery. PNG, JPEG, BMP and TIFF in
   and out. English and Turkish
+- New versions are found on GitHub, downloaded, checked and installed on Windows and macOS
 
 **Weaving** (details in [docs/JACQUARD.md](docs/JACQUARD.md))
 
@@ -65,11 +66,15 @@ heights and mixed pile.
   not be reached.
 - RGB profiles of images are converted to sRGB; those of grey and CMYK images are ignored,
   as is the profile of the screen. 16-bit images are reduced to 8 bits per channel.
-- No code signing: Windows SmartScreen and macOS Gatekeeper will warn.
+- No code signing: Windows SmartScreen and macOS Gatekeeper will warn. An update is trusted
+  because it comes from the GitHub account of the project over HTTPS and has the checksum
+  that GitHub gives; there is no signature of its own.
+- Updating was not tried on a real Windows computer, where Windows asks for permission to
+  install.
 
 ## Checked, and how
 
-558 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
+559 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
 themselves with simulated mouse and keyboard. Weaving functions have examples that were
 worked out by hand in `tests/unit` (Compound, Harness, FloatRepair, Pile, Yarn, PlannedCloth,
 WifReader). Damaged and hostile files are part of the tests. All tests also pass under the

@@ -65,6 +65,10 @@ Pile height, yarn in the back, counts and prices are entered in the panel of `Pr
 - In `Image > Resize Design…` the method **Smooth outlines, keeps the colours** enlarges without new colours.
 - `Transform > Kaleidoscope…` mirrors a sector of the selection around its middle.
 
+## New versions
+
+LoomPixel looks for a new version once a day when it starts, and whenever you choose `Help > Check for Updates…`. When you agree, it downloads the new version, installs it when the program closes and starts again. The daily search can be turned off in `Edit > Preferences…`.
+
 ## If something goes wrong
 
 `Help > Save Logs in One File…` collects the logs of this session, the one before and the last one that crashed in a single text file. It may contain the names of files you opened, but never the designs themselves.

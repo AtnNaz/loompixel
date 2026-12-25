@@ -4,6 +4,7 @@
 #include "ui/MainWindow.h"
 #include "ui/PreferencesDialog.h"
 #include "ui/Translation.h"
+#include "ui/features/Updates.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -90,6 +91,8 @@ int main(int argc, char* argv[])
         window.activateWindow();
         window.openPaths(paths);
     });
+    if (!alone)
+        loom::ui::checkForUpdatesAtStart(window);
     const int code = QApplication::exec();
     loom::log::info("app", "exit");
     return code;

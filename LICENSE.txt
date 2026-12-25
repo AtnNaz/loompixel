@@ -1,9 +1,40 @@
-LoomPixel
-Copyright (c) 2026 the LoomPixel authors. All rights reserved.
+LoomPixel Licence
+Copyright (c) 2026 AtnNaz. All rights reserved.
 
-No licence to copy, modify or redistribute this software has been granted yet.
+The source code of LoomPixel is published so that it can be read. It is not open
+source software.
+
+1. You may
+   - read the source code;
+   - download, install and use the unmodified LoomPixel packages that the copyright
+     holder publishes, also for commercial work. Designs, reports and other files that
+     you make with LoomPixel are yours.
+
+2. Without prior written permission of the copyright holder you may not
+   - change the software or its source code, or make works based on it;
+   - publish, copy for others, distribute, sell, rent or sublicense the software or its
+     source code, whole or in part, changed or not;
+   - use its source code, whole or in part, in other software;
+   - remove or change this licence or the copyright notices.
+
+3. The terms of GitHub allow its users to view and fork a public repository on GitHub.
+   This licence grants nothing beyond that. A fork gives no right to change, use or
+   publish the software elsewhere.
+
+4. Nothing here limits rights that the law gives you and that cannot be excluded, or
+   the rights that the licences of the components below give you in those components.
+   In particular, you may replace the Qt libraries by a changed version of them, and
+   reverse engineer LoomPixel as far as is needed to debug such changes.
+
+5. The permission in section 1 ends if you break this licence.
+
+6. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. AS FAR AS THE LAW
+   ALLOWS, THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY DAMAGE THAT ARISES FROM ITS USE,
+   INCLUDING WASTED MATERIAL, FAULTY CLOTH AND LOST PRODUCTION. CHECK EVERY DESIGN
+   BEFORE IT IS WOVEN.
 
 LoomPixel uses these third-party components under their own licences:
 
-  Qt 6      GNU LGPL version 3        https://www.qt.io/licensing
-  libtiff   libtiff licence (BSD-like) https://libtiff.gitlab.io/libtiff/
+  Qt 6      GNU LGPL version 3           https://www.qt.io/licensing
+  OpenCV    Apache License 2.0           https://opencv.org/license/
+  libtiff   libtiff licence (BSD-like)   https://libtiff.gitlab.io/libtiff/

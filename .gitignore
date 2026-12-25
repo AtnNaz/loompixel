@@ -5,3 +5,5 @@ CMakeUserPresets.json
 compile_commands.json
 .cache/
 *.user
+__pycache__/
+aqtinstall.log

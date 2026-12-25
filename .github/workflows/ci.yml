@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -68,10 +67,15 @@ jobs:
         with:
           path: ~\AppData\Local\vcpkg\archives
           key: vcpkg-windows-${{ hashFiles('vcpkg.json') }}
-      - name: Install the MSI and start the program
+      - name: Install, start, update and uninstall the program
         if: success() || failure()
         shell: pwsh
-        run: ./scripts/test-windows-package.ps1 -Msi (Get-ChildItem dist/*.msi).FullName
+        run: |
+          # The same program as a package of an old version, to update from.
+          cpack --config build/ci/CPackConfig.cmake -D CPACK_PACKAGE_VERSION=0.0.1 -B build/older
+          if ($LASTEXITCODE -ne 0) { throw "The older package could not be made" }
+          ./scripts/test-windows-package.ps1 -Msi (Get-ChildItem dist/*.msi).FullName `
+            -Older (Get-ChildItem build/older/*.msi).FullName -Helper build/ci/tests/loom_update_helper.exe
       - uses: actions/upload-artifact@v4
         # Also when a test fails: the run is marked as failed, but the package can be
         # examined.
@@ -99,9 +103,9 @@ jobs:
 
   macos:
     name: macOS ${{ matrix.arch }}
-    # Windows comes first and runs every time. These runners cost extra on private
-    # repositories, so they run on request and for releases.
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    # Windows comes first and runs every time. The others run on request, as before a
+    # release.
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -135,7 +139,7 @@ jobs:
 
   linux:
     name: Linux x86_64
-    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

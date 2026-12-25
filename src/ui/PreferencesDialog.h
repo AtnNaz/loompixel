@@ -15,6 +15,7 @@ struct Preferences {
     int recoveryMinutes = 2;                     ///< 0: no recovery copies
     bool keepBackup = true;                      ///< keep the previous version when saving
     int undoMegabytes = 512;                     ///< per design, for designs opened later
+    bool checkForUpdates = true;                 ///< once a day, at the start
 
     [[nodiscard]] static Preferences load();
     void save() const;
@@ -32,6 +33,7 @@ private:
     QSpinBox* m_recovery;
     QCheckBox* m_backup;
     QSpinBox* m_undo;
+    QCheckBox* m_updates;
 };
 
 } // namespace loom::ui

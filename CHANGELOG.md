@@ -1,5 +1,13 @@
 # Changes
 
+## 0.5.0 – 25 December 2026
+
+- LoomPixel finds new versions on GitHub, once a day at the start or with
+  `Help > Check for Updates…`. It downloads one when you agree, compares its checksum,
+  installs it when the program closes and starts again. On Linux it opens the page of the
+  release. The daily search can be turned off in the preferences
+- New licence: the source code may be read, but not changed or published
+
 ## 0.4.0 – 25 December 2026
 
 **Weaving**

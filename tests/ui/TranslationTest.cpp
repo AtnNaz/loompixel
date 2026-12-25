@@ -100,7 +100,7 @@ private Q_SLOTS:
             auto* window = m_window->findChild<HelpWindow*>();
             QVERIFY(window);
             auto* list = window->findChild<QListWidget*>(u"helpChapters"_s);
-            QCOMPARE(list->count(), 12);
+            QCOMPARE(list->count(), 13);
             const auto* bar = window->findChild<QTextBrowser*>(u"helpText"_s)->verticalScrollBar();
             list->setCurrentRow(5);
             QVERIFY(bar->value() > 0);

@@ -30,7 +30,7 @@ if(NOT TIFF_FOUND)
 endif()
 add_executable(loom_integration_tests ${integration_sources})
 target_link_libraries(loom_integration_tests PRIVATE
-    loom_options loom::application loom::fileio loom::gpu Qt6::GuiPrivate GTest::gtest)
+    loom_options loom::application loom::fileio loom::gpu Qt6::GuiPrivate Qt6::Network GTest::gtest)
 foreach(module IN ITEMS database motifs macros reports plugins color_operations image_processing colorways
         textile textile_files production simulation)
     if(TARGET loom_${module})
@@ -49,6 +49,11 @@ target_link_libraries(loom_crash_helper PRIVATE loom_options loom::application)
 add_dependencies(loom_integration_tests loom_crash_helper)
 target_compile_definitions(loom_integration_tests PRIVATE LOOM_CRASH_HELPER="$<TARGET_FILE:loom_crash_helper>")
 
+# Installs a package over a program, for scripts/test-update-macos.sh and
+# scripts/test-windows-package.ps1.
+add_executable(loom_update_helper integration/helper/Update.cpp)
+target_link_libraries(loom_update_helper PRIVATE loom_options loom::application)
+
 if(LOOM_WITH_LIBTIFF AND TIFF_FOUND)
     target_link_libraries(loom_integration_tests PRIVATE TIFF::TIFF)
 endif()
@@ -62,8 +67,9 @@ foreach(source IN LISTS ui_test_sources)
     set(target "loom_ui_${name}")
     add_executable(${target} ${source} ui/UiTest.h)
     set_target_properties(${target} PROPERTIES AUTOMOC ON)
-    target_link_libraries(${target} PRIVATE loom_options loom::ui Qt6::Test)
+    target_link_libraries(${target} PRIVATE loom_options loom::ui Qt6::Network Qt6::Test)
     target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_definitions(${target} PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
     add_test(NAME ui.${name} COMMAND ${target})
     list(APPEND ui_tests ui.${name})
 endforeach()

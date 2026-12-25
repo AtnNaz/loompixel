@@ -96,7 +96,12 @@ loom_add_module(application QT
         application/OperationRunner.cpp application/OperationRunner.h
         application/Recovery.cpp application/Recovery.h
         application/SingleInstance.cpp application/SingleInstance.h
+        application/Updates.cpp application/Updates.h
     DEPENDS loom::fileio loom::operations loom::tools Qt6::Core Qt6::Gui Qt6::Concurrent Qt6::Network)
+qt_add_resources(loom_application "loom_update"
+    PREFIX "/loompixel"
+    BASE "${PROJECT_SOURCE_DIR}/assets"
+    FILES "${PROJECT_SOURCE_DIR}/assets/update/install-macos.sh" "${PROJECT_SOURCE_DIR}/assets/update/install-windows.ps1")
 
 # Feature modules. Each directory that has a CMakeLists.txt adds the library
 # loom_<directory>, and the user interface links all of them.
