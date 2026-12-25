@@ -67,7 +67,7 @@ heights and mixed pile.
 
 ## Checked, and how
 
-555 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
+556 tests: the engine without Qt, files and exports, GPU against CPU, and the windows
 themselves with simulated mouse and keyboard. Weaving functions have examples that were
 worked out by hand in `tests/unit` (Compound, Harness, FloatRepair, Pile, Yarn, PlannedCloth,
 WifReader). Damaged and hostile files are part of the tests. All tests also pass under the
