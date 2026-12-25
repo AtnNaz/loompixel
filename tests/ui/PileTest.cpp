@@ -159,12 +159,12 @@ private Q_SLOTS:
             choose("pileYarn", child<QComboBox>(dialog, "pileYarn0")->findData(QString::fromStdString(toHex(kWhite))));
             choose("pileFrame", 0);
             QTRY_VERIFY(!says(dialog, u"most similar"_s));
-            QTest::qWait(250);
             const auto shot = [&](int index) {
                 look->setCurrentIndex(index);
                 return view->viewport()->grab().toImage();
             };
-            QVERIFY(shot(0) != shot(1));
+            // The same until the new yarn of red has been calculated: all pile was blue.
+            QTRY_VERIFY(shot(0) != shot(1));
             QVERIFY(shot(2) != shot(0));
             accept(dialog);
         });
