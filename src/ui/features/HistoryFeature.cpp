@@ -41,7 +41,7 @@ public:
         if (!history() || !index.isValid() || index.row() >= rowCount())
             return {};
         const auto position = static_cast<std::size_t>(index.row());
-        const bool isSaved = !m_session->path().isEmpty() && history()->stateAt(position) == m_session->document().savedState();
+        const bool isSaved = !m_session->filePath().isEmpty() && history()->stateAt(position) == m_session->document().savedState();
         switch (role) {
         case Qt::DisplayRole: {
             const QString name = position == 0 ? text("Beginning") : engineText(history()->name(position - 1));

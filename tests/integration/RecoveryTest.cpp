@@ -171,15 +171,24 @@ TEST(SingleInstance, HandsFilesToTheRunningOne)
     QStringList received;
     QObject::connect(&first, &SingleInstance::received, [&](const QStringList& paths) { received = paths; });
 
+    // Many times, as the answer may come at any moment.
+    constexpr int kTimes = 40;
+    int count = 0;
+    QObject::connect(&first, &SingleInstance::received, [&](const QStringList&) { ++count; });
     std::atomic<int> sent{-1};
-    const std::unique_ptr<QThread> thread(
-        QThread::create([&] { sent = SingleInstance(name).sendToRunning({u"/a/çiçek.loompixel"_s, u"/b.png"_s}) ? 1 : 0; }));
+    const std::unique_ptr<QThread> thread(QThread::create([&] {
+        int succeeded = 0;
+        for (int i = 0; i < kTimes; ++i)
+            succeeded += SingleInstance(name).sendToRunning({u"/a/çiçek.loompixel"_s, u"/b.png"_s}) ? 1 : 0;
+        sent = succeeded;
+    }));
     thread->start();
     QElapsedTimer timer;
     timer.start();
-    while (sent < 0 && timer.elapsed() < 10000)
+    while (sent < 0 && timer.elapsed() < 20000)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
     thread->wait();
-    EXPECT_EQ(sent, 1);
+    EXPECT_EQ(sent, kTimes);
+    EXPECT_EQ(count, kTimes);
     EXPECT_EQ(received, (QStringList{u"/a/çiçek.loompixel"_s, u"/b.png"_s}));
 }

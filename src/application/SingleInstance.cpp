@@ -41,10 +41,14 @@ bool SingleInstance::sendToRunning(const QStringList& paths)
     stream.setVersion(QDataStream::Qt_6_0);
     stream << kMagic << paths;
     socket.write(message);
-    if (!socket.waitForBytesWritten(kTimeoutMs))
+    // The other side answers and hangs up at once. If it was quick, the answer is here
+    // already and the socket is closed; then waiting for either fails.
+    if (!socket.waitForBytesWritten(kTimeoutMs) && socket.bytesAvailable() == 0)
         return false;
+    if (socket.bytesAvailable() == 0)
+        (void)socket.waitForReadyRead(kAnswerTimeoutMs);
     // The answer proves that the other side is alive and has understood.
-    return socket.waitForReadyRead(kAnswerTimeoutMs) && socket.readAll() == "ok";
+    return socket.readAll() == "ok";
 }
 
 bool SingleInstance::claim(const QStringList& paths)
