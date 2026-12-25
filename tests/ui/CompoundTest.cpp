@@ -287,7 +287,8 @@ private Q_SLOTS:
         action("textile.repairFloats")->trigger();
         QTRY_VERIFY(!data().bindings.empty());
         const TextileData repaired = data();
-        withNextDialog([](QDialog& dialog) {
+        bool closed = false;
+        withNextDialog([&closed](QDialog& dialog) {
             auto* ok = dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
             auto* floats = dialog.findChild<QTreeWidget*>(u"repairFloats"_s);
             auto* all = dialog.findChild<QCheckBox*>(u"repairAll"_s);
@@ -312,10 +313,11 @@ private Q_SLOTS:
                     QCOMPARE(floats->topLevelItem(row)->checkState(0), Qt::Checked);
             }
             dialog.reject();
+            closed = true;
         });
         action("textile.repairFloats")->trigger();
-        QTest::qWait(50);
-        QTRY_VERIFY(!QApplication::activeModalWidget());
+        // It opens when the plan has been calculated, which may take a while.
+        QTRY_VERIFY(closed && !QApplication::activeModalWidget());
         QCOMPARE(data(), repaired);
         for (const BindingPoint& point : data().bindings)
             QVERIFY(point.end >= 40);

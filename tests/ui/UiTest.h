@@ -20,6 +20,13 @@
 #include <functional>
 #include <memory>
 
+// Qt waits five seconds, which is not enough where several tests share a slow
+// computer. It only takes longer when a test fails.
+#undef QTRY_VERIFY
+#define QTRY_VERIFY(expression) QTRY_VERIFY_WITH_TIMEOUT(expression, 30000)
+#undef QTRY_COMPARE
+#define QTRY_COMPARE(computed, expected) QTRY_COMPARE_WITH_TIMEOUT(computed, expected, 30000)
+
 namespace loom::test {
 
 inline constexpr Rgba8 kInk{200, 10, 20, 255};

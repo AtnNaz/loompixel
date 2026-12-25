@@ -41,7 +41,7 @@ private Q_SLOTS:
         action("simulation.show")->trigger();
         auto* window = m_window->findChild<SimulationWindow*>();
         QVERIFY(window);
-        QTRY_VERIFY_WITH_TIMEOUT(window->view().isComplete(), 30000);
+        QTRY_VERIFY(window->view().isComplete());
     }
 
     void theClothCanBeWoven()

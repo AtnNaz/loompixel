@@ -468,13 +468,15 @@ private Q_SLOTS:
         whenDialogOpens<RepeatFitDialog>([](RepeatFitDialog& dialog) { dialog.accept(); });
         action("textile.fitRepeat")->trigger();
         QTRY_COMPARE(document().size(), (Size{96, 96}));
-        whenDialogOpens<RepeatFitDialog>([](RepeatFitDialog& dialog) {
+        bool closed = false;
+        whenDialogOpens<RepeatFitDialog>([&closed](RepeatFitDialog& dialog) {
             QVERIFY(dialog.findChildren<QRadioButton*>().isEmpty());
             QVERIFY(dialog.findChild<QLabel*>(u"repeatFitSummary"_s)->text().contains(u"96 ends of the design hold"_s));
             dialog.reject();
+            closed = true;
         });
         action("textile.fitRepeat")->trigger();
-        QTRY_VERIFY(!QApplication::activeModalWidget());
+        QTRY_VERIFY(closed && !QApplication::activeModalWidget());
     }
 
     void machineProfilesAreShared()
