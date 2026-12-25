@@ -75,3 +75,17 @@ use the plugin.
   graphics driver.
 - `LOOM_REQUIRE_GPU=1` makes the GPU tests fail instead of skip when there is no
   graphics device.
+
+## Reading a crash report
+
+After a crash the log folder (`%LOCALAPPDATA%\LoomPixel\LoomPixel\logs` on Windows) holds
+`loompixel.crash.log` from the next start on. It ends with the cause and the chain of calls
+as addresses, such as `LoomPixel.exe+0x33440`. Every Windows run of the CI keeps the list of
+functions of that very build as the artifact `LoomPixel-windows-x64-map`; with it
+
+```sh
+scripts/symbolize.py loompixel.crash.log LoomPixel.map
+```
+
+names the functions. The artifact is deleted after some time, so keep the map of a version
+that is given to somebody.
