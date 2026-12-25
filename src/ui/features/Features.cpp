@@ -6,6 +6,7 @@ void installFeatures(FeatureHost& host)
 {
     installLayersFeature(host);
     installHistoryFeature(host);
+    installOverviewFeature(host);
     installSelectionFeature(host);
     installTransformFeature(host);
     installDrawingFeature(host);

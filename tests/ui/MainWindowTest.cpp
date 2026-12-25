@@ -7,6 +7,7 @@
 #include "ui/DesignPanel.h"
 #include "ui/MainWindow.h"
 #include "ui/ShortcutDialog.h"
+#include "ui/features/OverviewPanel.h"
 
 #include <QFileDialog>
 #include <QLineEdit>
@@ -133,6 +134,37 @@ private Q_SLOTS:
         QCOMPARE(list->model()->rowCount(), 2);
         m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Other"_s, QString());
         QCOMPARE(list->model()->rowCount(), 1);
+    }
+
+    void overviewShowsAndMovesTheView()
+    {
+        auto* dock = m_window->findChild<QDockWidget*>(u"panel.overview"_s);
+        QVERIFY(dock);
+        dock->show();
+        dock->raise();
+        auto* overview = m_window->findChild<OverviewPanel*>();
+        QVERIFY(overview);
+        QTRY_VERIFY(!overview->picture().isNull());
+        drag({10, 80}, {60, 80});
+        const auto colorAt = [overview](int x, int y) {
+            const QImage image = overview->picture();
+            return image.pixelColor(x * image.width() / 100, y * image.height() / 100);
+        };
+        QTRY_VERIFY(colorAt(30, 80).green() < 160);
+        QCOMPARE(colorAt(30, 20), QColor(Qt::white));
+
+        viewport().setZoom(32.0);
+        const QRectF whole = overview->designRect();
+        QVERIFY(overview->frame().width() < whole.width());
+        const QPoint target = (whole.topLeft() + QPointF(0.75 * whole.width(), 0.25 * whole.height())).toPoint();
+        QTest::mouseClick(overview, Qt::LeftButton, {}, target);
+        QVERIFY(overview->frame().contains(target));
+        const Rect seen = viewport().view().visibleRect();
+        QVERIFY(std::abs(seen.x + seen.width / 2 - 75) <= 3);
+        QVERIFY(std::abs(seen.y + seen.height / 2 - 25) <= 3);
+
+        m_window->addDocument(DocumentState::create({10, 40}, kBlack), u"Other"_s, QString());
+        QTRY_COMPARE(overview->picture().size(), QSize(10, 40));
     }
 
     void logsAreSavedInOneFile()

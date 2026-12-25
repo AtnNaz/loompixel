@@ -2926,5 +2926,8 @@
  "History": "Geçmiş",
  "Beginning": "Başlangıç",
  "%1 (saved)": "%1 (kaydedildi)",
- "Click a step to go back or forward to it.": "O ana gitmek için bir adıma tıklayın."
+ "Click a step to go back or forward to it.": "O ana gitmek için bir adıma tıklayın.",
+ "Overview": "Genel Bakış",
+ "Click or drag to move the view there. Turn the wheel to zoom.": "Görünümü oraya taşımak için tıklayın veya sürükleyin. Yakınlaştırmak için tekerleği çevirin.",
+ "The design is empty.": "Desen boş."
 }

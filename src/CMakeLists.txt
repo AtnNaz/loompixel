@@ -48,13 +48,14 @@ loom_add_module(tools
 loom_add_module(rendering
     SOURCES
         rendering/Compositor.cpp rendering/Compositor.h
+        rendering/SmallPicture.cpp rendering/SmallPicture.h
         rendering/SelectionOutline.cpp rendering/SelectionOutline.h
         rendering/SoftwareRenderer.cpp rendering/SoftwareRenderer.h
         rendering/TilePyramid.cpp rendering/TilePyramid.h
         rendering/ViewStyle.h
         rendering/ViewTransform.cpp rendering/ViewTransform.h
         rendering/VisibleTiles.cpp rendering/VisibleTiles.h
-    DEPENDS loom::document)
+    DEPENDS loom::document loom::operations)
 
 # Qt modules.
 loom_add_module(gpu QT

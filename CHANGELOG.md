@@ -30,6 +30,7 @@
 **Other**
 
 - History panel (`Window > History`): one click goes back or forward to any step
+- Overview panel (`Window > Overview`): the whole design with the part that is visible
 - Images with a colour profile such as Adobe RGB, as scanners write them, are converted, so
   that their colours are right
 - If the program crashes, the cause and the chain of calls are written to its log, which

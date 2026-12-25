@@ -8,6 +8,7 @@ class FeatureHost;
 // order, which is also the order of menu entries.
 void installLayersFeature(FeatureHost& host);
 void installHistoryFeature(FeatureHost& host);
+void installOverviewFeature(FeatureHost& host);
 void installSelectionFeature(FeatureHost& host);
 void installTransformFeature(FeatureHost& host);
 void installDrawingFeature(FeatureHost& host);

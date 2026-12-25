@@ -1,6 +1,7 @@
 #include "TestImages.h"
 #include "document/Document.h"
 #include "rendering/Compositor.h"
+#include "rendering/SmallPicture.h"
 #include "rendering/SoftwareRenderer.h"
 #include "rendering/TilePyramid.h"
 #include "rendering/ViewTransform.h"
@@ -338,4 +339,29 @@ TEST(SoftwareRenderer, PartialRedrawEqualsFullRedraw)
         renderViewport(pyramid, view, layout, style, view.deviceRegion(dirty), frame.data(), 400);
         EXPECT_TRUE(frame == renderFrame(document.state(), view, style)) << "zoom " << zoom;
     }
+}
+
+TEST(SmallPicture, IsTheMeanOfEveryArea)
+{
+    // Columns alternate between black and white; one quarter is transparent.
+    DocumentState state = DocumentState::create({8, 4}, kWhite);
+    for (int y = 0; y < 4; ++y) {
+        for (int x = 0; x < 8; ++x)
+            state.layers[0].pixels.setPixel(x, y, x < 2 && y < 2 ? kTransparent : x % 2 == 0 ? kBlack : kWhite);
+    }
+    const PixelImage small = smallPicture(state, {4, 100}).value();
+    ASSERT_EQ(small.size, (Size{4, 2}));
+    EXPECT_EQ(small.row(0)[0].a, 0);
+    EXPECT_EQ(small.row(0)[1], (Rgba8{128, 128, 128, 255}));
+    EXPECT_EQ(small.row(1)[0], (Rgba8{128, 128, 128, 255}));
+
+    // Transparent parts take away from the opacity, not from the colour.
+    const PixelImage tiny = smallPicture(state, {1, 1}).value();
+    EXPECT_EQ(tiny.row(0)[0], (Rgba8{128, 128, 128, 223}));
+
+    // What fits stays as it is; sizes that do not divide lose nothing.
+    EXPECT_EQ(smallPicture(state, {50, 50}).value().size, (Size{8, 4}));
+    EXPECT_EQ(smallPicture(DocumentState::create({1000, 7}, kBlack), {333, 333}).value().row(1)[332], kBlack);
+    EXPECT_FALSE(smallPicture(state, {0, 5}).ok());
+    EXPECT_EQ(smallPicture(state, {4, 4}, {{}, [] { return true; }}).error().code, ErrorCode::Cancelled);
 }
