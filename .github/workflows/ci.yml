@@ -177,6 +177,8 @@ jobs:
           cpack --config build/ci/CPackConfig.cmake -B dist
           cmake --preset ci -DLOOM_LINUX_BUNDLE_QT=OFF
           cmake --build --preset ci
+          # Only SQLite is used, and some of the others need libraries that do not exist here.
+          find "$QT_ROOT_DIR/plugins/sqldrivers" -name '*.so' ! -name libqsqlite.so -delete
           ./packaging/linux/build-appimage.sh build/ci dist
       - name: Start the packaged program
         run: |
