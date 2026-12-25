@@ -493,6 +493,18 @@ bool Document::redo()
     return true;
 }
 
+bool Document::goToStep(std::size_t position)
+{
+    if (position > m_history.count() || !canChange())
+        return false;
+    while (m_history.position() != position) {
+        // An observer may refuse further changes, for example by starting an edit.
+        if (!(m_history.position() > position ? undo() : redo()))
+            return false;
+    }
+    return true;
+}
+
 void Document::markSaved(UndoStack::StateId state)
 {
     m_savedState = state;

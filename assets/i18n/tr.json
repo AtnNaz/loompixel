@@ -2922,5 +2922,9 @@
  "&Save Logs in One File…": "Günlükleri Tek Dosyaya &Kaydet…",
  "Save Logs": "Günlükleri Kaydet",
  "The logs could not be saved.": "Günlükler kaydedilemedi.",
- "Text (*.txt)": "Metin (*.txt)"
+ "Text (*.txt)": "Metin (*.txt)",
+ "History": "Geçmiş",
+ "Beginning": "Başlangıç",
+ "%1 (saved)": "%1 (kaydedildi)",
+ "Click a step to go back or forward to it.": "O ana gitmek için bir adıma tıklayın."
 }

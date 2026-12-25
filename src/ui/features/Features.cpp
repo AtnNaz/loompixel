@@ -5,6 +5,7 @@ namespace loom::ui {
 void installFeatures(FeatureHost& host)
 {
     installLayersFeature(host);
+    installHistoryFeature(host);
     installSelectionFeature(host);
     installTransformFeature(host);
     installDrawingFeature(host);

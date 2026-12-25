@@ -137,8 +137,13 @@ public:
     [[nodiscard]] std::string redoName() const { return m_history.redoName(); }
     bool undo();
     bool redo();
+    /// The steps that can be undone and redone, for a list of them.
+    [[nodiscard]] const UndoStack& history() const { return m_history; }
+    /// Undoes or redoes until so many steps of history() are applied.
+    bool goToStep(std::size_t position);
 
     [[nodiscard]] UndoStack::StateId stateId() const { return m_history.currentState(); }
+    [[nodiscard]] UndoStack::StateId savedState() const { return m_savedState; }
     [[nodiscard]] bool isModified() const { return m_history.currentState() != m_savedState; }
     /// Records that the given state is what is on disk. Pass the stateId() that
     /// was current when the snapshot was taken: later edits stay "modified".

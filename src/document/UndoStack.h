@@ -54,6 +54,11 @@ public:
     [[nodiscard]] StateId currentState() const;
 
     [[nodiscard]] std::size_t count() const { return m_entries.size(); }
+    /// How many of them are applied now.
+    [[nodiscard]] std::size_t position() const { return m_position; }
+    [[nodiscard]] const std::string& name(std::size_t index) const { return m_entries[index].command->name(); }
+    /// The state after so many commands; 0 is the oldest that can be reached.
+    [[nodiscard]] StateId stateAt(std::size_t position) const { return position == 0 ? m_baseState : m_entries[position - 1].stateAfter; }
     [[nodiscard]] std::size_t memoryCost() const { return m_cost; }
 
 private:

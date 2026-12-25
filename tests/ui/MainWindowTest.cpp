@@ -10,8 +10,10 @@
 
 #include <QFileDialog>
 #include <QLineEdit>
+#include <QListView>
 #include <QApplication>
 #include <QDialogButtonBox>
+#include <QDockWidget>
 #include <QDoubleSpinBox>
 #include <QKeySequenceEdit>
 #include <QMessageBox>
@@ -100,6 +102,37 @@ private Q_SLOTS:
         QVERIFY(std::abs(viewport().view().origin().x - before.x - 30 * scale) <= 1.0);
         QVERIFY(std::abs(viewport().view().origin().y - before.y + 10 * scale) <= 1.0);
         QVERIFY(!document().isModified());
+    }
+
+    void historyGoesBackAndForward()
+    {
+        auto* dock = m_window->findChild<QDockWidget*>(u"panel.history"_s);
+        QVERIFY(dock);
+        dock->show();
+        dock->raise();
+        auto* list = m_window->findChild<QListView*>(u"historyList"_s);
+        QVERIFY(list);
+        QTRY_VERIFY(list->isVisible());
+        QCOMPARE(list->model()->rowCount(), 1);
+        for (const int y : {10, 20, 30})
+            drag({10, y}, {30, y});
+        QCOMPARE(list->model()->rowCount(), 4);
+        QCOMPARE(list->currentIndex().row(), 3);
+        const auto clickRow = [list](int row) {
+            QTest::mouseClick(list->viewport(), Qt::LeftButton, {}, list->visualRect(list->model()->index(row, 0)).center());
+        };
+        clickRow(1);
+        QCOMPARE(pixel(20, 10), kInk);
+        QCOMPARE(pixel(20, 20), kWhite);
+        QCOMPARE(pixel(20, 30), kWhite);
+        clickRow(3);
+        QCOMPARE(pixel(20, 30), kInk);
+        clickRow(0);
+        QCOMPARE(pixel(20, 10), kWhite);
+        drag({10, 40}, {30, 40}); // what was undone is gone
+        QCOMPARE(list->model()->rowCount(), 2);
+        m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Other"_s, QString());
+        QCOMPARE(list->model()->rowCount(), 1);
     }
 
     void logsAreSavedInOneFile()

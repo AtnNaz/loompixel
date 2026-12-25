@@ -7,6 +7,7 @@ class FeatureHost;
 // One function per file in this directory. installFeatures() calls them in this
 // order, which is also the order of menu entries.
 void installLayersFeature(FeatureHost& host);
+void installHistoryFeature(FeatureHost& host);
 void installSelectionFeature(FeatureHost& host);
 void installTransformFeature(FeatureHost& host);
 void installDrawingFeature(FeatureHost& host);

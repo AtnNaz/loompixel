@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include <vector>
 
 using namespace loom;
@@ -26,6 +28,36 @@ bool drawLine(Document& document, int y, Rgba8 color)
 Rgba8 pixel(const Document& document, int x, int y) { return document.activeLayer()->pixels.pixel(x, y); }
 
 } // namespace
+
+TEST(Document, GoesToAnyStep)
+{
+    Document document(DocumentState::create({4, 4}, kWhite));
+    const auto width = [&] { return document.state().properties.pixelsPerInchX; };
+    for (const double density : {10.0, 20.0, 30.0}) {
+        DesignProperties properties = document.state().properties;
+        properties.pixelsPerInchX = density;
+        ASSERT_TRUE(document.setProperties(properties, "Density " + std::to_string(static_cast<int>(density))));
+    }
+    document.markSaved(document.stateId());
+    const UndoStack& history = document.history();
+    ASSERT_EQ(history.count(), 3U);
+    EXPECT_EQ(history.name(1), "Density 20");
+    EXPECT_EQ(history.stateAt(3), document.savedState());
+
+    EXPECT_TRUE(document.goToStep(1));
+    EXPECT_EQ(width(), 10.0);
+    EXPECT_TRUE(document.isModified());
+    EXPECT_TRUE(document.goToStep(3));
+    EXPECT_EQ(width(), 30.0);
+    EXPECT_FALSE(document.isModified());
+    EXPECT_TRUE(document.goToStep(0));
+    EXPECT_EQ(width(), DesignProperties{}.pixelsPerInchX);
+    EXPECT_TRUE(document.goToStep(0));
+    EXPECT_FALSE(document.goToStep(4));
+    document.setLocked(true);
+    EXPECT_FALSE(document.goToStep(2));
+    EXPECT_EQ(history.position(), 0U);
+}
 
 TEST(Document, UndoAndRedoRestorePixelsExactly)
 {
