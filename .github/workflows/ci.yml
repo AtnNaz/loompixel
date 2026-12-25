@@ -80,7 +80,7 @@ jobs:
           cpack --config build/ci/CPackConfig.cmake -D CPACK_PACKAGE_VERSION=0.0.1 -B build/older
           if ($LASTEXITCODE -ne 0) { throw "The older package could not be made" }
           ./scripts/test-windows-package.ps1 -Msi (Get-ChildItem dist/*.msi).FullName `
-            -Older (Get-ChildItem build/older/*.msi).FullName -Helper build/ci/tests/loom_update_helper.exe
+            -Older (Get-ChildItem build/older/*.msi).FullName -Helper build/ci/loom_update_helper.exe
       - uses: actions/upload-artifact@v4
         # Also when a test fails: the run is marked as failed, but the package can be
         # examined.

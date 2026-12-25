@@ -65,15 +65,16 @@ if ($Older) {
             Where-Object DisplayName -eq "LoomPixel" | ForEach-Object DisplayVersion)
     }
     Invoke-Msi "/i" $Older
-    $before = Get-InstalledVersion
+    $before = @(Get-InstalledVersion)
     # With a space, as in the names of many users.
     $folder = New-Item -ItemType Directory -Force (Join-Path $env:TEMP "loom update")
     $package = Join-Path $folder "new.msi"
     Copy-Item $Msi $package
     $updateStart = Get-Date
     $env:PATH = $buildPath
-    $process = Start-Process $Helper -ArgumentList "`"$package`"", "`"$program`"" -PassThru -Wait -NoNewWindow
-    if ($process.ExitCode -ne 0) { throw "The update did not start" }
+    # Not with -Wait, which would also wait for the installer and the new program.
+    & $Helper $package $program
+    if ($LASTEXITCODE -ne 0) { throw "The update did not start" }
     $app = $null
     while (-not $app) {
         if (((Get-Date) - $updateStart).TotalSeconds -gt 180) {
@@ -86,7 +87,7 @@ if ($Older) {
     Start-Sleep -Seconds 5
     $app.Refresh()
     if ($app.HasExited) { throw "The updated LoomPixel does not run" }
-    $after = Get-InstalledVersion
+    $after = @(Get-InstalledVersion)
     if ($after.Count -ne 1 -or $after[0] -eq $before[0]) { throw "Installed after the update: $after, before: $before" }
     [void]$app.CloseMainWindow()
     if (-not $app.WaitForExit(10000)) { $app.Kill() }
