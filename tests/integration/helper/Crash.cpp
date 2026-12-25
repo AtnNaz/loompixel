@@ -7,11 +7,11 @@
 #include <QStringList>
 
 #include <cstdio>
+#include <cstdlib>
 #include <stdexcept>
 #include <thread>
 
 #ifdef Q_OS_WIN
-#include <cstdlib>
 #include <qt_windows.h>
 #endif
 
@@ -24,6 +24,7 @@ void fail() { throw std::runtime_error("the reason"); }
 int* volatile g_nowhere = nullptr;
 int (*volatile g_recurse)(int) = recurse;
 void (*volatile g_fail)() = fail;
+void (*volatile g_nobody)() = nullptr;
 
 int recurse(int depth)
 {
@@ -55,6 +56,14 @@ int main(int argc, char* argv[])
         return recurse(0);
     else if (way == QStringLiteral("exception"))
         []() noexcept { g_fail(); }();
+    else if (way == QStringLiteral("uncaught"))
+        g_fail();
+    else if (way == QStringLiteral("inThread"))
+        std::thread([]() noexcept { g_fail(); }).join();
+    else if (way == QStringLiteral("nothing"))
+        g_nobody();
+    else if (way == QStringLiteral("abort"))
+        std::abort();
     std::puts("still here");
     return 0;
 }

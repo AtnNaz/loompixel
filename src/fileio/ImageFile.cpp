@@ -152,6 +152,8 @@ void convertToSrgb(QImage& image)
     // PNG files often state a gamma of 2.2, which is meant as sRGB too.
     if (isAlike(source, QColorSpace::SRgb) || isAlike(source, QColorSpace(QColorSpace::Primaries::SRgb, 2.2F)))
         return;
+    if (image.allGray()) // grey values are often heights or densities rather than colours
+        return;
     const QColorTransform transform = source.transformationToColorSpace(QColorSpace::SRgb);
     if (image.colorCount() > 0) {
         QList<QRgb> table = image.colorTable();
@@ -160,29 +162,11 @@ void convertToSrgb(QImage& image)
         image.setColorTable(table);
         return;
     }
-    image.convertTo(QImage::Format_RGBA8888);
-    if (image.isNull())
-        return;
-    // Scans repeat few colours next to each other, but have many altogether: line by line.
-    uchar* const bits = image.bits();
-    const qsizetype stride = image.bytesPerLine();
-    const int width = image.width();
-    parallelFor(static_cast<std::size_t>(image.height()), [&](std::size_t y) {
-        auto* row = reinterpret_cast<Rgba8*>(bits + static_cast<qsizetype>(y) * stride);
-        Rgba8 from{};
-        Rgba8 to{};
-        bool known = false;
-        for (int x = 0; x < width; ++x) {
-            if (!known || !(row[x] == from)) {
-                from = row[x];
-                const QRgb mapped = transform.map(qRgba(from.r, from.g, from.b, from.a));
-                to = {static_cast<std::uint8_t>(qRed(mapped)), static_cast<std::uint8_t>(qGreen(mapped)),
-                      static_cast<std::uint8_t>(qBlue(mapped)), from.a};
-                known = true;
-            }
-            row[x] = to;
-        }
-    });
+    // Dark shades of a linear image need more than 8 bits until they are converted.
+    const bool isDeep = image.pixelFormat().redSize() > 8;
+    image.convertTo(isDeep ? QImage::Format_RGBA64 : QImage::Format_ARGB32);
+    if (!image.isNull())
+        image.applyColorTransform(transform);
 }
 
 bool isOpaque(const QImage& rgba)

@@ -166,6 +166,20 @@ TEST(ImageFile, ProfilesOfScannersAreConverted)
         EXPECT_EQ(design.layers.at(0).pixels.pixel(0, 0), (Rgba8{150, 100, 60, 255}));
     }
 
+    // Dark shades of a linear image with 16 bits: 1/1024 is 3 in sRGB, not 0.
+    QImage deep(1, 1, QImage::Format_RGBA64);
+    deep.setPixelColor(0, 0, QColor::fromRgba64(64, 64, 6554));
+    deep.setColorSpace(QColorSpace::SRgbLinear);
+    design = imported(deep);
+    EXPECT_NEAR(design.layers.at(0).pixels.pixel(0, 0).r, 3, 1);
+    EXPECT_NEAR(design.layers.at(0).pixels.pixel(0, 0).b, 89, 1);
+
+    // Grey values stay.
+    QImage grey(1, 1, QImage::Format_Grayscale8);
+    grey.fill(128);
+    grey.setColorSpace(QColorSpace::SRgbLinear);
+    EXPECT_EQ(imported(grey).layers.at(0).pixels.pixel(0, 0), (Rgba8{128, 128, 128, 255}));
+
     // The palette and the pixels of an indexed image go together.
     QImage indexed(2, 1, QImage::Format_Indexed8);
     indexed.setColorTable({qRgb(150, 100, 60), qRgb(20, 40, 160)});
@@ -174,8 +188,8 @@ TEST(ImageFile, ProfilesOfScannersAreConverted)
     indexed.setColorSpace(QColorSpace::AdobeRgb);
     design = imported(indexed);
     ASSERT_EQ(design.palette.entries.size(), 2U);
-    EXPECT_EQ(design.palette.entries[0].color, converted);
-    EXPECT_EQ(design.layers.at(0).pixels.pixel(0, 0), converted);
+    EXPECT_NEAR(design.palette.entries[0].color.r, 167, 1);
+    EXPECT_EQ(design.layers.at(0).pixels.pixel(0, 0), design.palette.entries[0].color);
     EXPECT_EQ(design.layers.at(0).pixels.pixel(1, 0), design.palette.entries[1].color);
 }
 

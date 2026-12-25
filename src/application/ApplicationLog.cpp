@@ -14,11 +14,13 @@
 #include <algorithm>
 #include <cstdio>
 #include <memory>
+#include <string>
 
 namespace loom {
 namespace {
 
 QString g_path;
+const QString kReportSuffix = QStringLiteral(".crash");
 
 /// Held until the process ends. Only its owner may rotate and write the main
 /// log; a second running instance gets a file of its own.
@@ -34,7 +36,10 @@ void qtMessageHandler(QtMsgType type, const QMessageLogContext& context, const Q
     case QtCriticalMsg:
     case QtFatalMsg: level = log::Level::Error; break;
     }
-    log::write(level, context.category ? context.category : "qt", message.toStdString());
+    const std::string text = message.toStdString();
+    log::write(level, context.category ? context.category : "qt", text);
+    if (type == QtFatalMsg)
+        reportCrash(text.c_str()); // Qt ends the program in a way that nothing notices
 }
 
 } // namespace
@@ -51,16 +56,20 @@ void installApplicationLog()
             const QString previous = directory.filePath(QStringLiteral("loompixel.previous.log"));
             // The log of a crash would be gone after two more starts.
             const QString crash = directory.filePath(QStringLiteral("loompixel.crash.log"));
-            if (QFile old(current); old.open(QIODevice::ReadOnly) && old.readAll().contains(kCrashMark)) {
-                old.close();
+            const QString reported = current + kReportSuffix;
+            if (QFile report(reported); report.open(QIODevice::ReadOnly)) {
                 QFile::remove(crash);
                 QFile::copy(current, crash);
+                if (QFile both(crash); both.open(QIODevice::WriteOnly | QIODevice::Append))
+                    both.write(report.readAll());
+                report.close();
+                QFile::remove(reported);
             }
             QFile::remove(previous);
             QFile::rename(current, previous);
             // Left behind by instances that ran next to an earlier owner.
             const QDateTime limit = QDateTime::currentDateTimeUtc().addDays(-7);
-            for (const QFileInfo& old : directory.entryInfoList({QStringLiteral("loompixel.*.log")}, QDir::Files)) {
+            for (const QFileInfo& old : directory.entryInfoList({QStringLiteral("loompixel.*.log"), QStringLiteral("loompixel.*.crash")}, QDir::Files)) {
                 if (old.lastModified() < limit && old.filePath() != previous && old.filePath() != crash)
                     QFile::remove(old.filePath());
             }
@@ -82,7 +91,9 @@ void installApplicationLog()
         }
     });
     qInstallMessageHandler(qtMessageHandler);
-    installCrashLog(g_path);
+    // A file of its own: messages of other threads would write over it in the log.
+    if (!g_path.isEmpty())
+        installCrashLog(g_path + kReportSuffix);
 }
 
 QString applicationLogPath() { return g_path; }

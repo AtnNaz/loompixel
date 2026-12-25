@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <csignal>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -16,7 +17,6 @@
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
 #else
-#include <csignal>
 #include <fcntl.h>
 #include <unistd.h>
 #if __has_include(<execinfo.h>)
@@ -78,6 +78,25 @@ public:
     void writeCalls([[maybe_unused]] CONTEXT context)
     {
 #ifdef _M_X64
+        __try { // the stack may be damaged; what has been written stays
+            followCalls(context);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            write("    (the chain of calls is damaged)\r\n");
+        }
+#endif
+    }
+
+private:
+#ifdef _M_X64
+    static void leave(CONTEXT& context) ///< a function that has only its return address on the stack
+    {
+        context.Rip = *reinterpret_cast<const DWORD64*>(context.Rsp);
+        context.Rsp += sizeof(DWORD64);
+    }
+    void followCalls(CONTEXT& context)
+    {
+        if (context.Rip == 0)
+            leave(context); // nothing was called; who did it is of interest
         for (int i = 0; i < kMostCalls && context.Rip != 0; ++i) {
             writeAddress(context.Rip);
             DWORD64 base = 0;
@@ -85,28 +104,33 @@ public:
                 void* data = nullptr;
                 DWORD64 frame = 0;
                 RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, context.Rip, function, &context, &data, &frame, nullptr);
-            } else { // a function that calls none has only its return address on the stack
-                context.Rip = *reinterpret_cast<const DWORD64*>(context.Rsp);
-                context.Rsp += sizeof(DWORD64);
+            } else {
+                leave(context);
             }
         }
-#endif
     }
+#endif
 
-private:
     HANDLE m_file;
 };
 
+LPTOP_LEVEL_EXCEPTION_FILTER g_previous = nullptr;
+
+LONG goOn(EXCEPTION_POINTERS* info) { return g_previous ? g_previous(info) : EXCEPTION_CONTINUE_SEARCH; }
+
 LONG WINAPI onException(EXCEPTION_POINTERS* info)
 {
+    // The filter of the C++ runtime calls std::terminate() for its exceptions, and with
+    // that onTerminate() or, in other threads, abort().
+    constexpr DWORD kCppException = 0xE06D7363;
+    if (info->ExceptionRecord->ExceptionCode == kCppException && g_previous)
+        return g_previous(info);
     if (g_reported.test_and_set())
-        return EXCEPTION_CONTINUE_SEARCH;
+        return goOn(info);
     Report report;
     std::array<char, 200> line{};
     const EXCEPTION_RECORD& record = *info->ExceptionRecord;
-    constexpr DWORD kCppException = 0xE06D7363;
-    std::snprintf(line.data(), line.size(), "%s%s 0x%08lx in thread %lu\r\n", kCrashMark,
-                  record.ExceptionCode == kCppException ? "thrown exception" : "exception", static_cast<unsigned long>(record.ExceptionCode),
+    std::snprintf(line.data(), line.size(), "%sexception 0x%08lx in thread %lu\r\n", kCrashMark, static_cast<unsigned long>(record.ExceptionCode),
                   static_cast<unsigned long>(GetCurrentThreadId()));
     report.write(line.data());
     if (record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION && record.NumberParameters >= 2) {
@@ -116,7 +140,7 @@ LONG WINAPI onException(EXCEPTION_POINTERS* info)
         report.write(line.data());
     }
     report.writeCalls(*info->ContextRecord);
-    return EXCEPTION_CONTINUE_SEARCH;
+    return goOn(info);
 }
 
 void reportHere(const char* cause)
@@ -139,7 +163,10 @@ void installForSystem(const QString& path)
     // Room for the report when the stack itself has run out.
     ULONG reserve = 64 * 1024;
     SetThreadStackGuarantee(&reserve);
-    SetUnhandledExceptionFilter(onException);
+    g_previous = SetUnhandledExceptionFilter(onException);
+    // abort() ends the process past every filter, also for exceptions in other threads,
+    // as each has a std::terminate() handler of its own.
+    std::signal(SIGABRT, [](int) { reportCrash("aborted"); });
 }
 
 #else
@@ -199,8 +226,7 @@ const char* nameOf(int signal)
 
 void onSignal(int signal)
 {
-    if (!g_reported.test_and_set())
-        reportHere(nameOf(signal));
+    reportCrash(nameOf(signal));
     // SA_RESETHAND has put the handling of the system back. Going back repeats the fault
     // under it, so that the report of the system shows the true place.
 }
@@ -252,6 +278,12 @@ void installForSystem(const QString& path)
 }
 
 } // namespace
+
+void reportCrash(const char* cause)
+{
+    if (!g_reported.test_and_set())
+        reportHere(cause);
+}
 
 void installCrashLog(const QString& path)
 {

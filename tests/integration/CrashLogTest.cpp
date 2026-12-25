@@ -35,7 +35,7 @@ QByteArray logAfter(const char* way)
 
 TEST(CrashLog, SaysWhatHappenedAndWhere)
 {
-    for (const char* way : {"access", "thread", "stack", "exception"}) {
+    for (const char* way : {"access", "thread", "stack", "exception", "uncaught", "inThread", "nothing", "abort"}) {
         const QByteArray log = logAfter(way);
         EXPECT_TRUE(log.startsWith("before\n")) << way;
         EXPECT_EQ(log.count(kCrashMark), 1) << way << ": " << log.constData();

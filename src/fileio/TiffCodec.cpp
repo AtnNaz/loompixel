@@ -251,7 +251,8 @@ Result<Decoded> read(QIODevice& device, int maximumDimension)
         return Error{ErrorCode::OutOfMemory, "There is not enough memory for the image."};
     uint32_t profileSize = 0;
     const void* profile = nullptr;
-    if ((rgb || mapped) && TIFFGetField(tiff.get(), TIFFTAG_ICCPROFILE, &profileSize, &profile) && profile && profileSize < 16U * 1024 * 1024)
+    const bool isColored = mapped || layout.photometric == PHOTOMETRIC_RGB || layout.photometric == PHOTOMETRIC_YCBCR;
+    if (isColored && TIFFGetField(tiff.get(), TIFFTAG_ICCPROFILE, &profileSize, &profile) && profile && profileSize < 16U * 1024 * 1024)
         decoded.image.setColorSpace(QColorSpace::fromIccProfile(QByteArray(static_cast<const char*>(profile), static_cast<qsizetype>(profileSize))));
     return decoded;
 }

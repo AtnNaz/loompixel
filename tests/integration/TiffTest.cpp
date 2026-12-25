@@ -117,6 +117,13 @@ TEST(Tiff, ProfilesAreConverted)
         return design.ok() ? design.value().layers.at(0).pixels.pixel(0, 0) : Rgba8{};
     };
     EXPECT_NEAR(read(profile).r, 167, 1);
+    // Associated alpha takes another way through the reader.
+    const QString path = writeTiff(directory, 1, 1, 4, PHOTOMETRIC_RGB, {150, 100, 60, 255}, [&](TIFF* tiff) {
+        const uint16_t alpha = EXTRASAMPLE_ASSOCALPHA;
+        TIFFSetField(tiff, TIFFTAG_EXTRASAMPLES, 1, &alpha);
+        TIFFSetField(tiff, TIFFTAG_ICCPROFILE, static_cast<uint32_t>(profile.size()), profile.constData());
+    });
+    EXPECT_NEAR(importImage(path).value().layers.at(0).pixels.pixel(0, 0).r, 167, 1);
     EXPECT_EQ(read(QByteArray("not a profile")), (Rgba8{150, 100, 60, 255}));
     EXPECT_EQ(read(profile.first(profile.size() / 2)), (Rgba8{150, 100, 60, 255}));
 }
