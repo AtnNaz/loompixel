@@ -2929,5 +2929,17 @@
  "Click a step to go back or forward to it.": "O ana gitmek için bir adıma tıklayın.",
  "Overview": "Genel Bakış",
  "Click or drag to move the view there. Turn the wheel to zoom.": "Görünümü oraya taşımak için tıklayın veya sürükleyin. Yakınlaştırmak için tekerleği çevirin.",
- "The design is empty.": "Desen boş."
+ "The design is empty.": "Desen boş.",
+ "Example: &Carpet with Frames": "Örnek: Taraklı &Halı",
+ "Example: &Double Cloth": "Örnek: Çift Katlı &Kumaş",
+ "Example Carpet": "Örnek Halı",
+ "Example Cloth": "Örnek Kumaş",
+ "Example": "Örnek",
+ "Look at it with Textile > Pile Carpet with Frames… and Simulate Carpet or Cloth…": "Tekstil menüsündeki taraklı halı ve simülasyon komutlarıyla inceleyin.",
+ "Look at it with Textile > Cloth and Lift Plan Preview": "Tekstil menüsündeki kumaş ve armür planı önizlemesiyle inceleyin.",
+ "An example to try the program with. Its densities, weaves and yarns come from no mill.": "Programı denemek için bir örnek. Sıklıkları, örgüleri ve iplikleri bir işletmeden alınmamıştır.",
+ "Back warp": "Arka çözgü",
+ "Back weft": "Arka atkı",
+ "Double cloth": "Çift katlı",
+ "Layers exchanged": "Katlar yer değiştirmiş"
 }

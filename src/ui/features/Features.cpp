@@ -26,6 +26,7 @@ void installFeatures(FeatureHost& host)
     installSimulationFeature(host);
     installRecoveryFeature(host);
     installPluginsFeature(host);
+    installExamplesFeature(host);
 }
 
 } // namespace loom::ui

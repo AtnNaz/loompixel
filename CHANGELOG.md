@@ -29,6 +29,8 @@
 
 **Other**
 
+- Two examples in the Help menu, ready for the weaving functions: a carpet with frames and
+  a double cloth
 - History panel (`Window > History`): one click goes back or forward to any step
 - Overview panel (`Window > Overview`): the whole design with the part that is visible
 - Images with a colour profile such as Adobe RGB, as scanners write them, are converted, so

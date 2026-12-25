@@ -2,6 +2,8 @@
 
 Bu kılavuz dokuma ve halı işlevlerini kısaca anlatır. Komutlar `Menü > Komut` biçiminde yazılıdır. LoomPixel yalnızca açık biçimler yazar; hiçbir tezgâh üreticisinin dosyasını üretmez. İlk dokumadan önce küçük bir numuneyle deneyin.
 
+`Yardım > Örnek: Taraklı Halı` ve `Yardım > Örnek: Çift Katlı Kumaş` denemeniz için hazır birer desen açar. Sıklıkları, örgüleri ve iplikleri örnektir, bir işletmeden alınmamıştır.
+
 ## 1. Desenden kumaşa
 
 1. `Renkler > Renkleri Azalt…` ile desenin renklerini ipliklerinkine indirin. Taramalar için **Belirgin biçimde farklı renkler** yöntemi uygundur: gürültülü bir zemin tek renk kalır, küçük bir motifin rengi kaybolmaz. Tarayıcı dosyaya Adobe RGB gibi bir renk profili yazdıysa renkler dosya açılırken dönüştürülür.

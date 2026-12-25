@@ -2,6 +2,8 @@
 
 This guide explains the functions for weaving and carpets in a few words. Commands are written as `Menu > Command`. LoomPixel writes open formats only, none of a loom manufacturer. Try a small sample before you weave.
 
+`Help > Example: Carpet with Frames` and `Help > Example: Double Cloth` open designs that are ready to try. Their densities, weaves and yarns are examples and come from no mill.
+
 ## 1. From design to cloth
 
 1. Reduce the colours of the design to those of the yarns with `Colours > Reduce Colours…`. For scans the method **Clearly different colours** suits best: a noisy ground stays one colour, and the colour of a small motif is not lost. If the scanner states its colour profile in the file, such as Adobe RGB, the colours are converted when the file is opened.

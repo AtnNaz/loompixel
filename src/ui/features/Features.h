@@ -28,6 +28,7 @@ void installReportsFeature(FeatureHost& host);
 void installSimulationFeature(FeatureHost& host);
 void installRecoveryFeature(FeatureHost& host);
 void installPluginsFeature(FeatureHost& host);
+void installExamplesFeature(FeatureHost& host);
 
 void installFeatures(FeatureHost& host);
 
