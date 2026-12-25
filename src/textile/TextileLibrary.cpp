@@ -57,10 +57,8 @@ Status write(QLatin1StringView name, QLatin1StringView format, const QString& fi
 {
     root.insert("format"_L1, format);
     root.insert("version"_L1, 1);
-    SaveFile file(folder(name).filePath(
-        fileName.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) + u".json"_s : fileName));
-    const QByteArray data = QJsonDocument(root).toJson();
-    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit())
+    const QString path = folder(name).filePath(fileName.isEmpty() ? QUuid::createUuid().toString(QUuid::WithoutBraces) + u".json"_s : fileName);
+    if (!saveWholeFile(path, QJsonDocument(root).toJson()).isNull())
         return Error{ErrorCode::WriteFailed, "The library folder may be full or write-protected."};
     return okStatus();
 }

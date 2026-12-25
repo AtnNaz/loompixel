@@ -72,9 +72,8 @@ Status saveProfile(const QString& directory, const QString& name, production::Pr
                            {u"version"_s, 1},
                            {u"name"_s, title},
                            {u"data"_s, QJsonDocument::fromJson(QByteArray::fromStdString(production::toJson(data))).object()}};
-    SaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(root).toJson()) < 0 || !file.commit())
-        return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
+    if (const QString problem = saveWholeFile(path, QJsonDocument(root).toJson()); !problem.isNull())
+        return Error{ErrorCode::WriteFailed, problem.toStdString()};
     return okStatus();
 }
 

@@ -33,9 +33,8 @@ Result<ReportTemplate> readTemplateFile(const QString& path)
 
 Status writeTemplateFile(const ReportTemplate& report, const QString& path)
 {
-    SaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(templateToJson(report)) < 0 || !file.commit())
-        return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
+    if (const QString problem = saveWholeFile(path, templateToJson(report)); !problem.isNull())
+        return Error{ErrorCode::WriteFailed, problem.toStdString()};
     return okStatus();
 }
 

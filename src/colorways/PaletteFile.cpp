@@ -671,9 +671,8 @@ Status writePaletteFile(const LibraryPalette& palette, const QString& path, Pale
     const Result<QByteArray> data = formatPalette(palette, format);
     if (!data)
         return data.error();
-    SaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(data.value()) != data.value().size() || !file.commit())
-        return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
+    if (const QString problem = saveWholeFile(path, data.value()); !problem.isNull())
+        return Error{ErrorCode::WriteFailed, problem.toStdString()};
     return okStatus();
 }
 

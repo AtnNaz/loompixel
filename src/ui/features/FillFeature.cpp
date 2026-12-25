@@ -108,11 +108,7 @@ bool savePattern(const SavedPattern& pattern)
                            {u"version"_s, 1},
                            {u"name"_s, pattern.name},
                            {u"pattern"_s, QString::fromStdString(data.value())}};
-    SaveFile file(patternDirectory().filePath(pattern.file));
-    if (!file.open(QIODevice::WriteOnly))
-        return false;
-    file.write(QJsonDocument(root).toJson());
-    return file.commit();
+    return saveWholeFile(patternDirectory().filePath(pattern.file), QJsonDocument(root).toJson()).isNull();
 }
 
 // ------------------------------------------------------------------- images

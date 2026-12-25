@@ -2941,5 +2941,6 @@
  "Back warp": "Arka çözgü",
  "Back weft": "Arka atkı",
  "Double cloth": "Çift katlı",
- "Layers exchanged": "Katlar yer değiştirmiş"
+ "Layers exchanged": "Katlar yer değiştirmiş",
+ "The file could not be replaced.": "Dosyanın yerine yenisi konamadı."
 }

@@ -461,9 +461,8 @@ Result<QStringList> MotifLibrary::collectionsOf(const QString& id) const
 
 Status MotifLibrary::writeFile(const QString& id, const QByteArray& png) const
 {
-    SaveFile file(filePath(id));
-    if (!file.open(QIODevice::WriteOnly) || file.write(png) != png.size() || !file.commit())
-        return Error{ErrorCode::WriteFailed, "The motif could not be written: " + file.errorString().toStdString()};
+    if (const QString problem = saveWholeFile(filePath(id), png); !problem.isNull())
+        return Error{ErrorCode::WriteFailed, "The motif could not be written: " + problem.toStdString()};
     return okStatus();
 }
 
@@ -788,9 +787,8 @@ Status MotifLibrary::exportPng(const QString& id, const QString& path) const
     const Result<QByteArray> data = png(id);
     if (!data)
         return data.error();
-    SaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(data.value()) != data.value().size() || !file.commit())
-        return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
+    if (const QString problem = saveWholeFile(path, data.value()); !problem.isNull())
+        return Error{ErrorCode::WriteFailed, problem.toStdString()};
     return okStatus();
 }
 

@@ -5,6 +5,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include <atomic>
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -43,4 +44,28 @@ TEST(SaveFile, WaitsForAProgramThatReadsTheOldFile)
     EXPECT_TRUE(saveText(path, "new"));
     closing.join();
     EXPECT_EQ(textIn(path), "new");
+}
+
+TEST(SaveFile, ReplacesAFileThatIsReadAgainAndAgain)
+{
+    const QTemporaryDir directory;
+    const QString path = directory.filePath(u"şablon.json"_s);
+    ASSERT_TRUE(saveWholeFile(path, "0").isNull());
+    // As a virus scanner that looks at every change.
+    std::atomic<bool> isDone{false};
+    std::thread scanner([&] {
+        while (!isDone) {
+            if (QFile file(path); file.open(QIODevice::ReadOnly))
+                EXPECT_FALSE(file.readAll().isEmpty()); // never half written
+            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        }
+    });
+    int failed = 0;
+    for (int i = 1; i <= 150; ++i)
+        failed += saveWholeFile(path, QByteArray::number(i)).isNull() ? 0 : 1;
+    isDone = true;
+    scanner.join();
+    EXPECT_EQ(failed, 0);
+    EXPECT_EQ(textIn(path), "150");
+    EXPECT_FALSE(saveWholeFile(directory.filePath(u"no/such/folder"_s), "x").isNull());
 }

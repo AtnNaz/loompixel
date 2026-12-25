@@ -158,10 +158,8 @@ Status SimulationMaterials::write(const simulation::Material& material) const
 {
     if (!QDir().mkpath(m_directory))
         return Error{ErrorCode::WriteFailed, "The folder for materials cannot be created."};
-    SaveFile file(pathOf(material.id));
-    const QByteArray json = toJson(material);
-    if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
-        return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
+    if (const QString problem = saveWholeFile(pathOf(material.id), toJson(material)); !problem.isNull())
+        return Error{ErrorCode::WriteFailed, problem.toStdString()};
     return okStatus();
 }
 

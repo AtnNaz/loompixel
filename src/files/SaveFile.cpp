@@ -2,11 +2,10 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QThread>
 
 #ifdef Q_OS_WIN
 #include <qt_windows.h>
-
-#include <QThread>
 
 #include <string>
 #endif
@@ -47,6 +46,22 @@ bool SaveFile::commit()
 {
     waitUntilReplaceable(fileName());
     return QSaveFile::commit();
+}
+
+QString saveWholeFile(const QString& path, const QByteArray& data)
+{
+    constexpr int kAttempts = 5;
+    QString problem;
+    for (int attempt = 0; attempt < kAttempts; ++attempt) {
+        SaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size())
+            return file.errorString(); // trying again does not make room or give rights
+        if (file.commit())
+            return {};
+        problem = file.errorString();
+        QThread::msleep(20);
+    }
+    return problem.isEmpty() ? QStringLiteral("The file could not be replaced.") : problem;
 }
 
 } // namespace loom

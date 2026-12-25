@@ -15,4 +15,9 @@ public:
     bool commit();
 };
 
+/// Writes a whole file at once. Another program may open the old one in the moment
+/// between the waiting and the replacing, so this tries a few times. Returns what went
+/// wrong at last, or a null string.
+[[nodiscard]] QString saveWholeFile(const QString& path, const QByteArray& data);
+
 } // namespace loom

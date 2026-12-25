@@ -220,9 +220,8 @@ Result<QByteArray> serialize(const Macro& macro)
 
 Status writeBytes(const QByteArray& json, const QString& path)
 {
-    SaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
-        return Error{ErrorCode::WriteFailed, file.errorString().toStdString()};
+    if (const QString problem = saveWholeFile(path, json); !problem.isNull())
+        return Error{ErrorCode::WriteFailed, problem.toStdString()};
     return okStatus();
 }
 
