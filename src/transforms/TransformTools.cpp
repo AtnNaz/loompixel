@@ -78,7 +78,7 @@ public:
         Shown next{placement, options.sampling, options.step, m_visible};
         if (m_document.hasPreview() && m_shown == next)
             return;
-        m_document.setPreview(withViewState(place(*m_lifted, placement, options)));
+        m_document.setPreview(withViewState(place(*m_lifted, placement, options)), true);
         m_shown = std::move(next);
     }
     void clear()

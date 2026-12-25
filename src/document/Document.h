@@ -114,9 +114,11 @@ public:
 
     /// Shows `state` on the canvas without changing the document. Any change to
     /// the document ends the preview.
-    void setPreview(DocumentState state);
+    /// `isPartial`: it is right only where the canvas shows it.
+    void setPreview(DocumentState state, bool isPartial = false);
     void clearPreview();
     [[nodiscard]] bool hasPreview() const { return m_preview != nullptr; }
+    [[nodiscard]] bool isPreviewPartial() const { return m_preview && m_isPreviewPartial; }
 
     // Each of these is one undo step. They return false, and change nothing,
     // when the value is unchanged or invalid or a pixel edit is open.
@@ -139,7 +141,8 @@ public:
     bool redo();
     /// The steps that can be undone and redone, for a list of them.
     [[nodiscard]] const UndoStack& history() const { return m_history; }
-    /// Undoes or redoes until so many steps of history() are applied.
+    /// Undoes or redoes until so many steps of history() are applied. Observers hear of
+    /// it once.
     bool goToStep(std::size_t position);
 
     [[nodiscard]] UndoStack::StateId stateId() const { return m_history.currentState(); }
@@ -169,6 +172,7 @@ private:
     bool m_locked = false;
     std::vector<Rgba8> m_protected;
     std::unique_ptr<DocumentState> m_preview;
+    bool m_isPreviewPartial = false;
     std::vector<DocumentObserver*> m_observers;
 };
 

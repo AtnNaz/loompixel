@@ -89,9 +89,23 @@ void installHistoryFeature(FeatureHost& host)
         DocumentSession* session = host.currentSession();
         if (!session)
             return;
+        Document& document = session->document();
+        const UndoStack& history = document.history();
         const auto position = static_cast<std::size_t>(index.row());
-        host.currentViewport()->finishInteraction();
-        if (!session->document().goToStep(position))
+        if (position > history.count())
+            return;
+        // What a tool has not finished yet becomes a step of its own. That may drop the
+        // oldest steps, so the state is what counts and not its number. It would also
+        // end all steps that can be redone, so on the way to one of them it is given up.
+        const UndoStack::StateId wanted = history.stateAt(position);
+        if (position > history.position())
+            host.currentViewport()->cancelInteraction();
+        else
+            host.currentViewport()->finishInteraction();
+        std::size_t target = 0;
+        while (target <= history.count() && history.stateAt(target) != wanted)
+            ++target;
+        if (!document.goToStep(target))
             showPosition(); // refused while an operation is running
     };
     QObject::connect(view, &QListView::clicked, view, go);

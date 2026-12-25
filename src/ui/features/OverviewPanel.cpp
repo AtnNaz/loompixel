@@ -13,6 +13,7 @@
 #include <QWheelEvent>
 
 #include <algorithm>
+#include <cmath>
 
 namespace loom::ui {
 
@@ -49,6 +50,7 @@ void OverviewPanel::designChanged(const DocumentChange& change)
     if (!change.canvasSize && !change.display && change.pixels.isEmpty())
         return;
     m_isStale = true;
+    m_task.cancel(); // it would take the processors from the canvas
     if (isVisible())
         m_delay.start(); // again while somebody draws
     if (change.canvasSize)
@@ -62,9 +64,10 @@ void OverviewPanel::calculate()
     if (!m_session || !isVisible())
         return; // when it is shown
     m_isStale = false;
+    const Document& document = m_session->document();
     const QSize room = (QSizeF(size()) * devicePixelRatioF()).toSize();
     m_task.start<QImage>(
-        [state = m_session->document().displayState(), room](const OperationContext& context) -> Result<QImage> {
+        [state = document.isPreviewPartial() ? document.state() : document.displayState(), room](const OperationContext& context) -> Result<QImage> {
             const Result<PixelImage> small = smallPicture(state, {std::max(1, room.width()), std::max(1, room.height())}, context);
             if (!small)
                 return small.error();
@@ -87,7 +90,8 @@ QRectF OverviewPanel::designRect() const
     const Size design = m_viewport->view().canvas();
     if (design.isEmpty())
         return {};
-    const QSizeF size = QSizeF(design.width, design.height).scaled(QSizeF(this->size()) - QSizeF(8.0, 8.0), Qt::KeepAspectRatio);
+    // Of a very long design one still has to see something.
+    const QSizeF size = QSizeF(design.width, design.height).scaled(QSizeF(this->size()) - QSizeF(8.0, 8.0), Qt::KeepAspectRatio).expandedTo(QSizeF(6.0, 6.0));
     return {QPointF((width() - size.width()) / 2.0, (height() - size.height()) / 2.0), size};
 }
 
@@ -99,8 +103,9 @@ QRectF OverviewPanel::frame() const
     const ViewTransform& view = m_viewport->view();
     const PointF first = view.toCanvas({0.0, 0.0});
     const PointF last = view.toCanvas({static_cast<double>(view.viewport().width), static_cast<double>(view.viewport().height)});
-    const double scale = whole.width() / view.canvas().width;
-    return QRectF(whole.topLeft() + QPointF(first.x, first.y) * scale, whole.topLeft() + QPointF(last.x, last.y) * scale).intersected(whole);
+    const double scaleX = whole.width() / view.canvas().width;
+    const double scaleY = whole.height() / view.canvas().height;
+    return QRectF(whole.topLeft() + QPointF(first.x * scaleX, first.y * scaleY), whole.topLeft() + QPointF(last.x * scaleX, last.y * scaleY)).intersected(whole);
 }
 
 void OverviewPanel::paintEvent(QPaintEvent*)
@@ -137,8 +142,8 @@ void OverviewPanel::goTo(QPointF position)
     const QRectF whole = designRect();
     if (whole.isEmpty())
         return;
-    const double scale = m_viewport->view().canvas().width / whole.width();
-    m_viewport->centreOn({(position.x() - whole.x()) * scale, (position.y() - whole.y()) * scale});
+    const Size design = m_viewport->view().canvas();
+    m_viewport->centreOn({(position.x() - whole.x()) * design.width / whole.width(), (position.y() - whole.y()) * design.height / whole.height()});
 }
 
 void OverviewPanel::mousePressEvent(QMouseEvent* event)
@@ -155,12 +160,9 @@ void OverviewPanel::mouseMoveEvent(QMouseEvent* event)
 
 void OverviewPanel::wheelEvent(QWheelEvent* event)
 {
-    if (m_viewport && event->angleDelta().y() != 0) {
-        if (event->angleDelta().y() > 0)
-            m_viewport->zoomIn();
-        else
-            m_viewport->zoomOut();
-    }
+    // As on the canvas; touchpads send many small turns.
+    if (m_viewport && event->angleDelta().y() != 0)
+        m_viewport->setZoom(m_viewport->view().zoom() * std::pow(1.2, event->angleDelta().y() / 120.0));
     event->accept();
 }
 

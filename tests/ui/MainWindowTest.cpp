@@ -130,6 +130,25 @@ private Q_SLOTS:
         QCOMPARE(pixel(20, 30), kInk);
         clickRow(0);
         QCOMPARE(pixel(20, 10), kWhite);
+        // A path that is not finished is given up on the way to an undone step, and
+        // becomes a step of its own on the way back.
+        action("tools.path")->trigger();
+        click({50, 50});
+        click({90, 50});
+        clickRow(2);
+        QCOMPARE(list->model()->rowCount(), 4);
+        QCOMPARE(pixel(20, 20), kInk);
+        QCOMPARE(pixel(70, 50), kWhite);
+        click({50, 50});
+        click({90, 50});
+        clickRow(1);
+        QCOMPARE(list->model()->rowCount(), 4); // the third stroke gave way to the path
+        QCOMPARE(pixel(20, 10), kInk);
+        QCOMPARE(pixel(70, 50), kWhite);
+        clickRow(3);
+        QCOMPARE(pixel(70, 50), kInk);
+        clickRow(0);
+        action("tools.pencil")->trigger();
         drag({10, 40}, {30, 40}); // what was undone is gone
         QCOMPARE(list->model()->rowCount(), 2);
         m_window->addDocument(DocumentState::create({10, 10}, kWhite), u"Other"_s, QString());

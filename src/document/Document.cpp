@@ -420,7 +420,7 @@ bool Document::apply(DocumentState next, std::string undoName)
     return true;
 }
 
-void Document::setPreview(DocumentState state)
+void Document::setPreview(DocumentState state, bool isPartial)
 {
     if (isEditing() || !isValidState(state))
         return;
@@ -429,6 +429,7 @@ void Document::setPreview(DocumentState state)
     change.display = true;
     // `next` keeps the previous preview alive until every observer has let go.
     std::swap(m_preview, next);
+    m_isPreviewPartial = isPartial;
     notify(change);
 }
 
@@ -497,11 +498,16 @@ bool Document::goToStep(std::size_t position)
 {
     if (position > m_history.count() || !canChange())
         return false;
-    while (m_history.position() != position) {
-        // An observer may refuse further changes, for example by starting an edit.
-        if (!(m_history.position() > position ? undo() : redo()))
-            return false;
-    }
+    if (position == m_history.position())
+        return true;
+    clearPreview();
+    DocumentChange change;
+    while (m_history.position() != position)
+        change.merge(m_history.position() > position ? m_history.undo(m_state) : m_history.redo(m_state));
+    if (change.canvasSize)
+        change.pixels = Rect::fromSize(m_state.size); // the regions belong to different canvases
+    change.history = true;
+    notify(change); // once: there may be thousands of steps
     return true;
 }
 

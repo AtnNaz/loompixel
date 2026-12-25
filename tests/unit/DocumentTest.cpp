@@ -44,7 +44,14 @@ TEST(Document, GoesToAnyStep)
     EXPECT_EQ(history.name(1), "Density 20");
     EXPECT_EQ(history.stateAt(3), document.savedState());
 
+    struct Counter final : DocumentObserver {
+        int calls = 0;
+        void documentChanged(const DocumentChange& change) override { calls += change.properties && change.history ? 1 : 100; }
+    } counter;
+    document.addObserver(&counter);
     EXPECT_TRUE(document.goToStep(1));
+    EXPECT_EQ(counter.calls, 1);
+    document.removeObserver(&counter);
     EXPECT_EQ(width(), 10.0);
     EXPECT_TRUE(document.isModified());
     EXPECT_TRUE(document.goToStep(3));
