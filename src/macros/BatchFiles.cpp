@@ -1,8 +1,8 @@
 #include "macros/BatchFiles.h"
 
 #include "fileio/ImageFile.h"
+#include "files/NameOrder.h"
 
-#include <QCollator>
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
@@ -88,9 +88,7 @@ QString fileKey(const QString& path)
 std::vector<BatchFile> findBatchFiles(const QStringList& inputs, bool subfolders, const QString& outputFolder,
                                       const std::function<bool()>& cancelled)
 {
-    QCollator order;
-    order.setNumericMode(true);
-    order.setCaseSensitivity(Qt::CaseInsensitive);
+    const QCollator order = nameOrder();
     std::vector<BatchFile> files;
     std::set<QString> seen;
     const QString output = outputFolder.isEmpty() ? QString() : fileKey(outputFolder);

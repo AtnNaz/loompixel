@@ -1,8 +1,8 @@
 #include "colorways/PaletteLibrary.h"
 
 #include "database/TextFold.h"
+#include "files/NameOrder.h"
 
-#include <QCollator>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QVariant>
@@ -120,9 +120,7 @@ Result<std::vector<PaletteLibrary::Summary>> PaletteLibrary::list(const QString&
         if (found[i])
             result.push_back(std::move(all[i]));
     }
-    QCollator collator;
-    collator.setCaseSensitivity(Qt::CaseInsensitive);
-    collator.setNumericMode(true);
+    const QCollator collator = nameOrder();
     std::sort(result.begin(), result.end(), [&collator](const Summary& a, const Summary& b) {
         const int order = collator.compare(a.name, b.name);
         return order != 0 ? order < 0 : a.id < b.id;
