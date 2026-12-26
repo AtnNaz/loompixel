@@ -23,6 +23,17 @@ if(WIN32 OR APPLE OR LOOM_LINUX_BUNDLE_QT)
         NO_TRANSLATIONS
         ${deploy_options})
     install(SCRIPT ${deploy_script})
+    if(APPLE)
+        # Adding Qt breaks the signature that the linker made, and Qt 6.8 leaves it so.
+        # macOS then calls a downloaded program damaged, and updates refuse it. This is
+        # no signature of a known developer.
+        install(CODE [[
+            execute_process(COMMAND codesign --force --deep --sign - "${CMAKE_INSTALL_PREFIX}/LoomPixel.app"
+                COMMAND_ERROR_IS_FATAL ANY)
+            execute_process(COMMAND codesign --verify --deep --strict "${CMAKE_INSTALL_PREFIX}/LoomPixel.app"
+                COMMAND_ERROR_IS_FATAL ANY)
+        ]])
+    endif()
 endif()
 if(UNIX AND NOT APPLE)
     set(share ${CMAKE_INSTALL_DATADIR})

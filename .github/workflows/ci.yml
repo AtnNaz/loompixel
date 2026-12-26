@@ -146,6 +146,13 @@ jobs:
           key: vcpkg-macos-${{ matrix.arch }}-${{ hashFiles('vcpkg.json') }}
       - name: Package (DMG)
         run: cpack --config build/ci/CPackConfig.cmake -B dist
+      - name: Update an older program with the package
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/image" dist/*.dmg
+          ditto "$RUNNER_TEMP/image/LoomPixel.app" "$RUNNER_TEMP/older/LoomPixel.app"
+          hdiutil detach "$RUNNER_TEMP/image"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.0.1" "$RUNNER_TEMP/older/LoomPixel.app/Contents/Info.plist"
+          ./scripts/test-update-macos.sh "$RUNNER_TEMP/older/LoomPixel.app" dist/*.dmg build/ci/tests/loom_update_helper
       - uses: actions/upload-artifact@v4
         with:
           name: LoomPixel-macos-${{ matrix.arch }}
